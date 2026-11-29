@@ -6,19 +6,36 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// Profesional: la forma de <c>Professional</c> del frontend (appointment.types.ts), más <c>active</c>
 /// y <c>userId</c> (el usuario vinculado, si tiene). <c>Specialty</c> es el texto de sus especialidades
 /// (ADM-04): sus ids están en <c>SpecialtyIds</c>, y su tipo en <c>ProfessionalTypeId</c>.
+/// <para>ADM-06: <c>Status</c> (ACTIVE, INACTIVE o RETIRED), <c>EffectiveStatus</c> (además VACATION o LEAVE si hoy
+/// está dentro de un periodo) y <c>CurrentAbsence</c> (ese periodo, o null). <c>Active</c> es <c>Status == ACTIVE</c>.</para>
 /// </summary>
 public record ProfessionalDto(
-    Guid Id, string Name, string Specialty, string RegistrationNumber, bool Active, Guid? UserId, Guid? ProfessionalTypeId, Guid[] SpecialtyIds)
+    Guid Id, string Name, string Specialty, string RegistrationNumber, bool Active, Guid? UserId, Guid? ProfessionalTypeId, Guid[] SpecialtyIds,
+    string Status, string EffectiveStatus, AbsenceSummaryDto? CurrentAbsence)
 {
-    public static ProfessionalDto FromEntity(Professional professional, Guid? userId, IEnumerable<Guid> specialtyIds) => new(
+    public static ProfessionalDto FromEntity(Professional professional, Guid? userId, IEnumerable<Guid> specialtyIds, Staff.ProfessionalAbsence? today) => new(
         professional.Id, professional.Name, professional.Specialty, professional.RegistrationNumber, professional.Active, userId,
-        professional.ProfessionalTypeId, [.. specialtyIds]);
+        professional.ProfessionalTypeId, [.. specialtyIds], professional.Status,
+        Staff.Absences.EffectiveStatus(professional.Status, today),
+        today is null ? null : AbsenceSummaryDto.FromEntity(today));
+}
+
+/// <summary>Un periodo de vacaciones o permiso, resumido: fechas "YYYY-MM-DD" inclusivas.</summary>
+public record AbsenceSummaryDto(Guid Id, string Type, string From, string To)
+{
+    public static AbsenceSummaryDto FromEntity(Staff.ProfessionalAbsence absence) =>
+        new(absence.Id, absence.Type, absence.StartDate.ToString(Common.IsoDateAttribute.Format), absence.EndDate.ToString(Common.IsoDateAttribute.Format));
 }
 
 /// <summary>Respuesta de PUT: el profesional y cuántas citas futuras tiene (para avisar al desactivarlo).</summary>
 public record ProfessionalUpdateDto(
     Guid Id, string Name, string Specialty, string RegistrationNumber, bool Active, Guid? UserId, Guid? ProfessionalTypeId, Guid[] SpecialtyIds,
-    int FutureAppointments);
+    string Status, string EffectiveStatus, AbsenceSummaryDto? CurrentAbsence, int FutureAppointments)
+{
+    public static ProfessionalUpdateDto From(ProfessionalDto dto, int futureAppointments) => new(
+        dto.Id, dto.Name, dto.Specialty, dto.RegistrationNumber, dto.Active, dto.UserId, dto.ProfessionalTypeId, dto.SpecialtyIds,
+        dto.Status, dto.EffectiveStatus, dto.CurrentAbsence, futureAppointments);
+}
 
 /// <summary>
 /// <c>POST</c> y <c>PUT /api/professionals</c>. Las especialidades llegan de dos formas (ADM-04):
@@ -66,8 +83,14 @@ public class ProfessionalRequest
     [MaxLength(40, ErrorMessage = "Máximo 40 caracteres")]
     public string? RegistrationNumber { get; set; }
 
-    /// <summary>Si no viene, el profesional queda activo.</summary>
+    /// <summary>Compatibilidad: si no llega <see cref="Status"/>, true es ACTIVE y false es INACTIVE.</summary>
     public bool Active { get; set; } = true;
+
+    /// <summary>ACTIVE, INACTIVE o RETIRED (ADM-06). Si llega, manda sobre <see cref="Active"/>.</summary>
+    [AllowedValues(null, ProfessionalStatuses.Active, ProfessionalStatuses.Inactive, ProfessionalStatuses.Retired, ErrorMessage = "Elige un estado válido")]
+    public string? Status { get; set; }
+
+    public string RequestedStatus => Status ?? (Active ? ProfessionalStatuses.Active : ProfessionalStatuses.Inactive);
 
     /// <summary>Usuario de la app que es este profesional (o null para desvincular).</summary>
     public Guid? UserId { get; set; }
@@ -77,7 +100,7 @@ public class ProfessionalRequest
     {
         professional.Name = Name.Trim();
         professional.RegistrationNumber = RegistrationNumber?.Trim() ?? "";
-        professional.Active = Active;
+        professional.Status = RequestedStatus;
     }
 }
 

@@ -31,6 +31,12 @@ export interface Professional {
   professionalTypeId: string | null
   /** Especialidades del catálogo (ADM-04). `specialty` es su texto, calculado por la API. */
   specialtyIds: string[]
+  /** ADM-06: el estado guardado (`active` es `status === "ACTIVE"`). */
+  status: "ACTIVE" | "INACTIVE" | "RETIRED"
+  /** El de hoy en la clínica: además VACATION o LEAVE si hoy está dentro de un periodo. */
+  effectiveStatus: "ACTIVE" | "INACTIVE" | "RETIRED" | "VACATION" | "LEAVE"
+  /** Ese periodo (fechas "YYYY-MM-DD" inclusivas), o `null`. */
+  currentAbsence: { id: string; type: "VACATION" | "LEAVE"; from: string; to: string } | null
 }
 
 export interface Room {

@@ -35,7 +35,14 @@ public class StaffProfessionalRequest
     /// <summary>Al menos una (F8): las reglas de <see cref="ProfessionalSpecialtyRules.CheckAsync"/>.</summary>
     public List<Guid> SpecialtyIds { get; set; } = [];
 
+    /// <summary>Compatibilidad: si no llega <see cref="Status"/>, true es ACTIVE y false es INACTIVE.</summary>
     public bool Active { get; set; } = true;
+
+    /// <summary>ACTIVE, INACTIVE o RETIRED (ADM-06, A1). Si llega, manda sobre <see cref="Active"/>.</summary>
+    [AllowedValues(null, ProfessionalStatuses.Active, ProfessionalStatuses.Inactive, ProfessionalStatuses.Retired, ErrorMessage = "Elige un estado válido")]
+    public string? Status { get; set; }
+
+    public string RequestedStatus => Status ?? (Active ? ProfessionalStatuses.Active : ProfessionalStatuses.Inactive);
 }
 
 /// <summary>

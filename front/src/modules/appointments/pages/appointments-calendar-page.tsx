@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { ConfirmDialog } from "@/shared/components/confirm-dialog"
 import { PageHeader } from "@/shared/components/page-header"
 import { DemoPermission } from "@/modules/saas/components/demo-permission"
+import { useAbsencesRange } from "@/modules/saas/api/absences.queries"
+import { useDemoContext } from "@/modules/saas/state"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { useActiveTreatments } from "@/modules/treatments/api/treatments.queries"
 
@@ -81,6 +83,8 @@ export function AppointmentsCalendarPage() {
   const range = useMemo(() => visibleRange(date, view), [date, view])
   const { data: appointments, isLoading, isError, error } = useAppointmentsList(range)
   const { data: scheduleBlocks } = useScheduleBlocksList(range)
+  // ADM-06: vacaciones y permisos de los días visibles (en la demostración no hay API).
+  const { data: absences } = useAbsencesRange(range, { enabled: !useDemoContext(state => state.userId) })
   const { data: professionals } = useProfessionals()
   const { data: rooms } = useRooms()
   const { data: treatments } = useActiveTreatments()
@@ -134,9 +138,20 @@ export function AppointmentsCalendarPage() {
         resource: block,
       }))
 
-    return [...appointmentEvents, ...blockEvents]
+    const absenceEvents: CalendarEvent[] = (absences ?? [])
+      .filter((absence) => matchesProfessional(absence.professionalId))
+      .map((absence) => {
+        const title = `${absence.type === "LEAVE" ? "Permiso" : "Vacaciones"} · ${absence.professionalName}`
+        const start = new Date(`${absence.from}T00:00:00`), end = addDays(new Date(`${absence.to}T00:00:00`), 1)
+        return {
+          kind: "block", id: "absence:" + absence.id, title, start, end, allDay: true,
+          resource: { id: "absence:" + absence.id, professionalId: absence.professionalId, start: start.toISOString(), end: end.toISOString(), reason: title, createdAt: "" },
+        }
+      })
+
+    return [...appointmentEvents, ...blockEvents, ...absenceEvents]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appointments, scheduleBlocks, patientFilter, professionalFilter, professionals, specialtyFilter])
+  }, [appointments, scheduleBlocks, absences, patientFilter, professionalFilter, professionals, specialtyFilter])
   const dayEvents = events
     .filter((event) => isSameDay(event.start, date))
     .sort((left, right) => left.start.getTime() - right.start.getTime())
@@ -217,6 +232,11 @@ export function AppointmentsCalendarPage() {
   }
 
   function handleSelectEvent(event: CalendarEvent) {
+    // Una ausencia no es un bloqueo que se pueda borrar aquí: se cambia en el perfil del profesional.
+    if (event.id.startsWith("absence:")) {
+      toast.info(event.title, { description: "Se cambia desde Usuarios y profesionales → Editar perfil." })
+      return
+    }
     if (event.kind === "block") {
       setBlockToDelete(event.resource)
     } else {

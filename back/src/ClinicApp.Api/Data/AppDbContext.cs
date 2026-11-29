@@ -36,6 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ProfessionalSpecialty> ProfessionalSpecialties => Set<ProfessionalSpecialty>();
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
     public DbSet<StaffBranchAssignment> StaffBranchAssignments => Set<StaffBranchAssignment>();
+    public DbSet<ProfessionalAbsence> ProfessionalAbsences => Set<ProfessionalAbsence>();
 
     // inventory
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();

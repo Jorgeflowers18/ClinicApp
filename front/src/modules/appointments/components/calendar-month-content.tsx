@@ -7,9 +7,10 @@ import type { Appointment, ScheduleBlock } from "../types/appointment.types"
 import { CalendarPresentationContext, useAppointmentsCalendar } from "./calendar-presentation-context"
 import { calendarStateClass } from "./calendar-event-presentation"
 
+/** `allDay`: las vacaciones y los permisos (ADM-06) van en la fila de todo el día, como bloqueos con id "absence:…". */
 export type CalendarEvent =
-  | { kind: "appointment"; id: string; title: string; start: Date; end: Date; resource: Appointment }
-  | { kind: "block"; id: string; title: string; start: Date; end: Date; resource: ScheduleBlock }
+  | { kind: "appointment"; id: string; title: string; start: Date; end: Date; resource: Appointment; allDay?: boolean }
+  | { kind: "block"; id: string; title: string; start: Date; end: Date; resource: ScheduleBlock; allDay?: boolean }
 
 /** Presentation derived from the page's date and already filtered events. */
 export function CalendarMonthContent({ date, events, treatments, goToToday, toolbarHost, filters, children }: { date: Date; events: CalendarEvent[]; treatments?: ReadonlyArray<{ id: string; name: string }>; goToToday: () => void; toolbarHost: HTMLElement | null; filters: ReactNode; children: ReactNode }) {

@@ -128,10 +128,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnName("id");
 
                     b.Property<bool>("Active")
-                        .ValueGeneratedOnAdd()
+                        .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("boolean")
-                        .HasDefaultValue(true)
-                        .HasColumnName("active");
+                        .HasColumnName("active")
+                        .HasComputedColumnSql("status = 'ACTIVE'", true);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -159,6 +159,14 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(250)")
                         .HasColumnName("specialty");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("ACTIVE")
+                        .HasColumnName("status");
+
                     b.HasKey("Id")
                         .HasName("pk_professionals");
 
@@ -168,7 +176,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("ProfessionalTypeId")
                         .HasDatabaseName("ix_professionals_professional_type_id");
 
-                    b.ToTable("professionals", (string)null);
+                    b.ToTable("professionals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_professionals_status", "status IN ('ACTIVE', 'INACTIVE', 'RETIRED')");
+                        });
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Room", b =>
@@ -2321,6 +2332,62 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalAbsence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_professional_absences");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_professional_absences_created_by_user_id");
+
+                    b.HasIndex("ProfessionalId", "StartDate")
+                        .HasDatabaseName("ix_professional_absences_professional_id_start_date");
+
+                    b.ToTable("professional_absences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_professional_absences_dates", "end_date >= start_date");
+
+                            t.HasCheckConstraint("ck_professional_absences_type", "type IN ('VACATION', 'LEAVE')");
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalSpecialty", b =>
                 {
                     b.Property<Guid>("ProfessionalId")
@@ -3269,6 +3336,22 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_patients_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalAbsence", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_professional_absences_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_absences_professionals_professional_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalSpecialty", b =>

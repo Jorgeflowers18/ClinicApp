@@ -73,6 +73,9 @@ public class AppointmentsController(
         var conflict = await availability.FindAppointmentConflictAsync(
             values.ProfessionalId, values.RoomId, values.Start, values.End, excludeAppointmentId: null, cancellationToken);
         if (conflict is not null) return this.FieldConflict("startTime", conflict);
+        // ADM-06 (A4): no se agenda con un profesional de vacaciones o con permiso ese día.
+        if (await Staff.Absences.AgendaConflictAsync(db, values.ProfessionalId, clock.LocalDate(values.Start), cancellationToken) is { } absent)
+            return this.FieldConflict("professionalId", absent);
 
         var appointment = new Appointment
         {
@@ -115,6 +118,11 @@ public class AppointmentsController(
         var conflict = await availability.FindAppointmentConflictAsync(
             values.ProfessionalId, values.RoomId, values.Start, values.End, excludeAppointmentId: id, cancellationToken);
         if (conflict is not null) return this.FieldConflict("startTime", conflict);
+        // ADM-06 (A4): solo al moverla (otro profesional u otro día): una cita que ya estaba dentro de un periodo nuevo
+        // se puede seguir editando, cancelando o completando.
+        var moved = appointment.ProfessionalId != values.ProfessionalId || clock.LocalDate(appointment.Start) != clock.LocalDate(values.Start);
+        if (moved && await Staff.Absences.AgendaConflictAsync(db, values.ProfessionalId, clock.LocalDate(values.Start), cancellationToken) is { } absent)
+            return this.FieldConflict("professionalId", absent);
 
         values.ApplyTo(appointment);
         appointment.UpdatedAt = clock.UtcNow;

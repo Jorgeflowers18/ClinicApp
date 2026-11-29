@@ -4,7 +4,8 @@ import { addMinutes, format } from "date-fns"
 import { Controller,useWatch } from "react-hook-form"
 import { useValidatedForm as useForm } from "@/shared/hooks/use-validated-form"
 import { useDemoContext,useSaasData } from "@/modules/saas/state"
-import { professionalAvailability, effectiveProfessionalState } from "@/modules/saas/lib/professional-policy"
+import { professionalAvailability } from "@/modules/saas/lib/professional-policy"
+import { useAbsencesRange } from "@/modules/saas/api/absences.queries"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -105,15 +106,14 @@ export function AppointmentFormDialog({
     }
   }, [open, appointment, initialSlot, initialPatientId, reset])
   const [selectedDate,selectedStart,selectedEnd,selectedProfessional]=useWatch({control,name:["date","startTime","endTime","professionalId"]})
+  const dayAbsences=useAbsencesRange(!demo.userId&&/^\d{4}-\d{2}-\d{2}$/.test(selectedDate??"")?{from:selectedDate,to:selectedDate}:null)
   const availability=(id:string)=>{
     const member=saas.users.find(user=>user.professionalId===id)
     if(demo.userId&&selectedDate&&member)return professionalAvailability(member,demo.siteId,selectedDate,selectedStart||"09:00",selectedEnd||"09:30")
-    const professional=professionals?.find(item=>item.id===id)
-    const settings=saas.serverStaffSettings?.["frontend-institution-current"]
-    const known=settings?.[professional?.userId??""]??settings?.["professional:"+id]
-    if(!selectedDate||!known)return null
-    const state=effectiveProfessionalState({professionalState:known.professionalState??"ACTIVE",absences:known.absences??[]},selectedDate)
-    return state!=="ACTIVE"?"El profesional no está disponible en esa fecha según su estado o ausencia registrada.":null
+    // Con la API (ADM-06): las vacaciones y los permisos de ese día. El servidor responde lo mismo (409) al guardar.
+    const absence=selectedDate?dayAbsences.data?.find(item=>item.professionalId===id):undefined
+    if(!absence)return null
+    return absence.type==="LEAVE"?"El profesional tendrá un permiso en la fecha seleccionada.":"El profesional estará de vacaciones en la fecha seleccionada."
   }
   const eligible=(professionals??[]).filter(item=>!availability(item.id)||item.id===selectedProfessional)
 

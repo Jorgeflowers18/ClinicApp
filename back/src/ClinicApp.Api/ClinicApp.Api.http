@@ -501,6 +501,29 @@ Content-Type: application/json
   "branchIds": []
 }
 
+### Vacaciones del primer profesional (devuelve conflictingAppointments: citas que caen dentro; no se cancelan)
+# @name ausencia
+POST {{api}}/professionals/{{personal.response.body.$[0].professional.id}}/absences
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "type": "VACATION", "from": "2026-12-21", "to": "2026-12-31", "note": "Fin de año" }
+
+### Cambiar el periodo a un permiso (409 errors.from si se cruza con otro)
+PUT {{api}}/professionals/{{personal.response.body.$[0].professional.id}}/absences/{{ausencia.response.body.absence.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "type": "LEAVE", "from": "2026-12-21", "to": "2026-12-23", "note": "" }
+
+### Ausencias de un rango, para el calendario de Citas (máximo 366 días)
+GET {{api}}/absences?from=2026-12-01&to=2026-12-31
+Authorization: Bearer {{token}}
+
+### Borrar el periodo (el profesional vuelve a "Activo")
+DELETE {{api}}/professionals/{{personal.response.body.$[0].professional.id}}/absences/{{ausencia.response.body.absence.id}}
+Authorization: Bearer {{token}}
+
 ### Mis nombres, apellidos y teléfono ("Mi perfil")
 PUT {{api}}/auth/me/identity
 Authorization: Bearer {{token}}

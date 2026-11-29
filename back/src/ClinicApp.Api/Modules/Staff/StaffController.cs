@@ -27,12 +27,12 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
     /// <summary>GET /api/staff → todo el personal, por nombre. Sin paginar: son decenas.</summary>
     [HttpGet]
     public async Task<List<StaffMemberDto>> List(CancellationToken cancellationToken) =>
-        [.. (await StaffQueries.LoadAsync(db, null, cancellationToken)).OrderBy(member => member.DisplayName, CatalogOrder.Spanish)];
+        [.. (await StaffQueries.LoadAsync(db, clock, null, cancellationToken)).OrderBy(member => member.DisplayName, CatalogOrder.Spanish)];
 
     /// <summary>GET /api/staff/{id}</summary>
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<StaffMemberDto>> Get(Guid id, CancellationToken cancellationToken) =>
-        (await StaffQueries.LoadAsync(db, [id], cancellationToken)).SingleOrDefault() is { } member ? member : NotFoundMember();
+        (await StaffQueries.LoadAsync(db, clock, [id], cancellationToken)).SingleOrDefault() is { } member ? member : NotFoundMember();
 
     /// <summary>POST /api/staff → "Registrar profesional": la persona y su profesional. 201.</summary>
     [HttpPost]
@@ -59,7 +59,7 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         if (await SaveAsync(cancellationToken) is { } conflict) return conflict;
         await transaction.CommitAsync(cancellationToken);
 
-        return StatusCode(StatusCodes.Status201Created, (await StaffQueries.LoadAsync(db, [member.Id], cancellationToken)).Single());
+        return StatusCode(StatusCodes.Status201Created, (await StaffQueries.LoadAsync(db, clock, [member.Id], cancellationToken)).Single());
     }
 
     /// <summary>
@@ -93,9 +93,10 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
             else
             {
                 var previousIds = await db.ProfessionalSpecialties.Where(link => link.ProfessionalId == professional.Id).Select(link => link.SpecialtyId).ToListAsync(cancellationToken);
-                var wasActive = professional.Active;
+                var wasActive = professional.Status == ProfessionalStatuses.Active;
                 if (await ApplyProfessionalAsync(professional, profile, previousIds, professional.ProfessionalTypeId, cancellationToken) is { } profileError) return profileError;
-                deactivated = wasActive && !professional.Active;
+                // Active la calcula la base al guardar: se mira el estado.
+                deactivated = wasActive && professional.Status != ProfessionalStatuses.Active;
             }
         }
 
@@ -116,7 +117,7 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         await transaction.CommitAsync(cancellationToken);
 
         var future = deactivated && professional is not null ? await ProfessionalAppointments.FutureCountAsync(db, clock, professional.Id, cancellationToken) : 0;
-        return new StaffMemberSavedDto((await StaffQueries.LoadAsync(db, [id], cancellationToken)).Single(), future);
+        return new StaffMemberSavedDto((await StaffQueries.LoadAsync(db, clock, [id], cancellationToken)).Single(), future);
     }
 
     /// <summary>Nombres, documento (F3) y teléfono. Devuelve el error, o null.</summary>
@@ -163,7 +164,7 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         }
 
         professional.RegistrationNumber = Validation.Clean(profile.RegistrationNumber);
-        professional.Active = profile.Active;
+        professional.Status = profile.RequestedStatus;
         professional.ProfessionalTypeId = profile.ProfessionalTypeId;
         await ProfessionalSpecialtyRules.ApplyAsync(db, professional, wanted, cancellationToken);
         return null;
@@ -213,7 +214,7 @@ public static class StaffMemberNames
 public static class StaffQueries
 {
     /// <summary>Las personas pedidas (o todas, con null), con su cuenta, su profesional y sus sedes.</summary>
-    public static async Task<List<StaffMemberDto>> LoadAsync(AppDbContext db, IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
+    public static async Task<List<StaffMemberDto>> LoadAsync(AppDbContext db, ClinicClock clock, IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
     {
         var members = await db.StaffMembers.AsNoTracking().Where(member => ids == null || ids.Contains(member.Id)).ToListAsync(cancellationToken);
         var memberIds = members.Select(member => member.Id).ToList();
@@ -222,7 +223,7 @@ public static class StaffQueries
 
         var users = (await UserProjection.Project(db, db.Users.AsNoTracking().Where(user => userIds.Contains(user.Id))).ToListAsync(cancellationToken))
             .ToDictionary(user => user.Id);
-        var professionals = (await ProfessionalQueries.ListAsync(db, professionalIds, cancellationToken)).ToDictionary(professional => professional.Id);
+        var professionals = (await ProfessionalQueries.ListAsync(db, clock, professionalIds, cancellationToken)).ToDictionary(professional => professional.Id);
         var branches = (await db.StaffBranchAssignments.AsNoTracking().Where(link => memberIds.Contains(link.StaffMemberId)).ToListAsync(cancellationToken))
             .ToLookup(link => link.StaffMemberId, link => link.BranchId);
 

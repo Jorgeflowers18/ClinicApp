@@ -8,14 +8,17 @@ public class ProfessionalConfiguration : IEntityTypeConfiguration<Professional>
 {
     public void Configure(EntityTypeBuilder<Professional> builder)
     {
-        builder.ToTable("professionals");
+        builder.ToTable("professionals", table =>
+            table.HasCheckConstraint("ck_professionals_status", "status IN ('ACTIVE', 'INACTIVE', 'RETIRED')"));
 
         builder.Property(professional => professional.Name).HasMaxLength(120);
         // Varias especialidades unidas con " · " (ADM-04).
         builder.Property(professional => professional.Specialty).HasMaxLength(ProfessionalSpecialtyRules.TextMaxLength);
         builder.HasOne<ProfessionalType>().WithMany().HasForeignKey(professional => professional.ProfessionalTypeId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(professional => professional.RegistrationNumber).HasMaxLength(40);
-        builder.Property(professional => professional.Active).HasDefaultValue(true);
+        builder.Property(professional => professional.Status).HasMaxLength(10).HasDefaultValue(ProfessionalStatuses.Active);
+        // Solo lectura (ADM-06): la calcula la base desde status.
+        builder.Property(professional => professional.Active).HasComputedColumnSql("status = 'ACTIVE'", stored: true);
 
         builder.HasIndex(professional => professional.Name);
     }

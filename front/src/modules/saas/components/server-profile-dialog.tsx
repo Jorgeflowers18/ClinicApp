@@ -15,18 +15,19 @@ import { getErrorMessage } from "@/shared/lib/error-message"
 import { applyServerFieldErrors } from "@/shared/lib/field-issues"
 import { useUsers } from "@/modules/auth/api/users.queries"
 import { useSaveStaff,useStaff } from "../api/staff.queries"
+import { absencesApi } from "../api/absences.api"
+import { invalidateAbsences } from "../api/absences.queries"
 import type { ServerPerson } from "../lib/server-people"
 import type { Professional } from "@/modules/appointments/types/appointment.types"
 import type { ManagedUser } from "@/modules/auth/types/user-admin.types"
-import { readDemoData,demoId } from "../adapters/demo-repository"
+import { readDemoData } from "../adapters/demo-repository"
 import { useSaasData } from "../state"
 import { useStaffInstitution } from "../lib/institution-scope"
 import { useSpecialtyCatalog,useProfessionalTypeCatalog,professionalSpecialtyIds } from "../lib/specialty-catalog"
 import { specialtySelectionError } from "../lib/specialty-policy"
-import { initialPersonNames,serverProfessionalState } from "../lib/server-person-settings"
+import { initialPersonNames } from "../lib/server-person-settings"
 import { builtinRoleId } from "../lib/access-catalogs"
 import { clinicDay } from "../lib/professional-policy"
-import { catalogService } from "../catalog-services"
 import { professionalStates,type StaffSettings,type ProfessionalState } from "../types"
 import { SaasSelect } from "./controls"
 import { SpecialtySelection } from "./specialty-selection"
@@ -49,8 +50,10 @@ function ServerProfileForm({person,user:providedUser,professional,createProfessi
  const catalog=useSpecialtyCatalog(),types=useProfessionalTypeCatalog(),scopeSettings=data.serverStaffSettings?.[organizationId]??{},settingsId=user?.id??"professional:"+professional?.id
  const [original]=useState<StaffSettings>(()=>({...readDemoData().serverStaffSettings?.[organizationId]?.["professional:"+professional?.id],...readDemoData().serverStaffSettings?.[organizationId]?.[settingsId],accessRoleIds:scopeSettings[settingsId]?.accessRoleIds??(user?[builtinRoleId(organizationId,user.role)]:[]),professionalTypeId:professional?.professionalTypeId??(scopeSettings[settingsId]??scopeSettings["professional:"+professional?.id])?.professionalTypeId??null}))
  // ADM-05: nombres, documento, teléfono y sedes vienen de la ficha de la API.
- const staff=person?.staff,names=staff?{firstName:staff.firstName,lastName:staff.lastName}:initialPersonNames(user?.name??professional?.name??"",original),oldIds=professionalSpecialtyIds(professional,catalog,original.specialtyIds),state=clinical?serverProfessionalState(professional?.active??true,original):"ACTIVE"
- const absence=original.absences?.find(item=>item.from<=clinicDay()&&item.to>=clinicDay()),root=useRef<HTMLDivElement>(null),savedId=useRef<string|undefined>(undefined),saveStaff=useSaveStaff(),[failure,setFailure]=useState("")
+ const staff=person?.staff,names=staff?{firstName:staff.firstName,lastName:staff.lastName}:initialPersonNames(user?.name??professional?.name??"",original),oldIds=professionalSpecialtyIds(professional,catalog,original.specialtyIds)
+ // ADM-06: el estado y el periodo de hoy vienen de la API.
+ const state=clinical&&professional?professional.effectiveStatus:"ACTIVE",absence=professional?.currentAbsence??null
+ const root=useRef<HTMLDivElement>(null),savedId=useRef<string|undefined>(undefined),saveStaff=useSaveStaff(),[failure,setFailure]=useState("")
  const accordion=useModalAccordion(root,"personal")
  const form=useValidatedForm<Values>({resolver:zodResolver(schema),defaultValues:{...names,documentType:staff?.documentType??original.documentType??"otro",documentNumber:staff?.documentNumber??original.documentNumber??"",phone:staff?.phone??original.phone??"",professionalTypeId:original.professionalTypeId??"",specialtyIds:oldIds,registration:professional?.registrationNumber??"",siteIds:staff?.branchIds??original.siteIds??[],state:state as ProfessionalState,from:absence?.from??clinicDay(),to:absence?.to??""}},root)
  const values=form.watch(),errors=form.formState.errors
@@ -67,17 +70,19 @@ function ServerProfileForm({person,user:providedUser,professional,createProfessi
   if(next.state==="RETIRED"&&state!=="RETIRED"&&!confirm("¿Confirmas el retiro del profesional? Se conservarán sus registros y citas históricas."))return
   // ADM-05: una sola operación guarda la ficha, el perfil profesional (ids de ADM-04) y el nombre de la cuenta.
   const result=await saveStaff.mutateAsync({id:person?.id??savedId.current,input:{firstName:next.firstName,lastName:next.lastName,documentType:next.documentType,documentNumber:next.documentNumber,phone:next.phone,branchIds:next.siteIds,
-   professional:clinical?{registrationNumber:next.registration,professionalTypeId:next.professionalTypeId||null,specialtyIds:next.specialtyIds,active:!["INACTIVE","RETIRED"].includes(next.state)}:undefined}})
+   professional:clinical?{registrationNumber:next.registration,professionalTypeId:next.professionalTypeId||null,specialtyIds:next.specialtyIds,status:next.state==="INACTIVE"||next.state==="RETIRED"?next.state:"ACTIVE"}:undefined}})
   savedId.current=result.person.id
   const savedProfessional=result.person.professional
-  const personId=user?.id??(savedProfessional?"professional:"+savedProfessional.id:settingsId)
   if(result.futureAppointments>0)toast.warning("El profesional tiene citas futuras. Revísalas en Citas; no se han cancelado.")
-  let absences=original.absences??[]
-  if(["VACATION","LEAVE"].includes(next.state)){const period={id:absence?.id??demoId(),type:next.state as "VACATION"|"LEAVE",from:next.from,to:next.to,note:absence?.note??""};absences=[...absences.filter(item=>item.id!==period.id),period]}
-  else if(next.state==="ACTIVE"&&absence)absences=absences.filter(item=>item.id!==absence.id)
-  const latest=readDemoData().serverStaffSettings?.[organizationId]?.[personId]??original
-  // Vacaciones, permisos y retiro siguen en el navegador hasta ADM-06.
-  await catalogService.saveServerSettings(personId,{...latest,accessRoleIds:latest.accessRoleIds??[],professionalTypeId:null,specialtyIds:undefined,professionalState:["VACATION","LEAVE"].includes(next.state)?"ACTIVE":next.state,absences},savedProfessional?.id)
+  // ADM-06: vacaciones y permisos son periodos en la API. Volver a "Activo" borra el periodo de hoy.
+  if(clinical&&savedProfessional){
+   if(next.state==="VACATION"||next.state==="LEAVE"){
+    const input={type:next.state,from:next.from,to:next.to}
+    const saved=absence?await absencesApi.update(savedProfessional.id,absence.id,input):await absencesApi.create(savedProfessional.id,input)
+    if(saved.conflictingAppointments>0)toast.warning(`Hay ${saved.conflictingAppointments} cita(s) dentro del periodo. Revísalas en Citas: no se han cancelado.`)
+   }else if(absence)await absencesApi.remove(savedProfessional.id,absence.id)
+   invalidateAbsences()
+  }
   onClose()
  }catch(error){if(!applyServerFieldErrors(form,error).length)setFailure(getErrorMessage(error))}
  }
@@ -88,7 +93,7 @@ function ServerProfileForm({person,user:providedUser,professional,createProfessi
  {text("registration","Registro profesional")}<div className="col-span-full"><SpecialtySelection catalog={catalog} typeId={values.professionalTypeId} value={values.specialtyIds} onChange={ids=>form.setValue("specialtyIds",ids,{shouldDirty:true,shouldValidate:form.formState.isSubmitted})} error={errors.specialtyIds?.message}/></div>
  <SaasSelect label="Estado profesional" statusKind="professional" value={values.state} items={professionalStates} onChange={value=>form.setValue("state",value as Values["state"],{shouldDirty:true})}/>
  {["VACATION","LEAVE"].includes(values.state)&&<div className="saas-grid">{text("from","Fecha de inicio","date")}{text("to","Fecha de finalización","date")}</div>}
- <p className="saas-hint col-span-full">Los períodos y estados laborales extendidos se guardan en el frontend. No se cancelan citas ni se modifican atenciones históricas.</p></div>,
+ <p className="saas-hint col-span-full">Durante unas vacaciones o un permiso no se pueden agendar citas con el profesional. Las que ya estaban no se cancelan ni se modifican las atenciones históricas.</p></div>,
  sites:<Field><FieldLabel>Sedes asignadas</FieldLabel><div className="saas-checks">{(profile?.branches??organization.branches).filter(site=>organization.branches.some(item=>item.id===site.id)||values.siteIds.includes(site.id)).map(site=><label className="saas-check" key={site.id}><Checkbox checked={values.siteIds.includes(site.id)} disabled={!organization.branches.some(item=>item.id===site.id)} onCheckedChange={checked=>form.setValue("siteIds",checked?[...new Set([...values.siteIds,site.id])]:values.siteIds.filter(id=>id!==site.id),{shouldDirty:true})}/>{site.name}{!organization.branches.some(item=>item.id===site.id)&&" (inactiva · asociación conservada)"}</label>)}</div>{!profile?.branches.length&&<p className="saas-hint">No hay sedes registradas.</p>}</Field>
  }
  function close(){if(!form.formState.isSubmitting&&(!form.formState.isDirty||confirm("¿Descartar los cambios del perfil?")))onClose()}

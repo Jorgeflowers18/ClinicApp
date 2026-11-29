@@ -2,7 +2,7 @@
 
 - **Responsable:** Jorge Flores (backend). La adaptación del frontend, por definir.
 - **Fecha:** 2026-11-28.
-- **Estado:** ADM-01 a ADM-05 aprobados e implementados (2026-11-28 y 29). ADM-06 y ADM-07, en revisión.
+- **Estado:** ADM-01 a ADM-06 aprobados e implementados (2026-11-28 y 29). ADM-07, en revisión.
 - **Origen:** commits del 26 al 28 de noviembre (Fonbort, `ad2b313` a `a71081e`), que agregaron Accesos (usuarios y profesionales, roles, solicitudes) y Administración (sedes, consultorios, especialidades, tipos de profesionales).
 - **Prefijo `ADM-`:** distingue estos planes de los anteriores (`plan-*.md`). A diferencia de los anteriores, **los planes ADM se conservan** una vez implementados, como registro de lo decidido: cada uno se commitea por separado, con su estado y los commits que lo implementaron. El detalle vigente de los endpoints está en `endpoints-api.md` y el de las pruebas en `pruebas.md`.
 
@@ -27,7 +27,7 @@ Estos planes llevan cada dato a la base de datos y dan al frontend los endpoints
 | 3 | ✅ [`ADM-03-roles-modulos.md`](./ADM-03-roles-modulos.md), implementado (`8df3fa3`) | Accesos → Roles, y la navegación | Roles propios con módulos, aplicados **por el servidor** |
 | 4 | ✅ [`ADM-04-tipos-especialidades.md`](./ADM-04-tipos-especialidades.md), implementado | Administración → Especialidades y Tipos de profesionales | Catálogos en la base, y especialidad como relación en vez de texto |
 | 5 | ✅ [`ADM-05-ficha-personal.md`](./ADM-05-ficha-personal.md), implementado | Accesos → Usuarios y profesionales | Persona única (cuenta + profesional), cédula, teléfono, sedes asignadas, directorio en un solo endpoint |
-| 6 | [`ADM-06-ausencias-estado-profesional.md`](./ADM-06-ausencias-estado-profesional.md) | Estado profesional, Citas | Vacaciones, permisos y retiro, aplicados en la agenda |
+| 6 | ✅ [`ADM-06-ausencias-estado-profesional.md`](./ADM-06-ausencias-estado-profesional.md), implementado | Estado profesional, Citas | Vacaciones, permisos y retiro, aplicados en la agenda |
 | 7 | [`ADM-07-sedes.md`](./ADM-07-sedes.md) | Administración → Sedes | Activar o desactivar sedes y protegerlas al borrar |
 
 **Dependencias:**

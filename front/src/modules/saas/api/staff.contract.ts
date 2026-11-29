@@ -8,8 +8,11 @@ export interface StaffMemberInput {
   documentNumber: string
   phone: string
   branchIds: string[]
-  /** Sin él, el profesional (si tiene) no cambia; con él, se crea si no tenía. */
-  professional?: { registrationNumber: string; professionalTypeId: string | null; specialtyIds: string[]; active: boolean }
+  /**
+   * Sin él, el profesional (si tiene) no cambia; con él, se crea si no tenía. `status`: ACTIVE, INACTIVE o RETIRED
+   * (ADM-06); vacaciones y permisos son periodos aparte (`absencesApi`).
+   */
+  professional?: { registrationNumber: string; professionalTypeId: string | null; specialtyIds: string[]; status: "ACTIVE" | "INACTIVE" | "RETIRED" }
 }
 
 /**

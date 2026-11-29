@@ -134,6 +134,9 @@ export const toProfessional = (dto: ProfessionalDto): Professional => ({
   userId: dto.userId ?? null,
   professionalTypeId: dto.professionalTypeId ?? null,
   specialtyIds: dto.specialtyIds ?? [],
+  status: (["ACTIVE", "INACTIVE", "RETIRED"] as const).find(item => item === dto.status) ?? (dto.active ? "ACTIVE" : "INACTIVE"),
+  effectiveStatus: (["ACTIVE", "INACTIVE", "RETIRED", "VACATION", "LEAVE"] as const).find(item => item === dto.effectiveStatus) ?? (dto.active ? "ACTIVE" : "INACTIVE"),
+  currentAbsence: dto.currentAbsence ? { ...dto.currentAbsence, type: dto.currentAbsence.type === "LEAVE" ? "LEAVE" : "VACATION" } : null,
 })
 
 const toRoomRequest = (values: RoomFormValues): RoomRequest => ({ name: values.name.trim(), active: values.active })

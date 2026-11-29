@@ -7,8 +7,11 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// <summary>Profesionales con la forma de <see cref="ProfessionalDto"/>. La comparten el catálogo y el directorio del personal.</summary>
 public static class ProfessionalQueries
 {
-    /// <summary>Los profesionales pedidos (o todos, con null), por nombre, con su cuenta vinculada y sus especialidades.</summary>
-    public static async Task<List<ProfessionalDto>> ListAsync(AppDbContext db, IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
+    /// <summary>
+    /// Los profesionales pedidos (o todos, con null), por nombre, con su cuenta vinculada, sus especialidades y su estado
+    /// efectivo de hoy en la clínica (ADM-06).
+    /// </summary>
+    public static async Task<List<ProfessionalDto>> ListAsync(AppDbContext db, ClinicClock clock, IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
     {
         var professionals = await db.Professionals.AsNoTracking()
             .Where(professional => ids == null || ids.Contains(professional.Id))
@@ -21,9 +24,14 @@ public static class ProfessionalQueries
             .ToDictionaryAsync(user => user.ProfessionalId!.Value, user => (Guid?)user.Id, cancellationToken);
         var specialties = (await db.ProfessionalSpecialties.AsNoTracking().Where(link => professionalIds.Contains(link.ProfessionalId)).ToListAsync(cancellationToken))
             .ToLookup(link => link.ProfessionalId, link => link.SpecialtyId);
+        var today = clock.Today;
+        var absences = (await db.ProfessionalAbsences.AsNoTracking()
+                .Where(absence => professionalIds.Contains(absence.ProfessionalId) && absence.StartDate <= today && absence.EndDate >= today)
+                .ToListAsync(cancellationToken))
+            .ToDictionary(absence => absence.ProfessionalId);
 
-        return [.. professionals.Select(professional =>
-            ProfessionalDto.FromEntity(professional, users.GetValueOrDefault(professional.Id), specialties[professional.Id]))];
+        return [.. professionals.Select(professional => ProfessionalDto.FromEntity(
+            professional, users.GetValueOrDefault(professional.Id), specialties[professional.Id], absences.GetValueOrDefault(professional.Id)))];
     }
 }
 

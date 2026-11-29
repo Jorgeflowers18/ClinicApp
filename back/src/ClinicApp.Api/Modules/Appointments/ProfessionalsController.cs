@@ -22,7 +22,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
     /// </summary>
     [HttpGet]
     [AnyAuthenticated]
-    public Task<List<ProfessionalDto>> List(CancellationToken cancellationToken) => ProfessionalQueries.ListAsync(db, null, cancellationToken);
+    public Task<List<ProfessionalDto>> List(CancellationToken cancellationToken) => ProfessionalQueries.ListAsync(db, clock, null, cancellationToken);
 
     /// <summary>GET /api/professionals/{id}</summary>
     [HttpGet("{id:guid}")]
@@ -36,7 +36,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
             .Where(user => user.ProfessionalId == id)
             .Select(user => (Guid?)user.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        return ProfessionalDto.FromEntity(professional, userId, await SpecialtyIdsAsync(id, cancellationToken));
+        return (await ProfessionalQueries.ListAsync(db, clock, [id], cancellationToken)).Single();
     }
 
     /// <summary>POST /api/professionals → 201. Solo admin.</summary>
@@ -59,7 +59,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         await transaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id = professional.Id },
-            ProfessionalDto.FromEntity(professional, request.UserId, await SpecialtyIdsAsync(professional.Id, cancellationToken)));
+            (await ProfessionalQueries.ListAsync(db, clock, [professional.Id], cancellationToken)).Single());
     }
 
     /// <summary>
@@ -88,9 +88,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         await transaction.CommitAsync(cancellationToken);
 
         var futureAppointments = await ProfessionalAppointments.FutureCountAsync(db, clock, id, cancellationToken);
-        return new ProfessionalUpdateDto(professional.Id, professional.Name, professional.Specialty,
-            professional.RegistrationNumber, professional.Active, request.UserId, professional.ProfessionalTypeId,
-            [.. await SpecialtyIdsAsync(id, cancellationToken)], futureAppointments);
+        return ProfessionalUpdateDto.From((await ProfessionalQueries.ListAsync(db, clock, [id], cancellationToken)).Single(), futureAppointments);
     }
 
     /// <summary>

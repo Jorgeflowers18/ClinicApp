@@ -70,6 +70,8 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `GET /professional-types`, `GET /specialties` | cualquier sesión | |
 | `POST`, `PUT /professional-types` y `/specialties` | `administracion` | |
 | `staff` (ficha del personal) | `accesos` | |
+| `professionals/:id/absences` (vacaciones y permisos) | `accesos` | |
+| `GET /absences` | varios: `citas`, `accesos` | |
 | `PUT /auth/me/identity` | cualquier sesión | |
 | `POST`, `PUT /professionals` | `accesos` | `admin` |
 | `users`, `access-requests`, `access-roles` | `accesos` | |
@@ -197,6 +199,11 @@ La respuesta tiene esta forma:
 | `GET` | `/api/staff/:id` | `accesos` | `200` |
 | `POST` | `/api/staff` | `accesos` | `201` |
 | `PUT` | `/api/staff/:id` | `accesos` | `200` persona + `futureAppointments` |
+| `GET` | `/api/professionals/:id/absences` | `accesos` | `200` lista |
+| `POST` | `/api/professionals/:id/absences` | `accesos` | `201` periodo + `conflictingAppointments` |
+| `PUT` | `/api/professionals/:id/absences/:absenceId` | `accesos` | `200` periodo + `conflictingAppointments` |
+| `DELETE` | `/api/professionals/:id/absences/:absenceId` | `accesos` | `204` |
+| `GET` | `/api/absences?from&to` | `citas`, `accesos` | `200` lista |
 | `GET` | `/api/appointments` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` lista |
 | `GET` | `/api/appointments/:id` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` |
 | `POST` | `/api/appointments` | `citas` | `201` |
@@ -818,10 +825,13 @@ Catálogos de la agenda. **No se borran:** se desactivan (`active: false`), porq
 **Profesional (`Professional`):**
 
 ```json
-{ "id": "0199…", "name": "Dra. Carla Ríos", "specialty": "Odontología general", "registrationNumber": "MSP-17-04581", "active": true, "userId": "0199…", "professionalTypeId": null, "specialtyIds": ["0199…"] }
+{ "id": "0199…", "name": "Dra. Carla Ríos", "specialty": "Odontología general", "registrationNumber": "MSP-17-04581", "active": true, "userId": "0199…", "professionalTypeId": null, "specialtyIds": ["0199…"],
+  "status": "ACTIVE", "effectiveStatus": "VACATION", "currentAbsence": { "id": "0199…", "type": "VACATION", "from": "2026-12-01", "to": "2026-12-05" } }
 ```
 
 - `userId`: el usuario de la app vinculado (o `null`). Es el `professionalId` que devuelve `/auth/me`.
+- `status` (ADM-06): `ACTIVE`, `INACTIVE` o `RETIRED` (retirado es inactivo para todo, con otra etiqueta). `active` es `status = ACTIVE`: en la base es una columna generada. En `POST`/`PUT` se manda `status`; sin él, `active` (`true` → `ACTIVE`, `false` → `INACTIVE`).
+- `effectiveStatus`: el estado **de hoy** (hora de la clínica). `INACTIVE` y `RETIRED` mandan; si no, `VACATION` o `LEAVE` cuando hoy está dentro de un periodo (§ Vacaciones y permisos); si no, `ACTIVE`. `currentAbsence`: ese periodo, `{ id, type, from, to }`, o `null`.
 - `specialtyIds` y `professionalTypeId` (ADM-04): sus especialidades y su tipo, del catálogo (§ Catálogos de profesionales). `specialty` es el **texto calculado** de sus especialidades: los nombres en orden alfabético, unidos con " · " (hasta 250). Se recalcula al guardar el profesional y al renombrar una especialidad.
 
 **Consultorio (`Room`):** `{ "id": "0199…", "name": "Consultorio 1", "active": true }`.
@@ -892,9 +902,33 @@ Cada **persona** del personal tiene su ficha: nombres, apellidos, documento, tel
   - Único por tipo cuando no está vacío: `409` `errors.documentNumber` "Ya existe una persona con ese documento".
 - `phone`: opcional, `^+?[d ()-]{7,20}$` (`400` `errors.phone`).
 - `branchIds`: sedes asignadas. Sin enviarlas, se conservan. Una que no existe: `409` `errors.branchIds`.
-- `professional`: `{ registrationNumber (≤40), professionalTypeId, specialtyIds, active }`, con las reglas de especialidades y tipo de `/professionals`. Sin él, el profesional (si tiene) no cambia; con él, se actualiza o, si la persona no tenía, se crea y se vincula con su cuenta.
+- `professional`: `{ registrationNumber (≤40), professionalTypeId, specialtyIds, status }` (`status`: `ACTIVE`, `INACTIVE` o `RETIRED`; se sigue aceptando `active`), con las reglas de especialidades y tipo de `/professionals`. Sin él, el profesional (si tiene) no cambia; con él, se actualiza o, si la persona no tenía, se crea y se vincula con su cuenta.
 
 **Migración `FichaPersonal`:** una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos. Documento `otro`, vacío.
+
+### Vacaciones y permisos (`absences`, ADM-06)
+
+No son un estado guardado: son **periodos** con tipo y fechas. El estado "de vacaciones hoy" se calcula (`effectiveStatus`), así que no hace falta una tarea que cambie estados al terminar el periodo.
+
+**Periodo (`Absence`):** `{ id, professionalId, professionalName, type, from, to, note, createdAt }`. `type`: `VACATION` o `LEAVE`. `from` y `to`: `"YYYY-MM-DD"`, inclusivas, en hora de la clínica.
+
+| Endpoint | Módulo | Respuesta |
+|---|---|---|
+| `GET /api/professionals/:id/absences` | `accesos` | `200` sus periodos, del más reciente al más antiguo; `404` "Profesional no encontrado" |
+| `POST /api/professionals/:id/absences` | `accesos` | `201` `{ absence, conflictingAppointments }` |
+| `PUT /api/professionals/:id/absences/:absenceId` | `accesos` | `200` `{ absence, conflictingAppointments }`; `404` "Ausencia no encontrada" |
+| `DELETE /api/professionals/:id/absences/:absenceId` | `accesos` | `204`; `404`. Volver a "Activo" en el perfil borra el periodo actual. |
+| `GET /api/absences?from=YYYY-MM-DD&to=YYYY-MM-DD` | `citas` o `accesos` | `200` los periodos que tocan el rango, con el nombre del profesional, por fecha de inicio. Para el calendario de Citas. |
+
+**Body de `POST` y `PUT`:** `{ type, from, to, note? }`.
+- `type`: obligatorio, `VACATION` o `LEAVE` (`400` "Elige vacaciones o permiso").
+- `from`, `to`: obligatorias, `YYYY-MM-DD`. `to < from` → `400` `errors.to`. `note`: hasta 300.
+- Dos periodos del mismo profesional **no se cruzan**: `409` `errors.from` "El periodo se cruza con otra ausencia del profesional". Los bordes son inclusivos: uno que termina el 5 y otro que empieza el 6 son válidos. Un candado de PostgreSQL por profesional evita que dos altas a la vez se crucen.
+- `conflictingAppointments`: citas **no canceladas** del profesional que caen dentro del periodo. **No se cancelan solas**: el frontend avisa para revisarlas en Citas.
+
+**`GET /api/absences`:** `from` y `to` obligatorias (`400`); `to < from` o más de 366 días → `400` `errors.to`.
+
+**Migración `AusenciasProfesionales`:** `professionals.status` se llenó desde `active`, que pasó a ser `GENERATED ALWAYS AS (status = 'ACTIVE') STORED`. Tabla `professional_absences`, con índice por `(professional_id, start_date)`.
 
 ## 9. `appointments` y `schedule-blocks`
 
@@ -926,6 +960,8 @@ Cada **persona** del personal tiene su ficha: nombres, apellidos, documento, tel
 4. "El consultorio tiene un bloqueo de horario en ese rango"
 
 Cuenta como ocupado toda cita **no cancelada** y todo bloqueo. Dos citas pegadas (una termina a las 10:00 y otra empieza a las 10:00) no chocan. Si dos personas agendan a la vez el mismo horario, un candado de PostgreSQL por profesional y por consultorio hace que una reciba `201` y la otra `409`.
+
+**Vacaciones y permisos (ADM-06, `409` con `errors.professionalId`).** Después de los choques: no se crea una cita, ni se mueve a otro profesional u otro día, si el profesional está ausente esa fecha: "El profesional estará de vacaciones en la fecha seleccionada." o "El profesional tendrá un permiso en la fecha seleccionada.". Editar, cancelar o completar una cita que ya estaba dentro de un periodo sí se permite. Un profesional `RETIRED` es inactivo: "El profesional está inactivo".
 
 | Endpoint | Detalle |
 |---|---|
@@ -1216,7 +1252,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | `inventory` | Jorge Flores | ✅ Los 18 endpoints |
 | `clinical-history` | Jorge Flores | ✅ Los 7 endpoints de la historia, con versiones, adjuntos y referencias, , el registro de la atención en una transacción y los 9 del archivo clínico. |
 | `patients` | Jorge Flores | ✅ Los 6 endpoints, con baja lógica y N.° de historia |
-| `appointments`: profesionales y consultorios | Jorge Flores | ✅ Los 7 endpoints |
+| `appointments`: profesionales y consultorios | Jorge Flores | ✅ Los 7 endpoints. Estado del profesional, vacaciones y permisos (ADM-06), con 5 endpoints más. |
 | `appointments`: citas y bloqueos | Jorge Flores | ✅ Los 8 endpoints, con choques, candados y hora de la clínica |
 | `institution` | Jorge Flores | ✅ Los 3 endpoints (falta su `institution.api.ts` en el frontend) |
 | `notifications` | Jorge Flores | ✅ Los 4 endpoints (con `GET /alerts`) y el envío automático. ⏳ Falta elegir el proveedor de envío. |

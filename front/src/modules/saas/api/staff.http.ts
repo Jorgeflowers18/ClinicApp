@@ -32,7 +32,7 @@ const toRequest = (input: StaffMemberInput) => ({
   phone: input.phone.trim(),
   branchIds: input.branchIds,
   professional: input.professional
-    ? { ...input.professional, registrationNumber: input.professional.registrationNumber.trim() }
+    ? { ...input.professional, registrationNumber: input.professional.registrationNumber.trim(), active: input.professional.status === "ACTIVE" }
     : null,
 })
 
