@@ -482,6 +482,32 @@ Content-Type: application/json
 
 { "name": "Rehabilitación oral", "description": "", "active": true, "professionalTypeIds": ["{{tipo.response.body.id}}"] }
 
+### Directorio del personal (módulo accesos): una fila por persona, con su cuenta y su profesional
+# @name personal
+GET {{api}}/staff
+Authorization: Bearer {{token}}
+
+### Guardar la ficha completa de la primera persona (en una transacción)
+PUT {{api}}/staff/{{personal.response.body.$[0].id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "firstName": "Ana",
+  "lastName": "Morales",
+  "documentType": "otro",
+  "documentNumber": "",
+  "phone": "0991234567",
+  "branchIds": []
+}
+
+### Mis nombres, apellidos y teléfono ("Mi perfil")
+PUT {{api}}/auth/me/identity
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "firstName": "Ana", "lastName": "Morales", "phone": "" }
+
 ### Asignar tipo y especialidades al profesional (el texto "specialty" lo calcula la API)
 PUT {{api}}/professionals/{{profesional.response.body.id}}
 Authorization: Bearer {{token}}

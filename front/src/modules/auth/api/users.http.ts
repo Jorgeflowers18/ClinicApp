@@ -13,7 +13,7 @@ type UsernameAvailabilityDto = components["schemas"]["UsernameAvailabilityDto"]
 const toStatus = (dto: UserDto): AccountStatus =>
   (accountStatuses as readonly string[]).includes(dto.status) ? dto.status as AccountStatus : dto.active ? "active" : "inactive"
 
-const toUser = (dto: UserDto): ManagedUser => ({
+export const toUser = (dto: UserDto): ManagedUser => ({
   ...dto,
   role: dto.role as ManagedUser["role"],
   username: dto.username ?? null,
@@ -42,7 +42,11 @@ export const httpUsersApi: UsersApi = {
   async create(values) {
     // Una cuenta nueva siempre empieza activa (pendiente): `active` y `status` no se envían.
     const { active: _active, status: _status, ...body } = toRequest(values)
-    const dto = await apiPost<UserCreatedDto>("/users", values.accessRequestId ? { ...body, accessRequestId: values.accessRequestId } : body)
+    const extra = {
+      ...(values.accessRequestId ? { accessRequestId: values.accessRequestId } : {}),
+      ...(values.firstName?.trim() ? { firstName: values.firstName.trim(), lastName: values.lastName?.trim() ?? "" } : {}),
+    }
+    const dto = await apiPost<UserCreatedDto>("/users", { ...body, ...extra })
     return { user: toUser(dto.user), passwordLink: dto.passwordLink }
   },
   async update(id, values) {

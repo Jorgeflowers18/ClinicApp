@@ -67,7 +67,7 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
    let id=user?.id??created.current?.user.id
    // Desde una solicitud (ADM-02): la cuenta nueva la vincula en la misma operación; una existente se vincula aparte.
    if(id){await update.mutateAsync({id,values:payload});if(request)await linkRequest.mutateAsync({id:request.id,userId:id})}
-   else{created.current=await create.mutateAsync({...payload,accessRequestId:request?.id});id=created.current.user.id;if(!payload.active)await update.mutateAsync({id,values:payload})}
+   else{created.current=await create.mutateAsync({...payload,accessRequestId:request?.id,firstName:next.firstName,lastName:next.lastName});id=created.current.user.id;if(!payload.active)await update.mutateAsync({id,values:payload})}
    const {username:_username,state:_state,activation:_activation,accessConfiguredAt:_configuredAt,...kept}=previousSettings
    const settings:StaffSettings={...kept,accessRoleIds:[],professionalTypeId:previousSettings.professionalTypeId??null,email:next.email,...(!existing?{firstName:next.firstName,lastName:next.lastName}:{})}
    await catalogService.saveServerSettings(id!,settings,professionalId)

@@ -2453,6 +2453,104 @@ namespace ClinicApp.Api.Data.Migrations
                     b.ToTable("specialty_professional_types", (string)null);
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffBranchAssignment", b =>
+                {
+                    b.Property<Guid>("StaffMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("staff_member_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.HasKey("StaffMemberId", "BranchId")
+                        .HasName("pk_staff_branch_assignments");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_staff_branch_assignments_branch_id");
+
+                    b.ToTable("staff_branch_assignments", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("document_number");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("document_type");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("first_name");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("last_name");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("phone");
+
+                    b.Property<Guid?>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_staff_members");
+
+                    b.HasIndex("ProfessionalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_staff_members_professional_id")
+                        .HasFilter("professional_id IS NOT NULL");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_staff_members_user_id")
+                        .HasFilter("user_id IS NOT NULL");
+
+                    b.HasIndex("DocumentType", "DocumentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_staff_members_document")
+                        .HasFilter("document_number <> ''");
+
+                    b.ToTable("staff_members", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_staff_members_account_or_professional", "user_id IS NOT NULL OR professional_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_staff_members_document_type", "document_type IN ('cedula', 'pasaporte', 'extranjero', 'ruc', 'otro')");
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.Treatment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3205,6 +3303,38 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_specialty_professional_types_specialties_specialty_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffBranchAssignment", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_branch_assignments_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.StaffMember", null)
+                        .WithMany()
+                        .HasForeignKey("StaffMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_branch_assignments_staff_members_staff_member_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffMember", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_staff_members_professionals_professional_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_staff_members_users_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.TreatmentAssignment", b =>

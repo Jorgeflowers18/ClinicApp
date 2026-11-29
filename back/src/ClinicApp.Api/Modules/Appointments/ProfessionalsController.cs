@@ -22,19 +22,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
     /// </summary>
     [HttpGet]
     [AnyAuthenticated]
-    public async Task<List<ProfessionalDto>> List(CancellationToken cancellationToken)
-    {
-        var professionals = await db.Professionals.AsNoTracking()
-            .OrderBy(professional => professional.Name)
-            .ToListAsync(cancellationToken);
-        var users = await LinkedUsersAsync(cancellationToken);
-        var specialties = (await db.ProfessionalSpecialties.AsNoTracking().ToListAsync(cancellationToken))
-            .ToLookup(link => link.ProfessionalId, link => link.SpecialtyId);
-
-        return professionals
-            .Select(professional => ProfessionalDto.FromEntity(professional, users.GetValueOrDefault(professional.Id), specialties[professional.Id]))
-            .ToList();
-    }
+    public Task<List<ProfessionalDto>> List(CancellationToken cancellationToken) => ProfessionalQueries.ListAsync(db, null, cancellationToken);
 
     /// <summary>GET /api/professionals/{id}</summary>
     [HttpGet("{id:guid}")]
@@ -66,6 +54,8 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         if (await LinkUserAsync(professional.Id, request.UserId, cancellationToken) is { } error) return error;
 
         await db.SaveChangesAsync(cancellationToken);
+        // ADM-05: el profesional tiene su persona (la de su cuenta, si se vinculó).
+        await StaffPeople.ReconcileAsync(db, request.UserId is { } linked ? [linked] : [], [professional.Id], cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id = professional.Id },
@@ -87,14 +77,17 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
         var previousIds = await SpecialtyIdsAsync(id, cancellationToken);
         var previousType = professional.ProfessionalTypeId;
+        var previousUsers = await db.Users.Where(user => user.ProfessionalId == id).Select(user => user.Id).ToListAsync(cancellationToken);
         request.ApplyTo(professional);
         if (await ApplySpecialtiesAsync(professional, request, previousIds, previousType, cancellationToken) is { } invalid) return invalid;
         if (await LinkUserAsync(id, request.UserId, cancellationToken) is { } error) return error;
 
         await db.SaveChangesAsync(cancellationToken);
+        // ADM-05: si cambió la cuenta vinculada, se juntan o se separan las personas.
+        await StaffPeople.ReconcileAsync(db, [.. previousUsers, .. request.UserId is { } linked ? new[] { linked } : []], [id], cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        var futureAppointments = await CountFutureAppointmentsAsync(id, cancellationToken);
+        var futureAppointments = await ProfessionalAppointments.FutureCountAsync(db, clock, id, cancellationToken);
         return new ProfessionalUpdateDto(professional.Id, professional.Name, professional.Specialty,
             professional.RegistrationNumber, professional.Active, request.UserId, professional.ProfessionalTypeId,
             [.. await SpecialtyIdsAsync(id, cancellationToken)], futureAppointments);
@@ -160,23 +153,6 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
     private Task<List<Guid>> SpecialtyIdsAsync(Guid professionalId, CancellationToken cancellationToken) =>
         db.ProfessionalSpecialties.Where(link => link.ProfessionalId == professionalId).Select(link => link.SpecialtyId).ToListAsync(cancellationToken);
-
-    /// <summary>Profesional → usuario vinculado.</summary>
-    private Task<Dictionary<Guid, Guid?>> LinkedUsersAsync(CancellationToken cancellationToken) =>
-        db.Users.AsNoTracking()
-            .Where(user => user.ProfessionalId != null)
-            .ToDictionaryAsync(user => user.ProfessionalId!.Value, user => (Guid?)user.Id, cancellationToken);
-
-    /// <summary>Citas programadas o confirmadas que empiezan desde ahora.</summary>
-    private Task<int> CountFutureAppointmentsAsync(Guid professionalId, CancellationToken cancellationToken)
-    {
-        var now = clock.UtcNow;
-        return db.Appointments.CountAsync(appointment =>
-            appointment.ProfessionalId == professionalId
-            && appointment.Start >= now
-            && (appointment.Status == AppointmentStatuses.Programada || appointment.Status == AppointmentStatuses.Confirmada),
-            cancellationToken);
-    }
 
     private ObjectResult ProfessionalNotFound() =>
         Problem(statusCode: StatusCodes.Status404NotFound, title: "Profesional no encontrado");

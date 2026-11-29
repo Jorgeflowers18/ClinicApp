@@ -28,6 +28,17 @@ export interface AuthUser {
    * menú y las guardas; quien decide es el servidor. En la demostración va vacío: manda la cuenta de demostración.
    */
   modules: string[]
+  /** De su ficha del personal (ADM-05): los cambia la persona en "Mi perfil". Vacíos si no tiene ficha. */
+  firstName: string
+  lastName: string
+  phone: string
+}
+
+/** `PUT /auth/me/identity`: lo que la persona cambia de sí misma (ADM-05). */
+export interface IdentityInput {
+  firstName: string
+  lastName: string
+  phone: string
 }
 
 export interface LoginResponse {

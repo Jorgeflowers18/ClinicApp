@@ -1,0 +1,28 @@
+import type { ServerPerson } from "../lib/server-people"
+
+/** La ficha que se guarda (ADM-05, F5): datos personales, sedes y, si es profesional, su perfil profesional. */
+export interface StaffMemberInput {
+  firstName: string
+  lastName: string
+  documentType: string
+  documentNumber: string
+  phone: string
+  branchIds: string[]
+  /** Sin él, el profesional (si tiene) no cambia; con él, se crea si no tenía. */
+  professional?: { registrationNumber: string; professionalTypeId: string | null; specialtyIds: string[]; active: boolean }
+}
+
+/**
+ * Ficha del personal (ADM-05, módulo `accesos`; `403` si no). Cada fila es una persona con su cuenta y su profesional,
+ * con la forma `ServerPerson` del directorio (`id` es el de la ficha).
+ *
+ * El servidor valida: cédula (`400` `errors.documentNumber`), documento repetido (`409`), teléfono (`400`), sedes que no
+ * existen (`409` `errors.branchIds`) y las especialidades y el tipo como en ADM-04.
+ */
+export interface StaffApi {
+  list(signal?: AbortSignal): Promise<ServerPerson[]>
+  /** "Registrar profesional": la persona y su profesional. */
+  create(input: StaffMemberInput): Promise<ServerPerson>
+  /** La ficha completa, en una transacción. `futureAppointments`: si se desactivó su profesional. */
+  update(id: string, input: StaffMemberInput): Promise<{ person: ServerPerson; futureAppointments: number }>
+}

@@ -64,4 +64,7 @@ export type UserFormValues = z.infer<typeof userSchema> & {
   accessRequestId?: string
   /** Roles de acceso (ADM-03). Sin enviarlos: al crear, el de sistema del rol base; al editar, se conservan. */
   accessRoleIds?: string[]
+  /** Solo al crear (ADM-05): nombres y apellidos de la persona nueva. Con profesional vinculado se usan los suyos. */
+  firstName?: string
+  lastName?: string
 }

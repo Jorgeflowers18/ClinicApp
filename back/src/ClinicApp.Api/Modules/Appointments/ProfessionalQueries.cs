@@ -1,0 +1,42 @@
+using ClinicApp.Api.Common;
+using ClinicApp.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace ClinicApp.Api.Modules.Appointments;
+
+/// <summary>Profesionales con la forma de <see cref="ProfessionalDto"/>. La comparten el catálogo y el directorio del personal.</summary>
+public static class ProfessionalQueries
+{
+    /// <summary>Los profesionales pedidos (o todos, con null), por nombre, con su cuenta vinculada y sus especialidades.</summary>
+    public static async Task<List<ProfessionalDto>> ListAsync(AppDbContext db, IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
+    {
+        var professionals = await db.Professionals.AsNoTracking()
+            .Where(professional => ids == null || ids.Contains(professional.Id))
+            .OrderBy(professional => professional.Name)
+            .ToListAsync(cancellationToken);
+        var professionalIds = professionals.Select(professional => professional.Id).ToList();
+
+        var users = await db.Users.AsNoTracking()
+            .Where(user => user.ProfessionalId != null && professionalIds.Contains(user.ProfessionalId.Value))
+            .ToDictionaryAsync(user => user.ProfessionalId!.Value, user => (Guid?)user.Id, cancellationToken);
+        var specialties = (await db.ProfessionalSpecialties.AsNoTracking().Where(link => professionalIds.Contains(link.ProfessionalId)).ToListAsync(cancellationToken))
+            .ToLookup(link => link.ProfessionalId, link => link.SpecialtyId);
+
+        return [.. professionals.Select(professional =>
+            ProfessionalDto.FromEntity(professional, users.GetValueOrDefault(professional.Id), specialties[professional.Id]))];
+    }
+}
+
+public static class ProfessionalAppointments
+{
+    /// <summary>Citas programadas o confirmadas del profesional que empiezan desde ahora (para avisar al desactivarlo).</summary>
+    public static Task<int> FutureCountAsync(AppDbContext db, ClinicClock clock, Guid professionalId, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        return db.Appointments.CountAsync(appointment =>
+            appointment.ProfessionalId == professionalId
+            && appointment.Start >= now
+            && (appointment.Status == AppointmentStatuses.Programada || appointment.Status == AppointmentStatuses.Confirmada),
+            cancellationToken);
+    }
+}

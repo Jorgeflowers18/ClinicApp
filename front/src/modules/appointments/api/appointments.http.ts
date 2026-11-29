@@ -125,7 +125,7 @@ const toProfessionalRequest = (values: ProfessionalFormValues, userId: string | 
   ...(values.specialtyIds ? { specialtyIds: values.specialtyIds, professionalTypeId: values.professionalTypeId ?? null } : { specialty: values.specialty.trim() }),
 })
 
-const toProfessional = (dto: ProfessionalDto): Professional => ({
+export const toProfessional = (dto: ProfessionalDto): Professional => ({
   id: dto.id,
   name: dto.name,
   specialty: dto.specialty,

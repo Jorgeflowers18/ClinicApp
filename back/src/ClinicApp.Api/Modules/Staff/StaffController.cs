@@ -1,0 +1,238 @@
+using ClinicApp.Api.Common;
+using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Appointments;
+using ClinicApp.Api.Modules.Auth;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace ClinicApp.Api.Modules.Staff;
+
+/// <summary>
+/// Ficha del personal: /api/staff (ADM-05). Módulo <c>accesos</c>.
+/// <list type="bullet">
+/// <item>El directorio junta en una fila a cada persona con su cuenta y su profesional (F6).</item>
+/// <item><c>PUT</c> guarda en una transacción los datos personales, las sedes, el perfil profesional y el nombre de la
+/// cuenta (F5): si falla una regla, no cambia nada.</item>
+/// <item>"Registrar profesional" es <c>POST</c>: crea la persona y su profesional (F7).</item>
+/// </list>
+/// </summary>
+[ApiController]
+[Route("api/staff")]
+[RequireModule(AccessModules.Accesos)]
+public sealed class StaffController(AppDbContext db, ClinicClock clock) : ControllerBase
+{
+    private const string DuplicateDocument = "Ya existe una persona con ese documento";
+
+    /// <summary>GET /api/staff → todo el personal, por nombre. Sin paginar: son decenas.</summary>
+    [HttpGet]
+    public async Task<List<StaffMemberDto>> List(CancellationToken cancellationToken) =>
+        [.. (await StaffQueries.LoadAsync(db, null, cancellationToken)).OrderBy(member => member.DisplayName, CatalogOrder.Spanish)];
+
+    /// <summary>GET /api/staff/{id}</summary>
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<StaffMemberDto>> Get(Guid id, CancellationToken cancellationToken) =>
+        (await StaffQueries.LoadAsync(db, [id], cancellationToken)).SingleOrDefault() is { } member ? member : NotFoundMember();
+
+    /// <summary>POST /api/staff → "Registrar profesional": la persona y su profesional. 201.</summary>
+    [HttpPost]
+    public async Task<ActionResult<StaffMemberDto>> Create(StaffMemberRequest request, CancellationToken cancellationToken)
+    {
+        if (request.Professional is null)
+        {
+            ModelState.AddModelError("professional", "Completa el perfil profesional");
+            return this.ValidationError(ModelState);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var member = new StaffMember { Id = Guid.CreateVersion7(), CreatedAt = now };
+        if (await ApplyPersonAsync(member, request, isNew: true, cancellationToken) is { } invalid) return invalid;
+
+        var professional = new Professional { Id = Guid.CreateVersion7(), CreatedAt = now, Name = member.FullName() };
+        db.Professionals.Add(professional);
+        if (await ApplyProfessionalAsync(professional, request.Professional, [], null, cancellationToken) is { } profileError) return profileError;
+        member.ProfessionalId = professional.Id;
+        db.StaffMembers.Add(member);
+        await ApplyBranchesAsync(member, request.BranchIds ?? [], cancellationToken);
+
+        if (await SaveAsync(cancellationToken) is { } conflict) return conflict;
+        await transaction.CommitAsync(cancellationToken);
+
+        return StatusCode(StatusCodes.Status201Created, (await StaffQueries.LoadAsync(db, [member.Id], cancellationToken)).Single());
+    }
+
+    /// <summary>
+    /// PUT /api/staff/{id}: la ficha completa. Con <c>professional</c>, actualiza su profesional o, si no tenía, lo crea
+    /// y lo vincula con su cuenta. Responde la persona y <c>futureAppointments</c> si se desactivó su profesional.
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<StaffMemberSavedDto>> Update(Guid id, StaffMemberRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var member = await db.StaffMembers.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+        if (member is null) return NotFoundMember();
+
+        var namesChanged = member.FirstName != request.FirstName.Trim() || member.LastName != request.LastName.Trim();
+        if (await ApplyPersonAsync(member, request, isNew: false, cancellationToken) is { } invalid) return invalid;
+
+        var user = member.UserId is { } userId ? await db.Users.FirstAsync(entry => entry.Id == userId, cancellationToken) : null;
+        var professional = member.ProfessionalId is { } professionalId ? await db.Professionals.FirstAsync(entry => entry.Id == professionalId, cancellationToken) : null;
+        var deactivated = false;
+
+        if (request.Professional is { } profile)
+        {
+            if (professional is null)
+            {
+                professional = new Professional { Id = Guid.CreateVersion7(), CreatedAt = DateTime.UtcNow, Name = member.FullName() };
+                db.Professionals.Add(professional);
+                if (await ApplyProfessionalAsync(professional, profile, [], null, cancellationToken) is { } profileError) return profileError;
+                member.ProfessionalId = professional.Id;
+                if (user is not null) user.ProfessionalId = professional.Id;
+            }
+            else
+            {
+                var previousIds = await db.ProfessionalSpecialties.Where(link => link.ProfessionalId == professional.Id).Select(link => link.SpecialtyId).ToListAsync(cancellationToken);
+                var wasActive = professional.Active;
+                if (await ApplyProfessionalAsync(professional, profile, previousIds, professional.ProfessionalTypeId, cancellationToken) is { } profileError) return profileError;
+                deactivated = wasActive && !professional.Active;
+            }
+        }
+
+        // F2: con otros nombres, la cuenta y el profesional pasan a mostrarse como "Nombres Apellidos".
+        if (namesChanged)
+        {
+            if (user is not null) user.Name = member.FullName();
+            if (professional is not null) professional.Name = member.FullName();
+        }
+
+        if (request.BranchIds is { } branchIds)
+        {
+            if (await CheckBranchesAsync(branchIds, cancellationToken) is { } branchError) return branchError;
+            await ApplyBranchesAsync(member, branchIds, cancellationToken);
+        }
+
+        if (await SaveAsync(cancellationToken) is { } conflict) return conflict;
+        await transaction.CommitAsync(cancellationToken);
+
+        var future = deactivated && professional is not null ? await ProfessionalAppointments.FutureCountAsync(db, clock, professional.Id, cancellationToken) : 0;
+        return new StaffMemberSavedDto((await StaffQueries.LoadAsync(db, [id], cancellationToken)).Single(), future);
+    }
+
+    /// <summary>Nombres, documento (F3) y teléfono. Devuelve el error, o null.</summary>
+    private async Task<ObjectResult?> ApplyPersonAsync(StaffMember member, StaffMemberRequest request, bool isNew, CancellationToken cancellationToken)
+    {
+        var documentNumber = Validation.Clean(request.DocumentNumber);
+        var documentChanged = isNew || member.DocumentType != request.DocumentType || member.DocumentNumber != documentNumber;
+
+        // Como en el front, el documento solo se valida si cambió: un dato viejo no bloquea la ficha.
+        if (documentChanged && documentNumber.Length > 0)
+        {
+            if (EcuadorianCedula.ValidateDocument(request.DocumentType, documentNumber) is { } message)
+            {
+                ModelState.AddModelError("documentNumber", message);
+                return this.ValidationError(ModelState);
+            }
+            if (await db.StaffMembers.AnyAsync(other => other.Id != member.Id && other.DocumentType == request.DocumentType && other.DocumentNumber == documentNumber, cancellationToken))
+            {
+                return this.FieldConflict("documentNumber", DuplicateDocument);
+            }
+        }
+
+        if (isNew && request.BranchIds is { } branchIds && await CheckBranchesAsync(branchIds, cancellationToken) is { } branchError) return branchError;
+
+        member.FirstName = request.FirstName.Trim();
+        member.LastName = request.LastName.Trim();
+        member.DocumentType = request.DocumentType;
+        member.DocumentNumber = documentNumber;
+        member.Phone = Validation.Clean(request.Phone);
+        member.UpdatedAt = DateTime.UtcNow;
+        return null;
+    }
+
+    /// <summary>Registro, activo, tipo y especialidades (reglas de ADM-04). Devuelve el error, o null.</summary>
+    private async Task<ObjectResult?> ApplyProfessionalAsync(
+        Professional professional, StaffProfessionalRequest profile, IReadOnlyCollection<Guid> previousIds, Guid? previousType, CancellationToken cancellationToken)
+    {
+        var wanted = profile.SpecialtyIds.Distinct().ToList();
+        if (await ProfessionalSpecialtyRules.CheckAsync(db, wanted, profile.ProfessionalTypeId, previousIds, previousType, cancellationToken) is { } issue)
+        {
+            if (issue.Conflict) return this.FieldConflict(issue.Field, issue.Message);
+            ModelState.AddModelError(issue.Field, issue.Message);
+            return this.ValidationError(ModelState);
+        }
+
+        professional.RegistrationNumber = Validation.Clean(profile.RegistrationNumber);
+        professional.Active = profile.Active;
+        professional.ProfessionalTypeId = profile.ProfessionalTypeId;
+        await ProfessionalSpecialtyRules.ApplyAsync(db, professional, wanted, cancellationToken);
+        return null;
+    }
+
+    /// <summary>Las sedes existen (409 en <c>branchIds</c>, como pide el plan). ADM-07 agrega que estén activas.</summary>
+    private async Task<ObjectResult?> CheckBranchesAsync(List<Guid> branchIds, CancellationToken cancellationToken)
+    {
+        var distinct = branchIds.Distinct().ToList();
+        var existing = await db.InstitutionBranches.CountAsync(branch => distinct.Contains(branch.Id), cancellationToken);
+        return existing == distinct.Count ? null : this.FieldConflict("branchIds", "Una de las sedes ya no existe. Actualiza la ficha");
+    }
+
+    private async Task ApplyBranchesAsync(StaffMember member, List<Guid> branchIds, CancellationToken cancellationToken)
+    {
+        var wanted = branchIds.Distinct().ToList();
+        var current = await db.StaffBranchAssignments.Where(link => link.StaffMemberId == member.Id).ToListAsync(cancellationToken);
+        db.StaffBranchAssignments.RemoveRange(current.Where(link => !wanted.Contains(link.BranchId)));
+        db.StaffBranchAssignments.AddRange(wanted.Where(branchId => current.All(link => link.BranchId != branchId))
+            .Select(branchId => new StaffBranchAssignment { StaffMemberId = member.Id, BranchId = branchId }));
+    }
+
+    /// <summary>Un documento repetido por dos guardados simultáneos responde el mismo 409.</summary>
+    private async Task<ObjectResult?> SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: StaffMemberConfiguration.DocumentIndex })
+        {
+            return this.FieldConflict("documentNumber", DuplicateDocument);
+        }
+    }
+
+    private ObjectResult NotFoundMember() => Problem(statusCode: StatusCodes.Status404NotFound, title: "Persona no encontrada");
+}
+
+public static class StaffMemberNames
+{
+    /// <summary>"Nombres Apellidos".</summary>
+    public static string FullName(this StaffMember member) => StaffPeople.FullName(member.FirstName, member.LastName);
+}
+
+/// <summary>Arma las filas del directorio (F6).</summary>
+public static class StaffQueries
+{
+    /// <summary>Las personas pedidas (o todas, con null), con su cuenta, su profesional y sus sedes.</summary>
+    public static async Task<List<StaffMemberDto>> LoadAsync(AppDbContext db, IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken)
+    {
+        var members = await db.StaffMembers.AsNoTracking().Where(member => ids == null || ids.Contains(member.Id)).ToListAsync(cancellationToken);
+        var memberIds = members.Select(member => member.Id).ToList();
+        var userIds = members.Where(member => member.UserId != null).Select(member => member.UserId!.Value).ToList();
+        var professionalIds = members.Where(member => member.ProfessionalId != null).Select(member => member.ProfessionalId!.Value).ToList();
+
+        var users = (await UserProjection.Project(db, db.Users.AsNoTracking().Where(user => userIds.Contains(user.Id))).ToListAsync(cancellationToken))
+            .ToDictionary(user => user.Id);
+        var professionals = (await ProfessionalQueries.ListAsync(db, professionalIds, cancellationToken)).ToDictionary(professional => professional.Id);
+        var branches = (await db.StaffBranchAssignments.AsNoTracking().Where(link => memberIds.Contains(link.StaffMemberId)).ToListAsync(cancellationToken))
+            .ToLookup(link => link.StaffMemberId, link => link.BranchId);
+
+        return [.. members.Select(member =>
+        {
+            var user = member.UserId is { } userId ? users.GetValueOrDefault(userId) : null;
+            var professional = member.ProfessionalId is { } professionalId ? professionals.GetValueOrDefault(professionalId) : null;
+            return new StaffMemberDto(
+                member.Id, member.FirstName, member.LastName, professional?.Name ?? user?.Name ?? member.FullName(),
+                member.DocumentType, member.DocumentNumber, member.Phone, [.. branches[member.Id]], user, professional);
+        })];
+    }
+}

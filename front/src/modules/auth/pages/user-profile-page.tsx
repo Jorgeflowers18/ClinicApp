@@ -35,7 +35,7 @@ export function UserProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [identity,setIdentity]=useState(()=>user?identityService.initial(user):{id:"",firstName:"",lastName:"",username:"",email:"",phone:""})
   const [identityErrors,setIdentityErrors]=useState<Record<string,string>>({}),root=useRef<HTMLDivElement>(null),demo=useDemoContext(state=>state.userId)
-  const updateUsername=useAuthStore(state=>state.updateUsername)
+  const updateUsername=useAuthStore(state=>state.updateUsername),updateIdentity=useAuthStore(state=>state.updateIdentity)
 
   if (!user) {
     return null
@@ -49,15 +49,16 @@ export function UserProfilePage() {
       if (demo && parsed.data.username) assertUsernameAvailable(parsed.data.username,user.id)
       // Con la API, el nombre de usuario se guarda en la cuenta (ADM-01); si otra cuenta lo usa, llega un 409.
       if (!demo && parsed.data.username && parsed.data.username.trim().toLowerCase() !== (user.username ?? "")) await updateUsername(parsed.data.username)
+      // Con la API (ADM-05) nombres, apellidos y teléfono se guardan en la ficha de la cuenta; en la demostración, en el navegador.
+      if (demo) await identityService.save({ id: user.id, ...parsed.data })
+      else await updateIdentity({ firstName: parsed.data.firstName, lastName: parsed.data.lastName, phone: parsed.data.phone })
       await saveFields()
-      // Nombres y teléfono siguen en el navegador hasta ADM-05. Con la API, el usuario no se guarda ahí.
-      await identityService.save({ id: user.id, ...parsed.data, ...(demo ? {} : { username: "" }) })
       toast.success(demo?"Perfil de demostración guardado":"Perfil guardado")
       const redirectTo = demo ? user.role==="admin"?"/personal-accesos":"/citas" : (location.state as { from?: string } | null)?.from ?? "/"
       navigate(redirectTo, { replace: true })
     } catch (error) {
-      const usernameError = error instanceof ApiError ? error.fieldErrors?.find(item => item.field === "username")?.message : undefined
-      if (usernameError) { setIdentityErrors(current => ({ ...current, username: usernameError })); focusValidationError(root.current, "username") }
+      const fieldErrors = error instanceof ApiError ? (error.fieldErrors ?? []).filter(item => ["username", "firstName", "lastName", "phone"].includes(item.field)) : []
+      if (fieldErrors.length) { setIdentityErrors(current => ({ ...current, ...Object.fromEntries(fieldErrors.map(item => [item.field, item.message])) })); focusValidationError(root.current, fieldErrors[0].field) }
       setSaveError(getErrorMessage(error))
     }
   }
@@ -172,7 +173,7 @@ export function UserProfilePage() {
 
         <div className={styles.notice}>
           <Info aria-hidden="true" />
-          <div><p>Tu perfil quedará asociado a tu cuenta y se mostrará en la interfaz.</p><p className={styles.persistenceNote}>{demo?"Recorrido de demostración: los cambios se guardan en este navegador.":"El perfil y el nombre de usuario se guardan en tu cuenta; nombres, apellidos y teléfono permanecen en este navegador hasta su integración."}</p></div>
+          <div><p>Tu perfil quedará asociado a tu cuenta y se mostrará en la interfaz.</p><p className={styles.persistenceNote}>{demo?"Recorrido de demostración: los cambios se guardan en este navegador.":"Tu perfil, tu nombre de usuario, tus nombres y apellidos y tu teléfono se guardan en tu cuenta."}</p></div>
         </div>
       </div>
     </div>

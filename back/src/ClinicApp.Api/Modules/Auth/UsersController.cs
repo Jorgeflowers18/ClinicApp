@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
+using ClinicApp.Api.Modules.Staff;
 
 namespace ClinicApp.Api.Modules.Auth;
 
@@ -110,6 +111,16 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        // ADM-05 (F7): la persona de la cuenta. Con profesional, es la de él; si no, una nueva con sus nombres.
+        await StaffPeople.ReconcileAsync(db, [user.Id], request.ProfessionalId is { } professionalId ? [professionalId] : [], cancellationToken);
+        if (request.ProfessionalId is null && !string.IsNullOrWhiteSpace(request.FirstName))
+        {
+            var person = await db.StaffMembers.FirstAsync(member => member.UserId == user.Id, cancellationToken);
+            person.FirstName = request.FirstName.Trim();
+            person.LastName = Validation.Clean(request.LastName);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
         var link = await db.CreatePasswordLinkAsync(options, user.Id, TimeSpan.FromHours(options.InvitationHours), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -169,6 +180,7 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         }
 
         var endSessions = user.Role != request.Role || (wasActive && status != AccountStatuses.Active);
+        var previousProfessional = user.ProfessionalId;
         db.UserAccessRoles.RemoveRange(await db.UserAccessRoles.Where(link => link.UserId == id && !roleIds.Contains(link.AccessRoleId)).ToListAsync(cancellationToken));
         db.UserAccessRoles.AddRange(roleIds.Except(currentRoleIds).Select(roleId => new UserAccessRole { UserId = id, AccessRoleId = roleId }));
         user.Name = request.Name.Trim();
@@ -184,6 +196,12 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         catch (DbUpdateException exception) when (this.ToConflict(exception) is { } conflict)
         {
             return conflict;
+        }
+
+        // ADM-05: si cambió el profesional vinculado, se juntan o se separan las personas.
+        if (previousProfessional != user.ProfessionalId)
+        {
+            await StaffPeople.ReconcileAsync(db, [id], new[] { previousProfessional, user.ProfessionalId }.OfType<Guid>(), cancellationToken);
         }
 
         // Con otro rol, desactivada o bloqueada, la sesión no se renueva: vuelve a entrar (si puede) con sus permisos nuevos.
@@ -305,8 +323,17 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
     private Task<UserDto> GetDtoAsync(Guid id, CancellationToken cancellationToken) =>
         Project(db.Users.AsNoTracking().Where(user => user.Id == id)).SingleAsync(cancellationToken);
 
+    private IQueryable<UserDto> Project(IQueryable<User> users) => UserProjection.Project(db, users);
+
+    private ObjectResult UserNotFound() =>
+        Problem(statusCode: StatusCodes.Status404NotFound, title: "Usuario no encontrado");
+}
+
+/// <summary>La forma de <see cref="UserDto"/>, compartida con el directorio del personal (ADM-05).</summary>
+public static class UserProjection
+{
     // Proyección: no lee el perfil (su foto puede pesar cientos de KB) ni el hash de la contraseña.
-    private IQueryable<UserDto> Project(IQueryable<User> users) =>
+    public static IQueryable<UserDto> Project(AppDbContext db, IQueryable<User> users) =>
         users.Select(user => new UserDto(
             user.Id,
             user.Name,
@@ -321,7 +348,4 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
             user.CreatedAt,
             user.LastLoginAt,
             db.UserAccessRoles.Where(link => link.UserId == user.Id).Select(link => link.AccessRoleId).ToArray()));
-
-    private ObjectResult UserNotFound() =>
-        Problem(statusCode: StatusCodes.Status404NotFound, title: "Usuario no encontrado");
 }

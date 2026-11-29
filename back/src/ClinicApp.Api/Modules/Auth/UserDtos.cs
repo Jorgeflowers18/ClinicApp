@@ -75,6 +75,16 @@ public class UserCreateRequest
     /// se conservan.
     /// </summary>
     public List<Guid>? AccessRoleIds { get; set; }
+
+    /// <summary>
+    /// Solo al crear (ADM-05, F7): nombres y apellidos de la persona nueva. Si la cuenta se vincula con un profesional,
+    /// se usa la persona del profesional y estos se ignoran. Sin ellos, se separa <see cref="Name"/>.
+    /// </summary>
+    [MaxLength(80, ErrorMessage = "Máximo 80 caracteres")]
+    public string? FirstName { get; set; }
+
+    [MaxLength(80, ErrorMessage = "Máximo 80 caracteres")]
+    public string? LastName { get; set; }
 }
 
 public class UserUpdateRequest : UserCreateRequest

@@ -59,6 +59,14 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
         profile.UpdatedAt = clock.UtcNow;
         profile.UpdatedByUserId = User.GetUserId();
 
+        // ADM-05: una sede con personal asignado no se borra (la llave foránea lo impediría con un error 500).
+        var kept = request.Branches.Select(branch => Guid.TryParse(branch.Id?.Trim(), out var id) ? id : Guid.Empty).ToHashSet();
+        var removed = profile.Branches.Where(branch => !kept.Contains(branch.Id)).Select(branch => branch.Id).ToList();
+        if (removed.Count > 0 && await db.StaffBranchAssignments.AnyAsync(link => removed.Contains(link.BranchId), cancellationToken))
+        {
+            return this.FieldConflict("branches", "Una sede que quitaste tiene personal asignado. Quítala primero de la ficha de esas personas.");
+        }
+
         if (SyncBranches(profile, request.Branches) is { } unknown)
         {
             ModelState.AddModelError($"branches[{unknown}].id", "La sede no existe");

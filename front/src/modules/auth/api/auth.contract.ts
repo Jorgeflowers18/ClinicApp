@@ -1,5 +1,5 @@
 import type { AccessRequestFormValues } from "../types/access-form.types"
-import type { AuthUser, LoginFormValues, LoginResponse, UserProfile } from "../types/auth.types"
+import type { AuthUser, IdentityInput, LoginFormValues, LoginResponse, UserProfile } from "../types/auth.types"
 
 /**
  * Lo que la app necesita de la autenticación. `auth.http.ts` lo cumple con la API. La sesión sobrevive a la
@@ -13,6 +13,8 @@ export interface AuthApi {
   logout(): Promise<void>
   /** Guarda "Mi perfil" de la sesión actual y devuelve el usuario actualizado. */
   updateProfile(profile: UserProfile): Promise<AuthUser>
+  /** Nombres, apellidos y teléfono de la propia ficha (ADM-05). `400` en su campo si no son válidos. */
+  updateIdentity(identity: IdentityInput): Promise<AuthUser>
   /** Cambia el propio nombre de usuario ("" lo quita). `409` `errors.username` si otra cuenta lo usa. */
   updateUsername(username: string): Promise<AuthUser>
   /** Con el correo o el nombre de usuario. Siempre se resuelve (el servidor no revela si la cuenta existe). */

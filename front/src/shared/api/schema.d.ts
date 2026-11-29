@@ -481,6 +481,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StaffMemberDto"][];
+                        "application/json": components["schemas"]["StaffMemberDto"][];
+                        "text/json": components["schemas"]["StaffMemberDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffMemberRequest"];
+                    "text/json": components["schemas"]["StaffMemberRequest"];
+                    "application/*+json": components["schemas"]["StaffMemberRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StaffMemberDto"];
+                        "application/json": components["schemas"]["StaffMemberDto"];
+                        "text/json": components["schemas"]["StaffMemberDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/staff/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StaffMemberDto"];
+                        "application/json": components["schemas"]["StaffMemberDto"];
+                        "text/json": components["schemas"]["StaffMemberDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffMemberRequest"];
+                    "text/json": components["schemas"]["StaffMemberRequest"];
+                    "application/*+json": components["schemas"]["StaffMemberRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["StaffMemberSavedDto"];
+                        "application/json": components["schemas"]["StaffMemberSavedDto"];
+                        "text/json": components["schemas"]["StaffMemberSavedDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/summary": {
         parameters: {
             query?: never;
@@ -3213,6 +3345,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffIdentityRequest"];
+                    "text/json": components["schemas"]["StaffIdentityRequest"];
+                    "application/*+json": components["schemas"]["StaffIdentityRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuthUserDto"];
+                        "application/json": components["schemas"]["AuthUserDto"];
+                        "text/json": components["schemas"]["AuthUserDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me/username": {
         parameters: {
             query?: never;
@@ -4351,6 +4526,9 @@ export interface components {
             professionalId: null | string;
             profile: null | components["schemas"]["UserProfileDto"];
             modules: string[];
+            firstName: string;
+            lastName: string;
+            phone: string;
         };
         Bruxism: {
             pattern?: string;
@@ -5283,6 +5461,45 @@ export interface components {
             description?: null | string;
             active?: boolean;
         };
+        StaffIdentityRequest: {
+            firstName: string;
+            lastName: string;
+            phone?: null | string;
+        };
+        StaffMemberDto: {
+            /** Format: uuid */
+            id: string;
+            firstName: string;
+            lastName: string;
+            displayName: string;
+            documentType: string;
+            documentNumber: string;
+            phone: string;
+            branchIds: string[];
+            user: null | components["schemas"]["UserDto"];
+            professional: null | components["schemas"]["ProfessionalDto"];
+        };
+        StaffMemberRequest: {
+            firstName: string;
+            lastName: string;
+            documentType?: string;
+            documentNumber?: null | string;
+            phone?: null | string;
+            branchIds?: null | string[];
+            professional?: null | components["schemas"]["StaffProfessionalRequest"];
+        };
+        StaffMemberSavedDto: {
+            person: components["schemas"]["StaffMemberDto"];
+            /** Format: int32 */
+            futureAppointments: number;
+        };
+        StaffProfessionalRequest: {
+            registrationNumber?: null | string;
+            /** Format: uuid */
+            professionalTypeId?: null | string;
+            specialtyIds?: string[];
+            active?: boolean;
+        };
         SterilizationCycleDto: {
             /** Format: uuid */
             id: string;
@@ -5467,6 +5684,8 @@ export interface components {
             /** Format: uuid */
             accessRequestId?: null | string;
             accessRoleIds?: null | string[];
+            firstName?: null | string;
+            lastName?: null | string;
         };
         UserDto: {
             /** Format: uuid */
@@ -5524,6 +5743,8 @@ export interface components {
             /** Format: uuid */
             accessRequestId?: null | string;
             accessRoleIds?: null | string[];
+            firstName?: null | string;
+            lastName?: null | string;
         };
         Vitals: {
             bloodPressure?: string;

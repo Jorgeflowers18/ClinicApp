@@ -1,6 +1,9 @@
 import type { ManagedUser } from "@/modules/auth/types/user-admin.types"
 import type { Professional } from "@/modules/appointments/types/appointment.types"
-export type ServerPerson = { id: string; name: string; user: ManagedUser | null; professional: Professional | null }
+/** Datos de la ficha del personal en la API (ADM-05). */
+export type StaffRecord = { firstName: string; lastName: string; documentType: string; documentNumber: string; phone: string; branchIds: string[] }
+/** Una persona del directorio. Con la API, `id` es el de su ficha y `staff` trae sus datos (ADM-05). */
+export type ServerPerson = { id: string; name: string; user: ManagedUser | null; professional: Professional | null; staff?: StaffRecord }
 /** Join by stable links; names/emails never decide whether two records are the same person. */
 export function unifiedServerPeople(users: ManagedUser[], professionals: Professional[]): ServerPerson[] {
   const linked = new Set<string>()

@@ -69,6 +69,8 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `POST`, `PUT /rooms` | `administracion` | |
 | `GET /professional-types`, `GET /specialties` | cualquier sesión | |
 | `POST`, `PUT /professional-types` y `/specialties` | `administracion` | |
+| `staff` (ficha del personal) | `accesos` | |
+| `PUT /auth/me/identity` | cualquier sesión | |
 | `POST`, `PUT /professionals` | `accesos` | `admin` |
 | `users`, `access-requests`, `access-roles` | `accesos` | |
 
@@ -129,6 +131,7 @@ La respuesta tiene esta forma:
 | `GET` | `/api/auth/me` | con sesión | `200` usuario |
 | `PUT` | `/api/auth/me/profile` | con sesión | `200` usuario |
 | `PUT` | `/api/auth/me/username` | con sesión | `200` usuario |
+| `PUT` | `/api/auth/me/identity` | con sesión | `200` usuario |
 | `POST` | `/api/auth/password-recovery` | público | `202` |
 | `POST` | `/api/auth/password-reset` | público | `204` |
 | `POST` | `/api/auth/access-requests` | público | `202` |
@@ -190,6 +193,10 @@ La respuesta tiene esta forma:
 | `GET` | `/api/specialties` | con sesión | `200` lista |
 | `POST` | `/api/specialties` | `administracion` | `201` |
 | `PUT` | `/api/specialties/:id` | `administracion` | `200` |
+| `GET` | `/api/staff` | `accesos` | `200` lista |
+| `GET` | `/api/staff/:id` | `accesos` | `200` |
+| `POST` | `/api/staff` | `accesos` | `201` |
+| `PUT` | `/api/staff/:id` | `accesos` | `200` persona + `futureAppointments` |
 | `GET` | `/api/appointments` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` lista |
 | `GET` | `/api/appointments/:id` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` |
 | `POST` | `/api/appointments` | `citas` | `201` |
@@ -261,11 +268,14 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
     "avatarColor": "#0f766e",
     "avatarImage": null
   },
-  "modules": ["panel", "pacientes", "citas", "historia_clinica", "tratamientos", "inventario", "mensajeria", "finanzas", "reportes", "accesos", "administracion", "perfil_institucional"]
+  "modules": ["panel", "pacientes", "citas", "historia_clinica", "tratamientos", "inventario", "mensajeria", "finanzas", "reportes", "accesos", "administracion", "perfil_institucional"],
+  "firstName": "Ana",
+  "lastName": "Morales",
+  "phone": ""
 }
 ```
 
-`modules` son los módulos que puede usar (unión de sus roles activos, § Roles y módulos): el frontend arma con ellos el menú y las guardas, pero quien decide es el servidor. `username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
+`firstName`, `lastName` y `phone` son los de su ficha del personal (ADM-05; vacíos si no tiene). `modules` son los módulos que puede usar (unión de sus roles activos, § Roles y módulos): el frontend arma con ellos el menú y las guardas, pero quien decide es el servidor. `username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
 
 ### `POST /api/auth/login` — público
 
@@ -325,6 +335,12 @@ Cambia el propio nombre de usuario desde "Mi perfil" y devuelve `200` con el `Au
 - **es único**. Lo garantiza la base con un índice único (`ix_users_username`) y una restricción que exige minúsculas (`ck_users_username_lowercase`), aunque se escriba en la tabla sin pasar por la API. Si dos peticiones guardan el mismo usuario a la vez, una gana y la otra recibe el mismo `409` en `errors.username`. Lo mismo vale para el correo y el profesional vinculado. Como el usuario nunca lleva `@` y el correo siempre, el identificador del login no puede confundir uno con otro.
 
 **Errores:** `400` `errors.username` con el mensaje del formato; `409` `errors.username` "Este nombre de usuario ya está en uso".
+
+### `PUT /api/auth/me/identity`
+
+"Mi perfil" (ADM-05): nombres, apellidos y teléfono de la propia ficha del personal. Devuelve `200` con el `AuthUser` actualizado.
+
+**Body:** `{ firstName, lastName, phone }`. Nombres y apellidos: obligatorios, hasta 80. Teléfono: opcional, con el formato `^+?[d ()-]{7,20}$` (`400` `errors.phone` "Ingresa un teléfono válido"). Con otros nombres, la cuenta y su profesional pasan a mostrarse como "Nombres Apellidos". El documento y las sedes solo los cambia quien tiene el módulo `accesos`, en `PUT /api/staff/:id`.
 
 ### `POST /api/auth/password-recovery` — público
 
@@ -451,6 +467,7 @@ Módulo `accesos`; sin él, `403` (salvo la disponibilidad del nombre de usuario
 - `username`: opcional, con las reglas de `PUT /api/auth/me/username`. Formato inválido: `400` `errors.username`. Repetido (sin distinguir mayúsculas): `409` `errors.username` "Este nombre de usuario ya está en uso". **En el `PUT`, `null` o no enviarlo lo deja como está, y `""` lo quita**, para que quien solo cambia el nombre no lo borre sin querer.
 - `role`: `admin`, `recepcion` o `medico`. Otro: `400` `errors.role` "Elige un rol válido".
 - `professionalId`: opcional. Inexistente: `400` `errors.professionalId`. Ya vinculado a otra cuenta: `409` `errors.professionalId` "Ese profesional ya tiene una cuenta". `null` desvincula.
+- `firstName` y `lastName` (solo `POST`, ADM-05): nombres y apellidos de la persona de la cuenta, hasta 80. Si la cuenta se vincula con un profesional, se usa la persona del profesional y estos se ignoran. Sin ellos, se separa `name` (primera palabra como nombres).
 - `accessRequestId` (solo `POST`): la solicitud de acceso de la que sale la cuenta. Tiene que estar `approved`: si no, o si ya tiene cuenta, `409` `errors.accessRequestId`, y no se crea la cuenta. Inexistente: `404`. En la misma transacción la cuenta se crea y la solicitud queda en `created`, vinculada. Si la cuenta falla (por ejemplo, correo repetido), la solicitud no cambia. Dos altas simultáneas para la misma solicitud crean una sola cuenta.
 - `accessRoleIds`: los roles de acceso, al menos uno (`[]`: `400`). Sin enviarlos: al crear, el rol de sistema de su rol base; al editar, se conservan. Inexistente: `400`. Un rol nuevo para la cuenta tiene que estar activo (`409`); los que ya tenía se conservan aunque se hayan desactivado.
 - `status` (solo `PUT`): `active`, `inactive` o `blocked`. Otro (también `pending`): `400` `errors.status`. Si no llega, se usa `active` (`true` → `active`, `false` → `inactive`), como antes.
@@ -853,6 +870,32 @@ Leer: cualquier sesión. Crear y editar: módulo `administracion`. **No se borra
 
 **Migración `CatalogosProfesionales`:** los textos de especialidad que ya existían se separaron por "·": cada nombre distinto quedó como especialidad sin clasificar, vinculada a sus profesionales.
 
+### Ficha del personal (`staff`, ADM-05) — módulo `accesos`
+
+Cada **persona** del personal tiene su ficha: nombres, apellidos, documento, teléfono y sedes asignadas. Se vincula con su **cuenta** (0 o 1) y con su **profesional** (0 o 1), y tiene al menos uno de los dos. Una cuenta y el profesional vinculado a ella (`professionalId`) son la misma persona, y la API lo mantiene al vincular y desvincular, desde `/users` o desde `/professionals`:
+- **al vincular** una cuenta con un profesional que tenía su propia ficha, queda la de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos;
+- **al desvincular**, la cuenta conserva su ficha y el profesional recibe una nueva con los mismos nombres (el documento no se copia: es único).
+
+**Persona (`StaffMember`):** `{ id, firstName, lastName, displayName, documentType, documentNumber, phone, branchIds, user, professional }`. `user` tiene la forma de `GET /api/users` y `professional` la de `GET /api/professionals` (o `null`). `displayName`: el nombre del profesional o, si no tiene, el de la cuenta.
+
+| Endpoint | Respuesta |
+|---|---|
+| `GET /api/staff` | `200` todo el personal, por nombre, sin paginar |
+| `GET /api/staff/:id` | `200`; `404` "Persona no encontrada" |
+| `POST /api/staff` | `201` persona. "Registrar profesional": crea la persona y su profesional; `professional` es obligatorio (`400`). |
+| `PUT /api/staff/:id` | `200` `{ person, futureAppointments }`. La ficha completa, **en una transacción**: si falla una regla, no cambia nada. `futureAppointments`: citas futuras del profesional si se desactivó. |
+
+**Body:** `{ firstName, lastName, documentType, documentNumber, phone, branchIds, professional }`.
+- `firstName` y `lastName`: obligatorios, hasta 80. Si cambian, la cuenta y el profesional pasan a mostrarse como "Nombres Apellidos".
+- `documentType`: `cedula`, `pasaporte`, `extranjero`, `ruc` u `otro` (por defecto). `documentNumber`: hasta 20, opcional.
+  - La **cédula se valida** con el mismo algoritmo y los mismos mensajes del frontend (provincia, tercer dígito, código consular 30, secuencias y dígito verificador): `400` `errors.documentNumber`. Solo si el documento cambió: un dato viejo no bloquea la ficha.
+  - Único por tipo cuando no está vacío: `409` `errors.documentNumber` "Ya existe una persona con ese documento".
+- `phone`: opcional, `^+?[d ()-]{7,20}$` (`400` `errors.phone`).
+- `branchIds`: sedes asignadas. Sin enviarlas, se conservan. Una que no existe: `409` `errors.branchIds`.
+- `professional`: `{ registrationNumber (≤40), professionalTypeId, specialtyIds, active }`, con las reglas de especialidades y tipo de `/professionals`. Sin él, el profesional (si tiene) no cambia; con él, se actualiza o, si la persona no tenía, se crea y se vincula con su cuenta.
+
+**Migración `FichaPersonal`:** una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos. Documento `otro`, vacío.
+
 ## 9. `appointments` y `schedule-blocks`
 
 **Hora de la clínica:** el frontend envía `date` (`"YYYY-MM-DD"`) y `startTime`/`endTime` (`"HH:mm"`) tal como los escribe el usuario. La API los convierte a UTC con la zona de la clínica (`Clinic:TimeZone`) y devuelve `start`/`end` en ISO UTC. Ejemplo: 09:00 en Ecuador → `"…T14:00:00Z"`.
@@ -1046,6 +1089,8 @@ Perfil de la clínica (una sola fila por ahora). Contrato: `front/src/modules/in
 | `GET /api/institution/public` | **público** | `200` `{ name, subtitle, logoText, logoImage }` para la pantalla de inicio de sesión. Límite: 120 por minuto por IP. |
 | `GET /api/institution/profile` | con sesión | `200` el perfil completo, con las sedes en orden |
 | `PUT /api/institution/profile` | varios: `perfil_institucional`, `administracion` | `200`. Reemplaza el perfil completo: las sedes con `id` se actualizan, las que vienen sin `id` (o `""`) se crean y las que no vienen se borran. El servidor da el `id` (UUID v7) y lo devuelve en la respuesta. |
+
+**Sedes con personal (ADM-05):** si el `PUT` quita una sede que tiene personas asignadas, responde `409` `errors.branches` y no cambia nada. Primero hay que quitar la sede de la ficha de esas personas.
 
 **Validación del `PUT`:**
 - `name`: 2 a 160; `subtitle`: hasta 120, opcional (texto debajo del nombre en el login y la barra lateral).

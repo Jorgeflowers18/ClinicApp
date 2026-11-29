@@ -21,6 +21,8 @@ export function useUsers(options: { enabled?: boolean } = {}) {
 function refresh(user: ManagedUser) {
   queryClient.invalidateQueries({ queryKey: usersKeys.all })
   queryClient.invalidateQueries({ queryKey: appointmentsKeys.professionals })
+  // El directorio del personal (ADM-05, llave de saas/api/staff.queries.ts): la cuenta pudo crear o juntar personas.
+  queryClient.invalidateQueries({ queryKey: ["staff"] })
   // Si el admin editó su propia cuenta, el encabezado muestra el nombre nuevo.
   const self = useAuthStore.getState().user?.id === user.id
   useAuthStore.setState((state) => state.user?.id === user.id

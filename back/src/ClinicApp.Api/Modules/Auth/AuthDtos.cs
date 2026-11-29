@@ -9,10 +9,13 @@ public record LoginResponse(string AccessToken, int ExpiresIn, AuthUserDto User)
 /// <summary>
 /// El usuario de la sesión. <c>Modules</c>: los módulos que puede usar (unión de sus roles activos, ADM-03), para que
 /// el frontend arme el menú y las guardas. Quien decide es el servidor.
+/// <para><c>FirstName</c>, <c>LastName</c> y <c>Phone</c>: los de su ficha del personal (ADM-05, F9).</para>
 /// </summary>
-public record AuthUserDto(Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules)
+public record AuthUserDto(
+    Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules,
+    string FirstName, string LastName, string Phone)
 {
-    public static AuthUserDto FromEntity(User user, string[] modules) => new(
+    public static AuthUserDto FromEntity(User user, string[] modules, Staff.StaffMember? person) => new(
         user.Id,
         user.Name,
         user.Email,
@@ -20,7 +23,10 @@ public record AuthUserDto(Guid Id, string Name, string Email, string? Username, 
         user.Role,
         user.ProfessionalId,
         user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile),
-        modules);
+        modules,
+        person?.FirstName ?? "",
+        person?.LastName ?? "",
+        person?.Phone ?? "");
 }
 
 public record UserProfileDto(string FullName, string Title, string Specialty, string Bio, string AvatarColor, string? AvatarImage)

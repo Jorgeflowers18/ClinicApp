@@ -39,6 +39,8 @@ public static class UserSeeder
                     AddWithRole(db, NewUser(hasher, email, password, name, role, username));
                 }
                 await db.SaveChangesAsync();
+                // ADM-05: cada cuenta con su ficha del personal.
+                await Staff.StaffPeople.ReconcileAsync(db, await db.Users.Select(user => user.Id).ToListAsync(), [], CancellationToken.None);
                 logger.LogInformation("Se crearon las cuentas de prueba de desarrollo ({Count}).", DevelopmentAccounts.Length);
             }
 
@@ -59,6 +61,7 @@ public static class UserSeeder
                     var name = app.Configuration["Seed:AdminName"] ?? "Administrador";
                     AddWithRole(db, NewUser(hasher, email, adminPassword, name, Roles.Admin));
                     await db.SaveChangesAsync();
+                    await Staff.StaffPeople.ReconcileAsync(db, await db.Users.Where(user => user.Email == email).Select(user => user.Id).ToListAsync(), [], CancellationToken.None);
                     logger.LogInformation("Se creó el administrador inicial {Email}.", email);
                 }
             }

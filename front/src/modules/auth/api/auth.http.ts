@@ -23,6 +23,9 @@ export const toAuthUser = (dto: AuthUserDto): AuthUser => ({
   professionalId: dto.professionalId,
   profile: dto.profile && { ...dto.profile, avatarImage: dto.profile.avatarImage ?? null },
   modules: dto.modules ?? [],
+  firstName: dto.firstName ?? "",
+  lastName: dto.lastName ?? "",
+  phone: dto.phone ?? "",
 })
 
 const toLoginResponse = (dto: LoginResponseDto): LoginResponse => ({
@@ -49,6 +52,9 @@ export const httpAuthApi: AuthApi = {
   async updateProfile(profile) {
     const avatarImage = await fitImage(profile.avatarImage, avatarLimits)
     return toAuthUser(await apiPut<AuthUserDto>("/auth/me/profile", { ...profile, avatarImage }))
+  },
+  async updateIdentity({ firstName, lastName, phone }) {
+    return toAuthUser(await apiPut<AuthUserDto>("/auth/me/identity", { firstName: firstName.trim(), lastName: lastName.trim(), phone: phone.trim() }))
   },
   async updateUsername(username) {
     return toAuthUser(await apiPut<AuthUserDto>("/auth/me/username", { username: username.trim() }))

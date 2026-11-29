@@ -175,6 +175,47 @@ public sealed class AuthController(
     }
 
     /// <summary>
+    /// PUT /api/auth/me/identity: nombres, apellidos y teléfono de la propia ficha (ADM-05, F9). Con otros nombres, la
+    /// cuenta y su profesional pasan a mostrarse como "Nombres Apellidos" (F2). El documento y las sedes solo los
+    /// cambia quien administra el personal.
+    /// </summary>
+    [HttpPut("me/identity")]
+    [AnyAuthenticated]
+    public async Task<ActionResult<AuthUserDto>> UpdateIdentity(Staff.StaffIdentityRequest request, CancellationToken cancellationToken)
+    {
+        var user = await FindCurrentUserAsync(cancellationToken);
+        if (user is null)
+        {
+            return SessionExpired();
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await Staff.StaffPeople.ReconcileAsync(db, [user.Id], [], cancellationToken);
+        var person = await db.StaffMembers.FirstAsync(member => member.UserId == user.Id, cancellationToken);
+        var firstName = request.FirstName.Trim();
+        var lastName = request.LastName.Trim();
+
+        if (person.FirstName != firstName || person.LastName != lastName)
+        {
+            var name = Staff.StaffPeople.FullName(firstName, lastName);
+            user.Name = name;
+            if (person.ProfessionalId is { } professionalId)
+            {
+                var professional = await db.Professionals.FirstAsync(entry => entry.Id == professionalId, cancellationToken);
+                professional.Name = name;
+            }
+        }
+        person.FirstName = firstName;
+        person.LastName = lastName;
+        person.Phone = Validation.Clean(request.Phone);
+        person.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return await ToDtoAsync(user, cancellationToken);
+    }
+
+    /// <summary>
     /// Cambia el propio nombre de usuario desde "Mi perfil". Vacío o null lo quita. <c>409</c> si otra cuenta ya
     /// lo usa. El correo, en cambio, solo lo cambia el admin.
     /// </summary>
@@ -333,7 +374,11 @@ public sealed class AuthController(
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
     private async Task<AuthUserDto> ToDtoAsync(User user, CancellationToken cancellationToken) =>
-        AuthUserDto.FromEntity(user, await db.ModulesForUserAsync(user.Id, cancellationToken));
+        AuthUserDto.FromEntity(user, await db.ModulesForUserAsync(user.Id, cancellationToken), await PersonOfAsync(user.Id, cancellationToken));
+
+    /// <summary>La ficha del personal de la cuenta (ADM-05), o null.</summary>
+    private Task<Staff.StaffMember?> PersonOfAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.StaffMembers.AsNoTracking().FirstOrDefaultAsync(member => member.UserId == userId, cancellationToken);
 
     /// <summary>La cuenta del correo (si el identificador lleva <c>@</c>) o del nombre de usuario, o null.</summary>
     private Task<User?> FindByIdentifierAsync(AccountIdentifierRequest request, CancellationToken cancellationToken)
@@ -379,7 +424,7 @@ public sealed class AuthController(
         // Los módulos se calculan en cada inicio y renovación: un cambio de roles se aplica al renovar (15 min como máximo).
         var modules = await db.ModulesForUserAsync(user.Id, cancellationToken);
         var (accessToken, expiresIn) = tokens.CreateAccessToken(user, modules);
-        return new LoginResponse(accessToken, expiresIn, AuthUserDto.FromEntity(user, modules));
+        return new LoginResponse(accessToken, expiresIn, AuthUserDto.FromEntity(user, modules, await PersonOfAsync(user.Id, cancellationToken)));
     }
 
     private Task RevokeAllSessionsAsync(Guid userId, CancellationToken cancellationToken) =>

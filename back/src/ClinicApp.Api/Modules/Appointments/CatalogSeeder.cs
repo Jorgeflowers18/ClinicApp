@@ -60,6 +60,9 @@ public static class CatalogSeeder
             }
 
             await db.SaveChangesAsync();
+            // ADM-05: cada profesional con su ficha (la Dra. Carla Ríos, la misma que la cuenta del médico).
+            await Staff.StaffPeople.ReconcileAsync(db, await db.Users.Where(user => user.ProfessionalId != null).Select(user => user.Id).ToListAsync(),
+                await db.Professionals.Select(professional => professional.Id).ToListAsync(), CancellationToken.None);
         }
         catch (Exception exception)
         {
