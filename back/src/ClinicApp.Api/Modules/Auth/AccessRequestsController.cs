@@ -17,7 +17,7 @@ namespace ClinicApp.Api.Modules.Auth;
 /// </summary>
 [ApiController]
 [Route("api/access-requests")]
-[Authorize(Roles = Roles.Admin)]
+[RequireModule(AccessModules.Accesos)]
 public sealed class AccessRequestsController(AppDbContext db) : ControllerBase
 {
     /// <summary>

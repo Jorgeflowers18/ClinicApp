@@ -29,6 +29,8 @@ export interface ManagedUser {
   passwordSetAt: string | null
   createdAt: string
   lastLoginAt: string | null
+  /** Roles de acceso asignados (ADM-03). */
+  accessRoleIds: string[]
 }
 
 /** Respuesta de `GET /users/username-availability`. `message` explica por qué no está disponible. */
@@ -60,4 +62,6 @@ export type UserFormValues = z.infer<typeof userSchema> & {
   status?: AccountStatus
   /** Solo al crear: la solicitud de acceso aprobada de la que sale la cuenta (queda vinculada en la misma operación). */
   accessRequestId?: string
+  /** Roles de acceso (ADM-03). Sin enviarlos: al crear, el de sistema del rol base; al editar, se conservan. */
+  accessRoleIds?: string[]
 }

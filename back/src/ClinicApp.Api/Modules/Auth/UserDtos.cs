@@ -21,7 +21,8 @@ public record UserDto(
     string Status,
     DateTime? PasswordSetAt,
     DateTime CreatedAt,
-    DateTime? LastLoginAt);
+    DateTime? LastLoginAt,
+    Guid[] AccessRoleIds);
 
 /// <summary>Respuesta de <c>GET /api/users/username-availability</c>. <c>Message</c> explica por qué no está disponible.</summary>
 public record UsernameAvailabilityDto(bool Available, string? Message);
@@ -68,6 +69,12 @@ public class UserCreateRequest
     /// queda en <c>created</c> y vinculada. Se ignora al editar.
     /// </summary>
     public Guid? AccessRequestId { get; set; }
+
+    /// <summary>
+    /// Roles de acceso (ADM-03), al menos uno. Sin enviarlos: al crear, el rol de sistema de su rol base; al editar,
+    /// se conservan.
+    /// </summary>
+    public List<Guid>? AccessRoleIds { get; set; }
 }
 
 public class UserUpdateRequest : UserCreateRequest

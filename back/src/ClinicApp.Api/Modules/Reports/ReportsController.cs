@@ -13,29 +13,30 @@ namespace ClinicApp.Api.Modules.Reports;
 /// </summary>
 [ApiController]
 [Route("api/reports")]
-[Authorize(Roles = Roles.Todos)]
 public class ReportsController(ReportQueries reports, ClinicClock clock) : ControllerBase
 {
     [HttpGet("summary")]
+    [RequireModule(AccessModules.Panel, AccessModules.Reportes)]
     public Task<ActionResult<ReportsSummary>> Summary([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
         Run(from, to, period => reports.SummaryAsync(period, cancellationToken));
 
     [HttpGet("agenda")]
+    [RequireModule(AccessModules.Panel, AccessModules.Reportes)]
     public Task<ActionResult<AgendaReport>> Agenda([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
         Run(from, to, period => reports.AgendaAsync(period, cancellationToken));
 
     [HttpGet("productivity")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Reportes)]
     public Task<ActionResult<ProductivityReport>> Productivity([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
         Run(from, to, period => reports.ProductivityAsync(period, cancellationToken));
 
     [HttpGet("treatments")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Reportes)]
     public Task<ActionResult<TreatmentsReport>> Treatments([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
         Run(from, to, period => reports.TreatmentsAsync(period, cancellationToken));
 
     [HttpGet("inventory")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Reportes)]
     public Task<ActionResult<InventoryReport>> Inventory([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
         Run(from, to, period => reports.InventoryAsync(period, cancellationToken));
 

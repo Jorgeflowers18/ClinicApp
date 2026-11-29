@@ -16,7 +16,6 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// </summary>
 [ApiController]
 [Route("api/appointments")]
-[Authorize(Roles = Roles.Todos)]
 public class AppointmentsController(
     AppDbContext db, ClinicClock clock, AvailabilityService availability, IAppointmentEvents events) : ControllerBase
 {
@@ -26,6 +25,7 @@ public class AppointmentsController(
     /// con patientId, de la más reciente a la más antigua (pestaña "Citas" de la historia clínica).
     /// </summary>
     [HttpGet]
+    [RequireModule(AccessModules.Citas, AccessModules.Pacientes, AccessModules.HistoriaClinica, AccessModules.Mensajeria)]
     public async Task<ActionResult<List<AppointmentDto>>> List(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? patientId, [FromQuery] Guid? professionalId,
         CancellationToken cancellationToken)
@@ -52,6 +52,7 @@ public class AppointmentsController(
 
     /// <summary>GET /api/appointments/{id}</summary>
     [HttpGet("{id:guid}")]
+    [RequireModule(AccessModules.Citas, AccessModules.Pacientes, AccessModules.HistoriaClinica, AccessModules.Mensajeria)]
     public async Task<ActionResult<AppointmentDto>> Get(Guid id, CancellationToken cancellationToken)
     {
         var appointment = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -60,6 +61,7 @@ public class AppointmentsController(
 
     /// <summary>POST /api/appointments → 201 (programada). 409 si el horario choca.</summary>
     [HttpPost]
+    [RequireModule(AccessModules.Citas)]
     public async Task<ActionResult<AppointmentDto>> Create(AppointmentRequest request, CancellationToken cancellationToken)
     {
         var values = await ValidateAsync(request, current: null, cancellationToken);
@@ -91,6 +93,7 @@ public class AppointmentsController(
 
     /// <summary>PUT /api/appointments/{id}. Solo citas programadas o confirmadas; no choca consigo misma.</summary>
     [HttpPut("{id:guid}")]
+    [RequireModule(AccessModules.Citas)]
     public async Task<ActionResult<AppointmentDto>> Update(Guid id, AppointmentRequest request, CancellationToken cancellationToken)
     {
         var existing = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -127,6 +130,7 @@ public class AppointmentsController(
     /// Repetir el mismo estado responde 200 sin cambios.
     /// </summary>
     [HttpPatch("{id:guid}/status")]
+    [RequireModule(AccessModules.Citas)]
     public async Task<ActionResult<AppointmentDto>> ChangeStatus(Guid id, AppointmentStatusRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

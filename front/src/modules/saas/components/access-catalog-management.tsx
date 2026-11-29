@@ -23,7 +23,7 @@ import { useSaasData, useDemoContext, useSessionUser } from "../state"
 import { navItems, navigationSections } from "@/app/nav-config"
 import { canViewNavigationItem } from "../lib/navigation-visibility"
 import { permissionModuleForPath } from "../lib/permissions"
-import { useUsers } from "@/modules/auth/api/users.queries"
+import { useAccessRoles, useSaveAccessRole } from "@/modules/auth/api/access-roles.queries"
 import { useProfessionals } from "@/modules/appointments/api/appointments.queries"
 import { accessRoles, assignedRoles } from "../lib/access-catalogs"
 import { useStaffInstitution } from "../lib/institution-scope"
@@ -41,12 +41,14 @@ export function AccessCatalogManagement() {
 }
 export function CatalogManagement({ kind, heading }: { kind: "type" | "role"; heading?: { title: string; description: string; headingLevel?: 1 | 2 } }) {
   const data = useSaasData(), { organizationId } = useStaffInstitution()
-  const demo = useDemoContext(state => state.userId), users = useUsers({ enabled: !demo && kind === "role" })
+  const demo = useDemoContext(state => state.userId)
   const professionals = useProfessionals({ enabled: !demo && kind === "type" })
+  // Con la API (ADM-03) los roles y su conteo de cuentas vienen del servidor; la demostración sigue en el navegador.
+  const serverRoles = useAccessRoles({ enabled: !demo && kind === "role" }), saveRole = useSaveAccessRole()
   const [editor, setEditor] = useState<CatalogItem | null | undefined>(), [toggle, setToggle] = useState<CatalogItem | null>(null)
   const [failure, setFailure] = useState(""), [busy, setBusy] = useState(false)
-  const items = kind === "role" ? accessRoles(data, organizationId) : data.professionalTypes?.filter(item => item.organizationId === organizationId) ?? []
-  const save = (item: CatalogItem) => kind === "role" ? catalogService.saveRole(item as AccessRole) : catalogService.saveType(item)
+  const items: CatalogItem[] = kind === "role" ? demo ? accessRoles(data, organizationId) : serverRoles.data ?? [] : data.professionalTypes?.filter(item => item.organizationId === organizationId) ?? []
+  const save = (item: CatalogItem) => kind === "role" ? demo ? catalogService.saveRole(item as AccessRole) : saveRole.mutateAsync(item as AccessRole) : catalogService.saveType(item)
   async function toggleItem(item: CatalogItem) {
     if (busy) return
     setBusy(true); setFailure("")
@@ -57,12 +59,12 @@ export function CatalogManagement({ kind, heading }: { kind: "type" | "role"; he
   return <div className="saas-stack">
     {heading ? <PageHeader {...heading} actions={<Button onClick={() => setEditor(null)}><Plus />{kind === "role" ? "Nuevo rol" : "Nuevo tipo"}</Button>}/> : <div className="saas-actions"><Button onClick={() => setEditor(null)}><Plus />{kind === "role" ? "Nuevo rol" : "Nuevo tipo"}</Button></div>}
     {failure && <p role="alert" className="text-destructive">{failure}</p>}
-    <DataTable className={styles.table} data={items} getRowId={item => item.id} mobileTitleKey="name" columns={[
+    <DataTable className={styles.table} data={items} isLoading={kind === "role" && !demo && serverRoles.isPending} errorMessage={kind === "role" && !demo && serverRoles.isError ? getErrorMessage(serverRoles.error) : undefined} getRowId={item => item.id} mobileTitleKey="name" columns={[
       { key: "name", header: kind === "role" ? "Rol" : "Tipo de profesional", cell: item => item.name },
       { key: "description", header: "Descripción", cell: item => item.description || "—" },
       ...(kind === "role" ? [{ key: "users", header: "Usuarios", cell: (item: CatalogItem) => demo
         ? new Set(data.users.filter(user => user.hasAccount !== false && user.organizationIds.includes(organizationId) && assignedRoles(user, data, organizationId).some(role => role.id === item.id)).map(user => user.id)).size
-        : users.data ? new Set(users.data.filter(user => assignedRoles({ roles: [user.role], accessRoleIds: data.serverStaffSettings?.[organizationId]?.[user.id]?.accessRoleIds }, data, organizationId).some(role => role.id === item.id)).map(user => user.id)).size : "—"
+        : "userCount" in item && typeof item.userCount === "number" ? item.userCount : "—"
       }] : [{ key: "professionals", header: "Profesionales", cell: (item: CatalogItem) => demo
         ? new Set(data.users.filter(user => user.professionalId && user.organizationIds.includes(organizationId) && user.professionalTypeId === item.id).map(user => user.professionalId)).size
         : professionals.data ? new Set(professionals.data.filter(person => (data.serverStaffSettings?.[organizationId]?.[person.userId ?? ""]?.professionalTypeId ?? data.serverStaffSettings?.[organizationId]?.["professional:" + person.id]?.professionalTypeId) === item.id).map(person => person.id)).size : "—"
@@ -75,7 +77,7 @@ export function CatalogManagement({ kind, heading }: { kind: "type" | "role"; he
     ]} />
     {editor !== undefined && <CatalogEditor kind={kind} item={editor} organizationId={organizationId} onClose={() => setEditor(undefined)} />}
     {toggle && <ConfirmDialog open onOpenChange={open => !open && !busy && setToggle(null)} title={kind === "role" ? "Desactivar rol" : "Desactivar tipo profesional"}
-      description={`«${toggle.name}» no se ofrecerá en nuevas asignaciones. Sus referencias se conservarán.${kind === "role" ? " Sus permisos dejarán de aplicarse en el entorno de demostración." : ""}${failure ? " " + failure : ""}`}
+      description={`«${toggle.name}» no se ofrecerá en nuevas asignaciones. Sus referencias se conservarán.${kind === "role" ? demo ? " Sus permisos dejarán de aplicarse en el entorno de demostración." : " Las cuentas que lo tienen pierden sus módulos al renovar su sesión (15 minutos como máximo)." : ""}${failure ? " " + failure : ""}`}
       confirmLabel="Desactivar" isLoading={busy} onConfirm={() => void toggleItem(toggle)} />}
   </div>
 }
@@ -88,7 +90,7 @@ function CatalogEditor({ kind, item, organizationId, onClose }: { kind: "type" |
       ?? (module.id === "Perfil institucional" ? { to: "/perfil-institucion", roles: ["admin" as const] } : undefined)
     return navigation && canViewNavigationItem(navigation, { user: actor, member, data, organizationId })
   }).map(module => module.id)
-  const root = useRef<HTMLDivElement>(null), [failure, setFailure] = useState("")
+  const root = useRef<HTMLDivElement>(null), [failure, setFailure] = useState(""), saveRole = useSaveAccessRole()
   const form = useValidatedForm({ resolver: zodResolver(schema), defaultValues: { name: item?.name ?? "", description: item?.description ?? "", active: item?.active ?? true, sections: item && "sections" in item ? item.sections : [] } }, root)
   const values = form.watch(), errors = form.formState.errors, protectedRole = item && "builtin" in item && item.builtin === "admin"
   const moduleErrors = Object.fromEntries(values.sections.flatMap((id, index) => {
@@ -103,7 +105,8 @@ function CatalogEditor({ kind, item, organizationId, onClose }: { kind: "type" |
       setFailure("")
       try {
         const next = { ...values, id: item?.id ?? demoId(), organizationId }
-        if (kind === "role") await catalogService.saveRole({ ...next, builtin: item && "builtin" in item ? item.builtin : undefined })
+        if (kind === "role" && !context.userId) await saveRole.mutateAsync({ ...values, id: item?.id })
+        else if (kind === "role") await catalogService.saveRole({ ...next, builtin: item && "builtin" in item ? item.builtin : undefined })
         else await catalogService.saveType(next)
         onClose()
       } catch (error) { if (!applyServerFieldErrors(form, error).length) setFailure(getErrorMessage(error)) }

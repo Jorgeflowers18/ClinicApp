@@ -5,7 +5,9 @@ import type { Role } from "../types/auth.types"
 import { SessionChecking } from "./session-checking"
 import { useDemoContext,useSaasData,useSessionUser } from "@/modules/saas/state"
 import { demoCan, permissionModuleForPath } from "@/modules/saas/lib/permissions"
-import { assignedRoles } from "@/modules/saas/lib/access-catalogs"
+import { sectionsOf } from "@/modules/saas/lib/api-modules"
+import { canViewNavigationItem } from "@/modules/saas/lib/navigation-visibility"
+import { navItems } from "@/app/nav-config"
 
 interface ProtectedRouteProps {
   allowedRoles?: Role[]
@@ -37,12 +39,19 @@ export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   if (location.pathname !== "/perfil-usuario" && profileNeedsSetup) {
     return <Navigate to="/perfil-usuario" replace state={{ from: location.pathname }} />
   }
-  const settings = !member ? data.serverStaffSettings?.["frontend-institution-current"]?.[user.id] : undefined
-  const module = permissionModuleForPath(location.pathname)
-  if (settings && module && !assignedRoles({ roles: [user.role], accessRoleIds: settings.accessRoleIds }, data, "frontend-institution-current").some(role => role.active && role.sections.includes(module))) return <Navigate to="/403" replace />
-
-  if (allowedRoles && !member && !allowedRoles.includes(user.role)) {
-    return <Navigate to="/403" replace />
+  if (!member) {
+    // Con la API (ADM-03) deciden los módulos de la sesión, igual que el servidor: un rol propio puede dar o quitar
+    // pantallas que antes dependían del rol fijo. `allowedRoles` queda para las rutas sin módulo.
+    const module = permissionModuleForPath(location.pathname)
+    if (module) {
+      if (!sectionsOf(user.modules).includes(module)) {
+        // El inicio ("Panel") no es para todos los roles: se va a la primera pantalla permitida.
+        const first = location.pathname === "/" ? navItems.find(item => canViewNavigationItem(item, { user, data, organizationId: "" })) : undefined
+        return <Navigate to={first?.to ?? "/403"} replace />
+      }
+    } else if (allowedRoles && !allowedRoles.includes(user.role)) {
+      return <Navigate to="/403" replace />
+    }
   }
 
   return <Outlet />

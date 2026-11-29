@@ -22,6 +22,7 @@ export const toAuthUser = (dto: AuthUserDto): AuthUser => ({
   role: toRole(dto.role),
   professionalId: dto.professionalId,
   profile: dto.profile && { ...dto.profile, avatarImage: dto.profile.avatarImage ?? null },
+  modules: dto.modules ?? [],
 })
 
 const toLoginResponse = (dto: LoginResponseDto): LoginResponse => ({

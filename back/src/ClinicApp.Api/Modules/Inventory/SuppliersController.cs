@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +10,7 @@ namespace ClinicApp.Api.Modules.Inventory;
 /// <summary>Catálogo de proveedores: /api/inventory/suppliers (sin paginar: son pocos).</summary>
 [ApiController]
 [Route("api/inventory/suppliers")]
-[Authorize(Roles = Roles.AdminYRecepcion)]
+[RequireModule(AccessModules.Inventario)]
 public class SuppliersController(AppDbContext db) : ControllerBase
 {
     /// <summary>GET /api/inventory/suppliers → ordenados por nombre.</summary>
@@ -25,6 +26,7 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
     /// <summary>POST /api/inventory/suppliers → 201.</summary>
     [HttpPost]
+    [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<ActionResult<SupplierDto>> Create(SupplierRequest request, CancellationToken cancellationToken)
     {
         var supplier = new Supplier { Id = Guid.CreateVersion7(), CreatedAt = DateTime.UtcNow };
@@ -39,6 +41,7 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
     /// <summary>PUT /api/inventory/suppliers/{id}</summary>
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<ActionResult<SupplierDto>> Update(Guid id, SupplierRequest request, CancellationToken cancellationToken)
     {
         var supplier = await db.Suppliers.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -52,6 +55,7 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
     /// <summary>DELETE /api/inventory/suppliers/{id} → 204, o 409 si tiene órdenes de compra.</summary>
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var supplier = await db.Suppliers.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);

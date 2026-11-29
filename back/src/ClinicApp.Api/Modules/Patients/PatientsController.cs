@@ -15,7 +15,6 @@ namespace ClinicApp.Api.Modules.Patients;
 /// </summary>
 [ApiController]
 [Route("api/patients")]
-[Authorize(Roles = Roles.Todos)]
 public class PatientsController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     private const string DuplicateDocument = "Ya existe un paciente con esta cédula";
@@ -29,6 +28,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
     /// dados de baja, del más reciente en darse de baja al más antiguo.
     /// </summary>
     [HttpGet]
+    [RequireModule(AccessModules.Pacientes, AccessModules.Citas, AccessModules.HistoriaClinica, AccessModules.Tratamientos, AccessModules.Finanzas, AccessModules.Mensajeria)]
     public async Task<ActionResult<PagedResult<PatientDto>>> List(
         [FromQuery] PageQuery query,
         [FromQuery] string? status, [FromQuery] string? gender,
@@ -93,6 +93,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
 
     /// <summary>GET /api/patients/{id}. También devuelve a los dados de baja (con deletedAt).</summary>
     [HttpGet("{id:guid}")]
+    [RequireModule(AccessModules.Pacientes, AccessModules.Citas, AccessModules.HistoriaClinica, AccessModules.Tratamientos, AccessModules.Finanzas, AccessModules.Mensajeria)]
     public async Task<ActionResult<PatientDto>> Get(Guid id, CancellationToken cancellationToken)
     {
         var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -101,6 +102,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
 
     /// <summary>POST /api/patients → 201. El servidor asigna el N.° de historia clínica.</summary>
     [HttpPost]
+    [RequireModule(AccessModules.Pacientes)]
     public async Task<ActionResult<PatientDto>> Create(PatientRequest request, CancellationToken cancellationToken)
     {
         if (!ValidateDates(request)) return this.ValidationError(ModelState);
@@ -128,6 +130,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
 
     /// <summary>PUT /api/patients/{id}. El N.° de historia clínica no cambia aunque se envíe.</summary>
     [HttpPut("{id:guid}")]
+    [RequireModule(AccessModules.Pacientes, AccessModules.HistoriaClinica)]
     public async Task<ActionResult<PatientDto>> Update(Guid id, PatientRequest request, CancellationToken cancellationToken)
     {
         if (!ValidateDates(request)) return this.ValidationError(ModelState);
@@ -161,6 +164,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
 
     /// <summary>DELETE /api/patients/{id} → 204. Baja lógica; repetirla no hace nada.</summary>
     [HttpDelete("{id:guid}")]
+    [RequireModule(AccessModules.Pacientes)]
     [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -179,6 +183,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
 
     /// <summary>POST /api/patients/{id}/restore → reactiva a un paciente dado de baja. Solo admin.</summary>
     [HttpPost("{id:guid}/restore")]
+    [RequireModule(AccessModules.Pacientes)]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<PatientDto>> Restore(Guid id, CancellationToken cancellationToken)
     {

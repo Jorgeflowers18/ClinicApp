@@ -79,6 +79,40 @@ Content-Type: application/json
   "status": "blocked"
 }
 
+### Módulos que puede dar un rol (módulo accesos)
+GET {{api}}/access-roles/modules
+Authorization: Bearer {{token}}
+
+### Roles de acceso (los de sistema primero)
+GET {{api}}/access-roles
+Authorization: Bearer {{token}}
+
+### Crear un rol propio (solo con módulos que tienes)
+# @name crearRol
+POST {{api}}/access-roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Asistente de inventario",
+  "description": "Insumos y compras",
+  "active": true,
+  "modules": ["panel", "inventario"]
+}
+
+### Asignar roles a una cuenta (accessRoleIds; sin enviarlos se conservan)
+PUT {{api}}/users/{{crearCuenta.response.body.user.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Carla Ríos",
+  "email": "carla.rios@clinica.com",
+  "role": "recepcion",
+  "professionalId": null,
+  "accessRoleIds": ["{{crearRol.response.body.id}}"]
+}
+
 ### Restablecer acceso: enlace nuevo y cierre de sesiones
 POST {{api}}/users/{{crearCuenta.response.body.user.id}}/password-link
 Authorization: Bearer {{token}}

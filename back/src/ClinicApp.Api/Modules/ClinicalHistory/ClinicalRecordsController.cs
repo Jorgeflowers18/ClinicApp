@@ -13,7 +13,7 @@ namespace ClinicApp.Api.Modules.ClinicalHistory;
 /// </summary>
 [ApiController]
 [Route("api/clinical-history/patients/{patientId:guid}")]
-[Authorize(Roles = Roles.AdminYMedico)]
+[RequireModule(AccessModules.HistoriaClinica)]
 public class ClinicalRecordsController(AppDbContext db, ClinicClock clock, ClinicalHistoryLoader loader) : ControllerBase
 {
     public const string ConcurrencyMessage = "Otra pestaña o usuario modificó esta historia. Recarga la historia antes de continuar.";

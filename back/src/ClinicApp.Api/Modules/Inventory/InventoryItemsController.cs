@@ -17,11 +17,11 @@ namespace ClinicApp.Api.Modules.Inventory;
 /// </summary>
 [ApiController]
 [Route("api/inventory/items")]
-[Authorize(Roles = Roles.Todos)]
 public class InventoryItemsController(AppDbContext db, StockService stock) : ControllerBase
 {
     /// <summary>GET /api/inventory/items?page=1&amp;pageSize=10&amp;search=guantes</summary>
     [HttpGet]
+    [RequireModule(AccessModules.Inventario, AccessModules.HistoriaClinica)]
     public async Task<PagedResult<InventoryItemDto>> List([FromQuery] PageQuery query, CancellationToken cancellationToken)
     {
         var items = db.InventoryItems.AsNoTracking();
@@ -48,6 +48,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// <c>{ id, name, unit, kind }</c>: una sola petición para los selectores en vez de juntar páginas de 100.
     /// </summary>
     [HttpGet("options")]
+    [RequireModule(AccessModules.Inventario, AccessModules.Tratamientos, AccessModules.HistoriaClinica)]
     public async Task<List<InventoryItemOptionDto>> Options(CancellationToken cancellationToken) =>
         await db.InventoryItems.AsNoTracking()
             .OrderBy(item => item.Name).ThenBy(item => item.Id)
@@ -56,6 +57,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
 
     /// <summary>GET /api/inventory/items/{id}</summary>
     [HttpGet("{id:guid}")]
+    [RequireModule(AccessModules.Inventario, AccessModules.HistoriaClinica)]
     public async Task<ActionResult<InventoryItemDto>> Get(Guid id, CancellationToken cancellationToken)
     {
         var item = await db.InventoryItems.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -66,6 +68,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
 
     /// <summary>POST /api/inventory/items → 201. El insumo nace con stock 0.</summary>
     [HttpPost]
+    [RequireModule(AccessModules.Inventario)]
     [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<ActionResult<InventoryItemDto>> Create(InventoryItemRequest request, CancellationToken cancellationToken)
     {
@@ -83,6 +86,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// así que una salida que ocurra al mismo tiempo no se pierde.
     /// </summary>
     [HttpPut("{id:guid}")]
+    [RequireModule(AccessModules.Inventario)]
     [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<ActionResult<InventoryItemDto>> Update(Guid id, InventoryItemRequest request, CancellationToken cancellationToken)
     {
@@ -100,6 +104,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// 409 si el insumo tiene historia (movimientos, órdenes, ciclos o tratamientos): borrarlo perdería el historial.
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [RequireModule(AccessModules.Inventario)]
     [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
@@ -132,7 +137,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
 
     /// <summary>GET /api/inventory/items/{id}/movements → del más reciente al más antiguo.</summary>
     [HttpGet("{id:guid}/movements")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [RequireModule(AccessModules.Inventario)]
     public async Task<ActionResult<List<StockMovementDto>>> ListMovements(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.InventoryItems.AnyAsync(item => item.Id == id, cancellationToken)) return ItemNotFound();
@@ -152,6 +157,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// por lote y devuelve el primero (el frontend vuelve a pedir la lista después).
     /// </summary>
     [HttpPost("{id:guid}/movements")]
+    [RequireModule(AccessModules.Inventario)]
     [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<ActionResult<StockMovementDto>> RegisterMovement(Guid id, MovementRequest request, CancellationToken cancellationToken)
     {
@@ -187,7 +193,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
 
     /// <summary>GET /api/inventory/items/{id}/lots → en orden FEFO (el próximo a salir primero).</summary>
     [HttpGet("{id:guid}/lots")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [RequireModule(AccessModules.Inventario)]
     public async Task<ActionResult<List<StockLotDto>>> ListLots(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.InventoryItems.AnyAsync(item => item.Id == id, cancellationToken)) return ItemNotFound();

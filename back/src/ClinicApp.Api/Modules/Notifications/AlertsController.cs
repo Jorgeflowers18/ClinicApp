@@ -32,7 +32,7 @@ public record AlertsDto(
 /// </summary>
 [ApiController]
 [Route("api/alerts")]
-[Authorize(Roles = Roles.Todos)]
+[AnyAuthenticated]
 public class AlertsController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     /// <summary>Días hacia atrás en los que se muestran los envíos fallidos.</summary>

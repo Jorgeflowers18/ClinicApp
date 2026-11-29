@@ -12,8 +12,11 @@ public sealed class TokenService(AuthOptions options)
 {
     private readonly JsonWebTokenHandler _handler = new();
 
-    /// <summary>JWT firmado con el id, correo, nombre y rol del usuario. Devuelve también su vida en segundos.</summary>
-    public (string Token, int ExpiresIn) CreateAccessToken(User user)
+    /// <summary>
+    /// JWT firmado con el id, correo, nombre, rol base y módulos del usuario (claim <c>modules</c>, separados por espacios;
+    /// ADM-03). Devuelve también su vida en segundos.
+    /// </summary>
+    public (string Token, int ExpiresIn) CreateAccessToken(User user, IEnumerable<string> modules)
     {
         var now = DateTime.UtcNow;
         var lifetime = TimeSpan.FromMinutes(options.AccessTokenMinutes);
@@ -31,6 +34,8 @@ public sealed class TokenService(AuthOptions options)
                 new Claim(AuthClaims.Email, user.Email),
                 new Claim(AuthClaims.Name, user.Name),
                 new Claim(AuthClaims.Role, user.Role),
+                // Siempre presente, aunque esté vacío: así se distingue de un token anterior a ADM-03.
+                new Claim(Common.ModuleAuthorization.Claim, string.Join(' ', modules)),
             ]),
             SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
         };

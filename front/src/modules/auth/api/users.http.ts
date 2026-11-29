@@ -19,6 +19,7 @@ const toUser = (dto: UserDto): ManagedUser => ({
   username: dto.username ?? null,
   status: toStatus(dto),
   passwordSetAt: dto.passwordSetAt ?? null,
+  accessRoleIds: dto.accessRoleIds ?? [],
 })
 
 const toRequest = (values: UserFormValues): UserUpdateRequest => ({
@@ -31,6 +32,7 @@ const toRequest = (values: UserFormValues): UserUpdateRequest => ({
   ...(values.username !== undefined ? { username: values.username.trim() } : {}),
   // `pending` no se guarda: la cuenta sigue activa y pendiente hasta que use su enlace.
   ...(values.status !== undefined ? { status: values.status === "pending" ? "active" : values.status } : {}),
+  ...(values.accessRoleIds !== undefined ? { accessRoleIds: values.accessRoleIds } : {}),
 })
 
 export const httpUsersApi: UsersApi = {

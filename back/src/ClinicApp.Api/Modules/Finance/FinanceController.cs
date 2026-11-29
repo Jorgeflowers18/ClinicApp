@@ -12,7 +12,7 @@ namespace ClinicApp.Api.Modules.Finance;
 /// </summary>
 [ApiController]
 [Route("api/finance")]
-[Authorize(Roles = Roles.AdminYRecepcion)]
+[RequireModule(AccessModules.Finanzas)]
 public class FinanceController(AppDbContext db, ClinicClock clock, FinanceCalculator calculator) : ControllerBase
 {
     /// <summary>

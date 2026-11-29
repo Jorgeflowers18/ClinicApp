@@ -150,16 +150,16 @@ public sealed class AuthController(
 
     /// <summary>Datos del usuario de la sesión actual.</summary>
     [HttpGet("me")]
-    [Authorize]
+    [AnyAuthenticated]
     public async Task<ActionResult<AuthUserDto>> Me(CancellationToken cancellationToken)
     {
         var user = await FindCurrentUserAsync(cancellationToken);
-        return user is null ? SessionExpired() : AuthUserDto.FromEntity(user);
+        return user is null ? SessionExpired() : await ToDtoAsync(user, cancellationToken);
     }
 
     /// <summary>Guarda el perfil de "Mi perfil" y devuelve el usuario actualizado.</summary>
     [HttpPut("me/profile")]
-    [Authorize]
+    [AnyAuthenticated]
     public async Task<ActionResult<AuthUserDto>> UpdateProfile(UserProfileRequest request, CancellationToken cancellationToken)
     {
         var user = await FindCurrentUserAsync(cancellationToken);
@@ -171,7 +171,7 @@ public sealed class AuthController(
         user.Profile = request.ToEntity();
         await db.SaveChangesAsync(cancellationToken);
 
-        return AuthUserDto.FromEntity(user);
+        return await ToDtoAsync(user, cancellationToken);
     }
 
     /// <summary>
@@ -179,7 +179,7 @@ public sealed class AuthController(
     /// lo usa. El correo, en cambio, solo lo cambia el admin.
     /// </summary>
     [HttpPut("me/username")]
-    [Authorize]
+    [AnyAuthenticated]
     public async Task<ActionResult<AuthUserDto>> UpdateUsername(UsernameRequest request, CancellationToken cancellationToken)
     {
         var user = await FindCurrentUserAsync(cancellationToken);
@@ -204,7 +204,7 @@ public sealed class AuthController(
             return conflict;
         }
 
-        return AuthUserDto.FromEntity(user);
+        return await ToDtoAsync(user, cancellationToken);
     }
 
     /// <summary>
@@ -332,6 +332,9 @@ public sealed class AuthController(
 
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
+    private async Task<AuthUserDto> ToDtoAsync(User user, CancellationToken cancellationToken) =>
+        AuthUserDto.FromEntity(user, await db.ModulesForUserAsync(user.Id, cancellationToken));
+
     /// <summary>La cuenta del correo (si el identificador lleva <c>@</c>) o del nombre de usuario, o null.</summary>
     private Task<User?> FindByIdentifierAsync(AccountIdentifierRequest request, CancellationToken cancellationToken)
     {
@@ -373,8 +376,10 @@ public sealed class AuthController(
         await db.SaveChangesAsync(cancellationToken);
 
         SetRefreshCookie(rawToken, persistent ? refreshToken.ExpiresAt : null);
-        var (accessToken, expiresIn) = tokens.CreateAccessToken(user);
-        return new LoginResponse(accessToken, expiresIn, AuthUserDto.FromEntity(user));
+        // Los módulos se calculan en cada inicio y renovación: un cambio de roles se aplica al renovar (15 min como máximo).
+        var modules = await db.ModulesForUserAsync(user.Id, cancellationToken);
+        var (accessToken, expiresIn) = tokens.CreateAccessToken(user, modules);
+        return new LoginResponse(accessToken, expiresIn, AuthUserDto.FromEntity(user, modules));
     }
 
     private Task RevokeAllSessionsAsync(Guid userId, CancellationToken cancellationToken) =>

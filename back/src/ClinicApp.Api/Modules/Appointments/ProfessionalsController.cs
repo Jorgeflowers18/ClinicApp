@@ -13,7 +13,6 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// </summary>
 [ApiController]
 [Route("api/professionals")]
-[Authorize(Roles = Roles.Todos)]
 public class ProfessionalsController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     /// <summary>
@@ -21,6 +20,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
     /// Los inactivos siguen apareciendo para que la agenda y la historia muestren su nombre.
     /// </summary>
     [HttpGet]
+    [AnyAuthenticated]
     public async Task<List<ProfessionalDto>> List(CancellationToken cancellationToken)
     {
         var professionals = await db.Professionals.AsNoTracking()
@@ -35,6 +35,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
     /// <summary>GET /api/professionals/{id}</summary>
     [HttpGet("{id:guid}")]
+    [AnyAuthenticated]
     public async Task<ActionResult<ProfessionalDto>> Get(Guid id, CancellationToken cancellationToken)
     {
         var professional = await db.Professionals.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -49,6 +50,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
     /// <summary>POST /api/professionals → 201. Solo admin.</summary>
     [HttpPost]
+    [RequireModule(AccessModules.Accesos)]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<ProfessionalDto>> Create(ProfessionalRequest request, CancellationToken cancellationToken)
     {
@@ -70,6 +72,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
     /// La respuesta trae futureAppointments: cuántas citas futuras tiene, para avisar si se desactiva.
     /// </summary>
     [HttpPut("{id:guid}")]
+    [RequireModule(AccessModules.Accesos)]
     [Authorize(Roles = Roles.Admin)]
     public async Task<ActionResult<ProfessionalUpdateDto>> Update(Guid id, ProfessionalRequest request, CancellationToken cancellationToken)
     {

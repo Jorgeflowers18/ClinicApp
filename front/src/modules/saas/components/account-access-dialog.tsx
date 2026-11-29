@@ -18,7 +18,9 @@ import { readDemoData,demoId,assertUsernameAvailable } from "../adapters/demo-re
 import { demoStaffAdapter } from "../services"
 import { catalogService } from "../catalog-services"
 import { useStaffInstitution } from "../lib/institution-scope"
-import { accessRoles,assignedRoles,builtinRoleId } from "../lib/access-catalogs"
+import { assignedRoles,builtinRoleId } from "../lib/access-catalogs"
+import { useRoleCatalog } from "../lib/role-catalog"
+import { serverBuiltinRoleIds } from "@/modules/auth/api/access-roles.http"
 import { initialPersonNames,serverAccountState } from "../lib/server-person-settings"
 import { usernameSchema,nameOf } from "../lib/identity"
 import { accountStates,type StaffUser,type StaffSettings,type AccessRequest } from "../types"
@@ -30,13 +32,13 @@ type Values=z.infer<typeof schema>
 type Props={demo?:boolean;member?:StaffUser|null;user?:ManagedUser|null;professional?:Professional;request?:AccessRequest;onClose:()=>void;onPasswordLink?:(value:{name:string;link:PasswordLink})=>void}
 export function AccountAccessDialog(props:Props){return <AccountForm key={(props.member?.id??props.user?.id??props.professional?.id??props.request?.id??"new")+Boolean(props.demo)} {...props}/>}
 function AccountForm({demo=false,member,user,professional,request,onClose,onPasswordLink}:Props){
- const data=useSaasData(),{organizationId}=useStaffInstitution(),actor=useSessionUser(),catalog=accessRoles(data,organizationId),root=useRef<HTMLDivElement>(null),lock=useRef(false)
+ const data=useSaasData(),{organizationId}=useStaffInstitution(),actor=useSessionUser(),catalog=useRoleCatalog().roles,root=useRef<HTMLDivElement>(null),lock=useRef(false)
  const apiUsers=useUsers({enabled:!demo}),create=useCreateUser(),update=useUpdateUser(),passwordLink=useCreatePasswordLink(),linkRequest=useLinkAccessRequest()
  const linkedProfessional=professional??undefined,scopeSettings=data.serverStaffSettings?.[organizationId]??{}
  const previousSettings={...scopeSettings["professional:"+linkedProfessional?.id],...scopeSettings[user?.id??""]}
  const existing=demo?Boolean(member&&member.hasAccount!==false):Boolean(user),contextName=member?nameOf(member):user?.name??professional?.name??(request?nameOf(request):"")
  const names=member?{firstName:member.firstName,lastName:member.lastName}:request?{firstName:request.firstName,lastName:request.lastName}:initialPersonNames(contextName,previousSettings)
- const form=useValidatedForm<Values>({resolver:zodResolver(schema.superRefine((value,ctx)=>{if(!contextName){if(!value.firstName)ctx.addIssue({code:"custom",path:["firstName"],message:"Ingresa los nombres."});if(!value.lastName)ctx.addIssue({code:"custom",path:["lastName"],message:"Ingresa los apellidos."})}})),defaultValues:{...names,username:member?.username??user?.username??previousSettings.username??request?.username??data.identities.find(item=>item.id===user?.id)?.username??"",email:member?.email??user?.email??request?.email??"",accessRoleIds:member?assignedRoles(member,data,organizationId).map(item=>item.id):previousSettings.accessRoleIds?.length?previousSettings.accessRoleIds:[builtinRoleId(organizationId,user?.role??(professional?"medico":"recepcion"))],state:existing?member?.state??(user?serverAccountState(user,previousSettings):"pending"):"pending",activation:existing?member?.activation??previousSettings.activation??"active":"invitation"}},root)
+ const form=useValidatedForm<Values>({resolver:zodResolver(schema.superRefine((value,ctx)=>{if(!contextName){if(!value.firstName)ctx.addIssue({code:"custom",path:["firstName"],message:"Ingresa los nombres."});if(!value.lastName)ctx.addIssue({code:"custom",path:["lastName"],message:"Ingresa los apellidos."})}})),defaultValues:{...names,username:member?.username??user?.username??previousSettings.username??request?.username??data.identities.find(item=>item.id===user?.id)?.username??"",email:member?.email??user?.email??request?.email??"",accessRoleIds:member?assignedRoles(member,data,organizationId).map(item=>item.id):demo?previousSettings.accessRoleIds?.length?previousSettings.accessRoleIds:[builtinRoleId(organizationId,user?.role??(professional?"medico":"recepcion"))]:user?.accessRoleIds.length?user.accessRoleIds:[serverBuiltinRoleIds[user?.role??(professional?"medico":"recepcion")]],state:existing?member?.state??(user?serverAccountState(user,previousSettings):"pending"):"pending",activation:existing?member?.activation??previousSettings.activation??"active":"invitation"}},root)
  const values=form.watch(),errors=form.formState.errors,[failure,setFailure]=useState(""),[done,setDone]=useState(""),[action,setAction]=useState<string|null>(null)
  const draftId=useRef(member?.id??demoId()),created=useRef<{user:ManagedUser;passwordLink:PasswordLink}|null>(null),isSelf=(member?.id??user?.id)===actor?.id
  function close(){if(!form.formState.isSubmitting&&(!form.formState.isDirty||confirm("¿Descartar los cambios de acceso?")))onClose()}
@@ -46,7 +48,9 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
  try{
   // Con la API, el usuario repetido llega como 409 en su campo; la comprobación local es solo de la demostración.
   if(demo)assertUsernameAvailable(next.username,member?.id)
-  if(isSelf&&(!catalog.some(item=>item.builtin==="admin"&&item.active&&next.accessRoleIds.includes(item.id))||next.state!=="active")){form.setError("accessRoleIds",{message:"Tu cuenta debe conservar el rol Administrador y permanecer activa."});return}
+  if(demo&&isSelf&&(!catalog.some(item=>item.builtin==="admin"&&item.active&&next.accessRoleIds.includes(item.id))||next.state!=="active")){form.setError("accessRoleIds",{message:"Tu cuenta debe conservar el rol Administrador y permanecer activa."});return}
+  // Con la API (ADM-03): nadie se quita a sí mismo "Personal y accesos". El servidor lo vuelve a comprobar.
+  if(!demo&&isSelf&&(!catalog.some(item=>item.active&&next.accessRoleIds.includes(item.id)&&item.sections.includes("Personal y accesos"))||next.state!=="active")){form.setError("accessRoleIds",{message:"Tu cuenta debe conservar un rol con Personal y accesos y permanecer activa."});return}
   if(demo){
    const previous=readDemoData().users.find(item=>item.id===member?.id)??member
    const base:StaffUser=previous??{id:draftId.current,firstName:next.firstName,lastName:next.lastName,username:"",email:"",phone:"",documentType:"otro",documentNumber:"",roles:["recepcion"],state:"pending",organizationIds:[organizationId],assignments:[],professionalId:null,profession:"",registration:"",specialtyIds:[],professionalState:"ACTIVE",absences:[],activation:"invitation",mustChangePassword:false,profile:null,createdAt:new Date().toISOString()}
@@ -58,14 +62,14 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
    if(!user&&!created.current&&professionalId&&apiUsers.data?.some(item=>item.professionalId===professionalId))throw new Error("Este profesional ya tiene una cuenta. Actualiza el listado y utiliza Gestionar acceso.")
    const baseRoles=catalog.filter(item=>next.accessRoleIds.includes(item.id)&&item.builtin).map(item=>item.builtin!)
    const role=baseRoles.includes(user?.role??"recepcion")?(user?.role??"recepcion"):baseRoles[0]??user?.role??"recepcion"
-   // Usuario y estado viven en la API (ADM-01). Los roles adicionales siguen en el navegador hasta ADM-03.
-   const payload={name:contextName||nameOf(next),email:next.email,username:next.username,role,professionalId,active:next.state==="active"||next.state==="pending",status:next.state}
+   // Usuario, estado (ADM-01) y roles (ADM-03) viven en la API. El rol base es el primer rol de sistema elegido.
+   const payload={name:contextName||nameOf(next),email:next.email,username:next.username,role,professionalId,active:next.state==="active"||next.state==="pending",status:next.state,accessRoleIds:next.accessRoleIds}
    let id=user?.id??created.current?.user.id
    // Desde una solicitud (ADM-02): la cuenta nueva la vincula en la misma operación; una existente se vincula aparte.
    if(id){await update.mutateAsync({id,values:payload});if(request)await linkRequest.mutateAsync({id:request.id,userId:id})}
    else{created.current=await create.mutateAsync({...payload,accessRequestId:request?.id});id=created.current.user.id;if(!payload.active)await update.mutateAsync({id,values:payload})}
    const {username:_username,state:_state,activation:_activation,accessConfiguredAt:_configuredAt,...kept}=previousSettings
-   const settings:StaffSettings={...kept,accessRoleIds:next.accessRoleIds,professionalTypeId:previousSettings.professionalTypeId??null,email:next.email,...(!existing?{firstName:next.firstName,lastName:next.lastName}:{})}
+   const settings:StaffSettings={...kept,accessRoleIds:[],professionalTypeId:previousSettings.professionalTypeId??null,email:next.email,...(!existing?{firstName:next.firstName,lastName:next.lastName}:{})}
    await catalogService.saveServerSettings(id!,settings,professionalId)
    if(!existing&&created.current&&onPasswordLink)onPasswordLink({name:payload.name,link:created.current.passwordLink})
   }

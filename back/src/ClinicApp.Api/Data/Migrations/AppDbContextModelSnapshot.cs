@@ -372,6 +372,71 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.AccessRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Builtin")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("builtin");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.PrimitiveCollection<List<string>>("Modules")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("modules");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_access_roles");
+
+                    b.HasIndex("Builtin")
+                        .IsUnique()
+                        .HasDatabaseName("ix_access_roles_builtin")
+                        .HasFilter("builtin IS NOT NULL");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_access_roles_normalized_name");
+
+                    b.ToTable("access_roles", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico')");
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.PasswordResetToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -555,6 +620,25 @@ namespace ClinicApp.Api.Data.Migrations
 
                             t.HasCheckConstraint("ck_users_username_lowercase", "username = lower(username)");
                         });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.UserAccessRole", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("AccessRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("access_role_id");
+
+                    b.HasKey("UserId", "AccessRoleId")
+                        .HasName("pk_user_access_roles");
+
+                    b.HasIndex("AccessRoleId")
+                        .HasDatabaseName("ix_user_access_roles_access_role_id");
+
+                    b.ToTable("user_access_roles", (string)null);
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ArchiveCategory", b =>
@@ -2554,6 +2638,23 @@ namespace ClinicApp.Api.Data.Migrations
                         });
 
                     b.Navigation("Profile");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.UserAccessRole", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Auth.AccessRole", null)
+                        .WithMany()
+                        .HasForeignKey("AccessRoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_access_roles_access_roles_access_role_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_access_roles_users_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ClinicalAttachment", b =>

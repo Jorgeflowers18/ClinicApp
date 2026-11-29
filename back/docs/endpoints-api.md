@@ -29,30 +29,48 @@ Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md
 ### Sesión
 
 - **Todos los endpoints piden sesión**, salvo los marcados como **público**. La sesión va en el encabezado `Authorization: Bearer <accessToken>`.
-- **Access token:** JWT de 15 minutos. Trae los claims `sub` (id del usuario), `email`, `name` y `role`.
+- **Access token:** JWT de 15 minutos. Trae los claims `sub` (id del usuario), `email`, `name`, `role` (rol base) y `modules` (los módulos de sus roles activos, separados por espacios; ver § Roles y módulos).
 - **Renovación:** con la cookie `clinicapp_refresh`, que es `httpOnly`, `Secure`, `SameSite=Strict` y con ruta `/api/auth`. Con "Recordarme" dura 7 días (`Auth:RefreshTokenDays`); sin él es una cookie de sesión (el navegador la borra al cerrarse) y el token vence a las 12 horas (`Auth:SessionRefreshHours`). Cada renovación extiende el plazo y conserva el modo. El navegador la manda solo a los endpoints de `/api/auth`.
 - **Sin sesión o con el token vencido:** `401` "Inicia sesión para continuar".
 
-### Roles
+### Roles y módulos
 
-`admin`, `recepcion` y `medico`. Si el rol no corresponde, `403` "No tienes permiso para realizar esta acción".
+Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles de acceso**, y lo aplica el servidor:
 
-| Módulo | Roles |
-|---|---|
-| `treatments` | los tres; registrar un tratamiento realizado: `admin` y `medico` |
-| `inventory`: leer insumos (`GET /inventory/items` y `GET /inventory/items/:id`) | los tres |
-| `inventory`: todo lo demás | `admin`, `recepcion` |
-| `patients` | los tres; dar de baja: `admin` y `recepcion`; reactivar: `admin` |
-| `users` | `admin`; disponibilidad del nombre de usuario: los tres |
-| `access-requests` | `admin` (el envío público, `POST /auth/access-requests`, sin sesión) |
-| `professionals`, `rooms` | leer: los tres; crear y editar: `admin` |
-| `appointments`, `schedule-blocks` | los tres |
-| `clinical-history` | `admin`, `medico` |
-| `institution` | perfil público: sin sesión; leer: los tres; guardar: `admin` |
-| `notifications` | `admin`, `recepcion`; las de una cita (`?appointmentId=`): los tres |
-| `alerts` | los tres; el stock crítico y los envíos fallidos solo `admin` y `recepcion` |
-| `finance` | `admin`, `recepcion` (el médico no ve montos) |
-| `reports` | resumen y agenda: los tres; los demás: `admin` |
+- **Módulos:** un catálogo fijo de 12 (`GET /api/access-roles/modules`): `panel`, `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `inventario`, `mensajeria`, `finanzas`, `reportes`, `accesos`, `administracion` y `perfil_institucional`.
+- **Roles de acceso:** cada uno da varios módulos. Una cuenta tiene uno o más, y puede usar la **unión** de los módulos de sus roles **activos**. Hay tres de sistema (Administrador, Recepción y Personal médico), sembrados con lo que permitían los roles fijos de antes, y los que cree el admin.
+- **Rol base (`role`):** cada cuenta sigue teniendo uno, `admin`, `recepcion` o `medico`. Se usa para las **restricciones finas** marcadas en la tabla (por ejemplo, dar de baja pacientes) y para lógica propia de cada rol, como el profesional por defecto del médico o lo que ve cada uno en las alertas.
+- **Cómo viaja:** los módulos se calculan al iniciar sesión y en cada renovación, y van en el claim `modules`. Un cambio de roles se aplica en la siguiente renovación (15 minutos como máximo). Para cortar el acceso de inmediato está bloquear la cuenta, que cierra sus sesiones. Un token emitido antes de ADM-03, sin el claim, usa los módulos de su rol base hasta que vence.
+- **Sin el módulo:** `403` "No tienes permiso para realizar esta acción". "Varios" significa que basta con **uno** de ellos.
+
+| Endpoints | Módulo | Además, rol base |
+|---|---|---|
+| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /alerts`, `GET /notifications`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
+| `GET /patients`, `GET /patients/:id` | varios: `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | |
+| `POST /patients` | `pacientes` | |
+| `PUT /patients/:id` | varios: `pacientes`, `historia_clinica` (la historia edita los datos del paciente) | |
+| `DELETE /patients/:id` | `pacientes` | `admin` o `recepcion` |
+| `POST /patients/:id/restore` | `pacientes` | `admin` |
+| `GET /appointments`, `GET /appointments/:id` | varios: `citas`, `pacientes`, `historia_clinica`, `mensajeria` | |
+| Escrituras de `appointments`, todo `schedule-blocks` | `citas` | |
+| `POST`, `PUT`, `DELETE /treatments`, `GET /treatments/:id/assignments` | `tratamientos` | |
+| `GET /treatment-assignments` | varios: `tratamientos`, `historia_clinica`, `finanzas`, `pacientes` | |
+| `POST /treatment-assignments` | `historia_clinica` | |
+| `clinical-history/*` | `historia_clinica` | |
+| `GET /inventory/items`, `GET /inventory/items/:id` | varios: `inventario`, `historia_clinica` | |
+| `GET /inventory/items/options` | varios: `inventario`, `tratamientos`, `historia_clinica` | |
+| Lecturas de movimientos, lotes, proveedores, órdenes de compra y ciclos de esterilización | `inventario` | |
+| Escrituras de `inventory/*` | `inventario` | `admin` o `recepcion` |
+| `notifications/summary` y `template` | `mensajeria` | |
+| `finance/*` | `finanzas` | |
+| `GET /reports/summary`, `GET /reports/agenda` | varios: `panel`, `reportes` | |
+| Los demás `reports` | `reportes` | |
+| `PUT /institution/profile` | varios: `perfil_institucional`, `administracion` | |
+| `POST`, `PUT /rooms` | `administracion` | |
+| `POST`, `PUT /professionals` | `accesos` | `admin` |
+| `users`, `access-requests`, `access-roles` | `accesos` | |
+
+Una prueba (`Unit/EndpointCoverageTests.cs`) falla si algún endpoint no declara su módulo, `[AnyAuthenticated]` o `[AllowAnonymous]`.
 
 ### Errores
 
@@ -100,7 +118,7 @@ La respuesta tiene esta forma:
 
 ## 2. Índice
 
-| Método | Ruta | Roles | Respuesta |
+| Método | Ruta | Módulo (§ Roles y módulos) | Respuesta |
 |---|---|---|---|
 | `GET` | `/api/health` | público | `200` "Healthy" / `503` "Unhealthy" |
 | `POST` | `/api/auth/login` | público | `200` sesión + cookie |
@@ -112,97 +130,101 @@ La respuesta tiene esta forma:
 | `POST` | `/api/auth/password-recovery` | público | `202` |
 | `POST` | `/api/auth/password-reset` | público | `204` |
 | `POST` | `/api/auth/access-requests` | público | `202` |
-| `GET` | `/api/access-requests` | admin | `200` lista |
-| `PATCH` | `/api/access-requests/:id/status` | admin | `200` |
-| `POST` | `/api/access-requests/:id/link` | admin | `200` |
-| `GET` | `/api/users` | admin | `200` lista |
+| `GET` | `/api/access-requests` | `accesos` | `200` lista |
+| `PATCH` | `/api/access-requests/:id/status` | `accesos` | `200` |
+| `POST` | `/api/access-requests/:id/link` | `accesos` | `200` |
+| `GET` | `/api/access-roles/modules` | `accesos` | `200` catálogo de módulos |
+| `GET` | `/api/access-roles` | `accesos` | `200` lista |
+| `POST` | `/api/access-roles` | `accesos` | `201` |
+| `PUT` | `/api/access-roles/:id` | `accesos` | `200` |
+| `GET` | `/api/users` | `accesos` | `200` lista |
 | `GET` | `/api/users/username-availability` | con sesión | `200` `{ available, message }` |
-| `POST` | `/api/users` | admin | `201` usuario + enlace |
-| `PUT` | `/api/users/:id` | admin | `200` |
-| `POST` | `/api/users/:id/password-link` | admin | `200` enlace |
-| `GET` | `/api/treatments` | los tres | `200` paginado o lista |
-| `GET` | `/api/treatments/:id` | los tres | `200` |
-| `POST` | `/api/treatments` | los tres | `201` |
-| `PUT` | `/api/treatments/:id` | los tres | `200` |
-| `DELETE` | `/api/treatments/:id` | los tres | `204` |
-| `GET` | `/api/treatments/:id/assignments` | los tres | `200` lista |
-| `GET` | `/api/treatment-assignments` | los tres | `200` lista |
-| `POST` | `/api/treatment-assignments` | admin, medico | `201` (o `200` si ya existía) |
-| `GET` | `/api/inventory/items` | los tres | `200` paginado |
-| `GET` | `/api/inventory/items/options` | los tres | `200` lista |
-| `GET` | `/api/inventory/items/:id` | los tres | `200` |
-| `POST` | `/api/inventory/items` | admin, recepcion | `201` |
-| `PUT` | `/api/inventory/items/:id` | admin, recepcion | `200` |
-| `DELETE` | `/api/inventory/items/:id` | admin, recepcion | `204` |
-| `GET` | `/api/inventory/items/:id/movements` | admin, recepcion | `200` lista |
-| `POST` | `/api/inventory/items/:id/movements` | admin, recepcion | `201` |
-| `GET` | `/api/inventory/items/:id/lots` | admin, recepcion | `200` lista |
-| `GET` | `/api/inventory/suppliers` | admin, recepcion | `200` lista |
-| `POST` | `/api/inventory/suppliers` | admin, recepcion | `201` |
-| `PUT` | `/api/inventory/suppliers/:id` | admin, recepcion | `200` |
-| `DELETE` | `/api/inventory/suppliers/:id` | admin, recepcion | `204` |
-| `GET` | `/api/inventory/purchase-orders` | admin, recepcion | `200` lista |
-| `POST` | `/api/inventory/purchase-orders` | admin, recepcion | `201` |
-| `POST` | `/api/inventory/purchase-orders/:id/receive` | admin, recepcion | `200` |
-| `POST` | `/api/inventory/purchase-orders/:id/cancel` | admin, recepcion | `200` |
-| `GET` | `/api/inventory/sterilization-cycles` | admin, recepcion | `200` lista |
-| `POST` | `/api/inventory/sterilization-cycles` | admin, recepcion | `201` |
-| `GET` | `/api/patients` | los tres | `200` paginado |
-| `GET` | `/api/patients/:id` | los tres | `200` |
-| `POST` | `/api/patients` | los tres | `201` |
-| `PUT` | `/api/patients/:id` | los tres | `200` |
-| `DELETE` | `/api/patients/:id` | admin, recepcion | `204` (baja lógica) |
-| `POST` | `/api/patients/:id/restore` | admin | `200` |
-| `GET` | `/api/professionals` | los tres | `200` lista |
-| `GET` | `/api/professionals/:id` | los tres | `200` |
-| `POST` | `/api/professionals` | admin | `201` |
-| `PUT` | `/api/professionals/:id` | admin | `200` |
-| `GET` | `/api/rooms` | los tres | `200` lista |
-| `POST` | `/api/rooms` | admin | `201` |
-| `PUT` | `/api/rooms/:id` | admin | `200` |
-| `GET` | `/api/appointments` | los tres | `200` lista |
-| `GET` | `/api/appointments/:id` | los tres | `200` |
-| `POST` | `/api/appointments` | los tres | `201` |
-| `PUT` | `/api/appointments/:id` | los tres | `200` |
-| `PATCH` | `/api/appointments/:id/status` | los tres | `200` |
-| `GET` | `/api/schedule-blocks` | los tres | `200` lista |
-| `POST` | `/api/schedule-blocks` | los tres | `201` |
-| `DELETE` | `/api/schedule-blocks/:id` | los tres | `204` |
-| `GET` | `/api/clinical-history/encounters` | admin, medico | `200` paginado |
-| `GET` | `/api/clinical-history/patients/:patientId` | admin, medico | `200` |
-| `PUT` | `/api/clinical-history/patients/:patientId` | admin, medico | `200` |
-| `POST` | `/api/clinical-history/patients/:patientId/encounters` | admin, medico | `201` (o `200` si ya existía) |
-| `POST` | `/api/clinical-history/patients/:patientId/encounters/register` | admin, medico | `201` (o `200` si ya existía) |
-| `POST` | `/api/clinical-history/encounters/:encounterId/notes` | admin, medico | `201` |
-| `POST` | `/api/clinical-history/attachments` | admin, medico | `201` |
-| `GET` | `/api/clinical-history/attachments/:attachmentId/file` | admin, medico | `200` archivo |
-| `GET` | `/api/clinical-history/archive/catalog` | admin, medico | `200` |
-| `POST` | `/api/clinical-history/archive/categories` | admin, medico | `200` catálogo |
-| `PUT` | `/api/clinical-history/archive/categories/:id` | admin, medico | `200` catálogo |
-| `POST` | `/api/clinical-history/archive/tags` | admin, medico | `200` catálogo |
-| `PUT` | `/api/clinical-history/archive/tags/:id` | admin, medico | `200` catálogo |
-| `POST` | `/api/clinical-history/patients/:patientId/archive/files` | admin, medico | `201` historia |
-| `PATCH` | `/api/clinical-history/attachments/:id` | admin, medico | `200` historia |
-| `POST` | `/api/clinical-history/attachments/:id/archive` | admin, medico | `200` historia |
-| `POST` | `/api/clinical-history/attachments/:id/restore` | admin, medico | `200` historia |
+| `POST` | `/api/users` | `accesos` | `201` usuario + enlace |
+| `PUT` | `/api/users/:id` | `accesos` | `200` |
+| `POST` | `/api/users/:id/password-link` | `accesos` | `200` enlace |
+| `GET` | `/api/treatments` | con sesión | `200` paginado o lista |
+| `GET` | `/api/treatments/:id` | con sesión | `200` |
+| `POST` | `/api/treatments` | `tratamientos` | `201` |
+| `PUT` | `/api/treatments/:id` | `tratamientos` | `200` |
+| `DELETE` | `/api/treatments/:id` | `tratamientos` | `204` |
+| `GET` | `/api/treatments/:id/assignments` | `tratamientos` | `200` lista |
+| `GET` | `/api/treatment-assignments` | `tratamientos`, `historia_clinica`, `finanzas`, `pacientes` | `200` lista |
+| `POST` | `/api/treatment-assignments` | `historia_clinica` | `201` (o `200` si ya existía) |
+| `GET` | `/api/inventory/items` | `inventario`, `historia_clinica` | `200` paginado |
+| `GET` | `/api/inventory/items/options` | `inventario`, `tratamientos`, `historia_clinica` | `200` lista |
+| `GET` | `/api/inventory/items/:id` | `inventario`, `historia_clinica` | `200` |
+| `POST` | `/api/inventory/items` | `inventario` + rol `admin` o `recepcion` | `201` |
+| `PUT` | `/api/inventory/items/:id` | `inventario` + rol `admin` o `recepcion` | `200` |
+| `DELETE` | `/api/inventory/items/:id` | `inventario` + rol `admin` o `recepcion` | `204` |
+| `GET` | `/api/inventory/items/:id/movements` | `inventario` | `200` lista |
+| `POST` | `/api/inventory/items/:id/movements` | `inventario` + rol `admin` o `recepcion` | `201` |
+| `GET` | `/api/inventory/items/:id/lots` | `inventario` | `200` lista |
+| `GET` | `/api/inventory/suppliers` | `inventario` | `200` lista |
+| `POST` | `/api/inventory/suppliers` | `inventario` + rol `admin` o `recepcion` | `201` |
+| `PUT` | `/api/inventory/suppliers/:id` | `inventario` + rol `admin` o `recepcion` | `200` |
+| `DELETE` | `/api/inventory/suppliers/:id` | `inventario` + rol `admin` o `recepcion` | `204` |
+| `GET` | `/api/inventory/purchase-orders` | `inventario` | `200` lista |
+| `POST` | `/api/inventory/purchase-orders` | `inventario` + rol `admin` o `recepcion` | `201` |
+| `POST` | `/api/inventory/purchase-orders/:id/receive` | `inventario` + rol `admin` o `recepcion` | `200` |
+| `POST` | `/api/inventory/purchase-orders/:id/cancel` | `inventario` + rol `admin` o `recepcion` | `200` |
+| `GET` | `/api/inventory/sterilization-cycles` | `inventario` | `200` lista |
+| `POST` | `/api/inventory/sterilization-cycles` | `inventario` + rol `admin` o `recepcion` | `201` |
+| `GET` | `/api/patients` | `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | `200` paginado |
+| `GET` | `/api/patients/:id` | `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | `200` |
+| `POST` | `/api/patients` | `pacientes` | `201` |
+| `PUT` | `/api/patients/:id` | `pacientes`, `historia_clinica` | `200` |
+| `DELETE` | `/api/patients/:id` | `pacientes` + rol `admin` o `recepcion` | `204` (baja lógica) |
+| `POST` | `/api/patients/:id/restore` | `pacientes` + rol `admin` | `200` |
+| `GET` | `/api/professionals` | con sesión | `200` lista |
+| `GET` | `/api/professionals/:id` | con sesión | `200` |
+| `POST` | `/api/professionals` | `accesos` + rol `admin` | `201` |
+| `PUT` | `/api/professionals/:id` | `accesos` + rol `admin` | `200` |
+| `GET` | `/api/rooms` | con sesión | `200` lista |
+| `POST` | `/api/rooms` | `administracion` | `201` |
+| `PUT` | `/api/rooms/:id` | `administracion` | `200` |
+| `GET` | `/api/appointments` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` lista |
+| `GET` | `/api/appointments/:id` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` |
+| `POST` | `/api/appointments` | `citas` | `201` |
+| `PUT` | `/api/appointments/:id` | `citas` | `200` |
+| `PATCH` | `/api/appointments/:id/status` | `citas` | `200` |
+| `GET` | `/api/schedule-blocks` | `citas` | `200` lista |
+| `POST` | `/api/schedule-blocks` | `citas` | `201` |
+| `DELETE` | `/api/schedule-blocks/:id` | `citas` | `204` |
+| `GET` | `/api/clinical-history/encounters` | `historia_clinica` | `200` paginado |
+| `GET` | `/api/clinical-history/patients/:patientId` | `historia_clinica` | `200` |
+| `PUT` | `/api/clinical-history/patients/:patientId` | `historia_clinica` | `200` |
+| `POST` | `/api/clinical-history/patients/:patientId/encounters` | `historia_clinica` | `201` (o `200` si ya existía) |
+| `POST` | `/api/clinical-history/patients/:patientId/encounters/register` | `historia_clinica` | `201` (o `200` si ya existía) |
+| `POST` | `/api/clinical-history/encounters/:encounterId/notes` | `historia_clinica` | `201` |
+| `POST` | `/api/clinical-history/attachments` | `historia_clinica` | `201` |
+| `GET` | `/api/clinical-history/attachments/:attachmentId/file` | `historia_clinica` | `200` archivo |
+| `GET` | `/api/clinical-history/archive/catalog` | `historia_clinica` | `200` |
+| `POST` | `/api/clinical-history/archive/categories` | `historia_clinica` | `200` catálogo |
+| `PUT` | `/api/clinical-history/archive/categories/:id` | `historia_clinica` | `200` catálogo |
+| `POST` | `/api/clinical-history/archive/tags` | `historia_clinica` | `200` catálogo |
+| `PUT` | `/api/clinical-history/archive/tags/:id` | `historia_clinica` | `200` catálogo |
+| `POST` | `/api/clinical-history/patients/:patientId/archive/files` | `historia_clinica` | `201` historia |
+| `PATCH` | `/api/clinical-history/attachments/:id` | `historia_clinica` | `200` historia |
+| `POST` | `/api/clinical-history/attachments/:id/archive` | `historia_clinica` | `200` historia |
+| `POST` | `/api/clinical-history/attachments/:id/restore` | `historia_clinica` | `200` historia |
 | `GET` | `/api/institution/public` | público | `200` |
-| `GET` | `/api/institution/profile` | los tres | `200` |
-| `PUT` | `/api/institution/profile` | admin | `200` |
-| `GET` | `/api/notifications` | admin, recepcion (con `?appointmentId=`: los tres) | `200` paginado o lista |
-| `GET` | `/api/notifications/summary` | admin, recepcion | `200` |
-| `GET` | `/api/notifications/template` | admin, recepcion | `200` |
-| `GET` | `/api/alerts` | los tres | `200` |
-| `PUT` | `/api/notifications/template` | admin, recepcion | `200` |
-| `GET` | `/api/finance/portfolio` | admin, recepcion | `200` lista |
-| `GET` | `/api/finance/treatments/:treatmentId/summary` | admin, recepcion | `200` |
-| `GET` | `/api/finance/patients/:patientId/summary` | admin, recepcion | `200` |
-| `POST` | `/api/finance/payments` | admin, recepcion | `201` |
-| `POST` | `/api/finance/payments/:id/void` | admin, recepcion | `200` |
-| `GET` | `/api/reports/summary` | los tres | `200` |
-| `GET` | `/api/reports/agenda` | los tres | `200` |
-| `GET` | `/api/reports/productivity` | admin | `200` |
-| `GET` | `/api/reports/treatments` | admin | `200` |
-| `GET` | `/api/reports/inventory` | admin | `200` |
+| `GET` | `/api/institution/profile` | con sesión | `200` |
+| `PUT` | `/api/institution/profile` | `perfil_institucional`, `administracion` | `200` |
+| `GET` | `/api/notifications` | con sesión | `200` paginado o lista |
+| `GET` | `/api/notifications/summary` | `mensajeria` | `200` |
+| `GET` | `/api/notifications/template` | `mensajeria` | `200` |
+| `GET` | `/api/alerts` | con sesión | `200` |
+| `PUT` | `/api/notifications/template` | `mensajeria` | `200` |
+| `GET` | `/api/finance/portfolio` | `finanzas` | `200` lista |
+| `GET` | `/api/finance/treatments/:treatmentId/summary` | `finanzas` | `200` |
+| `GET` | `/api/finance/patients/:patientId/summary` | `finanzas` | `200` |
+| `POST` | `/api/finance/payments` | `finanzas` | `201` |
+| `POST` | `/api/finance/payments/:id/void` | `finanzas` | `200` |
+| `GET` | `/api/reports/summary` | `panel`, `reportes` | `200` |
+| `GET` | `/api/reports/agenda` | `panel`, `reportes` | `200` |
+| `GET` | `/api/reports/productivity` | `reportes` | `200` |
+| `GET` | `/api/reports/treatments` | `reportes` | `200` |
+| `GET` | `/api/reports/inventory` | `reportes` | `200` |
 | `GET` | `/openapi/v1.json`, `/scalar` | público, **solo en desarrollo** | Descripción OpenAPI y página de pruebas |
 
 ## 3. Salud
@@ -230,11 +252,12 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
     "bio": "",
     "avatarColor": "#0f766e",
     "avatarImage": null
-  }
+  },
+  "modules": ["panel", "pacientes", "citas", "historia_clinica", "tratamientos", "inventario", "mensajeria", "finanzas", "reportes", "accesos", "administracion", "perfil_institucional"]
 }
 ```
 
-`username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
+`modules` son los módulos que puede usar (unión de sus roles activos, § Roles y módulos): el frontend arma con ellos el menú y las guardas, pero quien decide es el servidor. `username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
 
 ### `POST /api/auth/login` — público
 
@@ -328,9 +351,9 @@ Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 - **Una sola solicitud abierta por correo** (índice único `ix_access_requests_open_email`). Si el correo ya tiene una que no está en `created`, se actualiza (nombres, usuario propuesto, institución y mensaje) y vuelve a `pending`, sin crear otra. Si la anterior ya tiene cuenta (`created`), se crea una nueva.
 - Dos envíos simultáneos del mismo correo dejan una sola solicitud.
 
-### Revisión de solicitudes (`access-requests`) — solo admin
+### Revisión de solicitudes (`access-requests`) — módulo `accesos`
 
-Recepción y el médico reciben `403`.
+Sin el módulo `accesos`, `403`.
 
 **Solicitud:** `{ id, firstName, lastName, fullName, email, requestedUsername, institution, message, status, createdAt, updatedAt, reviewedAt, reviewedByName, suggestedUserId, suggestedProfessionalId, linkedUserId, linkedUserName }`.
 - `reviewedAt` y `reviewedByName`: el último cambio de estado hecho por un admin, y quién.
@@ -367,11 +390,31 @@ Cualquier otro cambio: `409` `errors.status`. A `created` solo se llega creando 
 
 **Crear la cuenta desde la solicitud:** `POST /api/users` con `accessRequestId`. Ver la gestión de usuarios.
 
-### Gestión de usuarios (`users`) — solo admin
+### Roles de acceso (`access-roles`) — módulo `accesos`
 
-Recepción y el médico reciben `403`, salvo en la disponibilidad del nombre de usuario. Las cuentas no se borran: se desactivan.
+**Rol:** `{ id, name, description, active, builtin, modules, userCount }`. `builtin` es `admin`, `recepcion` o `medico` en los tres roles de sistema, o `null`. `userCount`: cuentas que lo tienen (activas o no). Los roles no se borran: se desactivan, y una cuenta con un rol inactivo deja de tener sus módulos.
 
-**Usuario:** `{ id, name, email, username, role, professionalId, professionalName, active, status, passwordSetAt, createdAt, lastLoginAt }`. Nunca trae la contraseña ni su hash. `professionalName` es el nombre del profesional vinculado, o `null`.
+| Endpoint | Respuesta |
+|---|---|
+| `GET /api/access-roles/modules` | `200` `[{ id, label, group }]`, los 12 módulos en orden |
+| `GET /api/access-roles` | `200` lista: primero Administrador, Recepción y Personal médico; luego por nombre |
+| `POST /api/access-roles` | `201` rol |
+| `PUT /api/access-roles/:id` | `200` rol. Activar o desactivar es este mismo `PUT` con `active`. `404` si no existe. |
+
+**Body:** `{ name, description, active, modules }`.
+- `name`: obligatorio, hasta 80. Repetido sin distinguir mayúsculas ni tildes ("recepcion" = "Recepción"): `409` `errors.name` "Ya existe un rol con ese nombre".
+- `description`: hasta 300.
+- `modules`: al menos uno, del catálogo (si no, `400` `errors.modules`). Solo se agregan módulos que tiene quien guarda: `409` `errors.modules` "Solo puedes dar acceso a módulos que tú tienes" (quitarlos sí se puede).
+
+**Rol Administrador protegido:** no se renombra (`409` `errors.name`), no se desactiva (`409` `errors.active`) y conserva `accesos` y `administracion` (`409` `errors.modules`). Su descripción y los demás módulos sí se pueden cambiar.
+
+**Al editar un rol:** nadie se quita a sí mismo `accesos`, y siempre queda al menos una cuenta activa con `accesos` y `administracion` (`409` en `modules`, o en `active` si se desactiva). Los cambios de roles y de cuentas que pueden afectar esto se atienden de a uno (candado de la base).
+
+### Gestión de usuarios (`users`) — módulo `accesos`
+
+Módulo `accesos`; sin él, `403` (salvo la disponibilidad del nombre de usuario, que es para cualquier sesión). Las cuentas no se borran: se desactivan.
+
+**Usuario:** `{ id, name, email, username, role, professionalId, professionalName, active, status, passwordSetAt, createdAt, lastLoginAt, accessRoleIds }`. Nunca trae la contraseña ni su hash. `professionalName` es el nombre del profesional vinculado, o `null`.
 
 **Estado (`status`):**
 
@@ -401,14 +444,22 @@ Recepción y el médico reciben `403`, salvo en la disponibilidad del nombre de 
 - `role`: `admin`, `recepcion` o `medico`. Otro: `400` `errors.role` "Elige un rol válido".
 - `professionalId`: opcional. Inexistente: `400` `errors.professionalId`. Ya vinculado a otra cuenta: `409` `errors.professionalId` "Ese profesional ya tiene una cuenta". `null` desvincula.
 - `accessRequestId` (solo `POST`): la solicitud de acceso de la que sale la cuenta. Tiene que estar `approved`: si no, o si ya tiene cuenta, `409` `errors.accessRequestId`, y no se crea la cuenta. Inexistente: `404`. En la misma transacción la cuenta se crea y la solicitud queda en `created`, vinculada. Si la cuenta falla (por ejemplo, correo repetido), la solicitud no cambia. Dos altas simultáneas para la misma solicitud crean una sola cuenta.
+- `accessRoleIds`: los roles de acceso, al menos uno (`[]`: `400`). Sin enviarlos: al crear, el rol de sistema de su rol base; al editar, se conservan. Inexistente: `400`. Un rol nuevo para la cuenta tiene que estar activo (`409`); los que ya tenía se conservan aunque se hayan desactivado.
 - `status` (solo `PUT`): `active`, `inactive` o `blocked`. Otro (también `pending`): `400` `errors.status`. Si no llega, se usa `active` (`true` → `active`, `false` → `inactive`), como antes.
 
 **Contraseña:** una cuenta nueva no tiene contraseña usable y queda `pending`. El `url` (`<FrontendBaseUrl>/restablecer-contrasena?token=…`) es de un solo uso, vale `Auth:InvitationHours` (72 horas) y se usa con `POST /api/auth/password-reset`. El admin se lo pasa a la persona mientras no haya proveedor de correo. Generar un enlace nuevo invalida el anterior. Una cuenta desactivada o bloqueada: `409` `errors.active`, y tampoco puede usar un enlace que ya tenía.
 
 **Body opcional de `password-link`:** `{ "revokeSessions": true }` además cierra las sesiones abiertas de la cuenta. Es "Restablecer acceso" en el frontend; "Reenviar invitación" y "Solicitar cambio de contraseña" lo mandan sin body (o con `false`).
 
+**Escalada de privilegios (ADM-03), en `POST` y `PUT`:**
+- Solo se asignan roles cuyos módulos tiene quien hace el cambio: `409` `errors.accessRoleIds` "Solo puedes dar acceso a módulos que tú tienes".
+- Solo una cuenta con rol base `admin` da el rol de sistema Administrador (`409` `errors.accessRoleIds`) o el rol base `admin` (`409` `errors.role`).
+- Quien no tiene rol base `admin` no puede editar ni pedir un enlace de contraseña para una cuenta con rol base `admin` o con módulos que no tiene: `403` "No puedes gestionar una cuenta con más permisos que los tuyos". Con el enlace se elige la contraseña de esa cuenta: sin esta regla se podría tomar una cuenta con más permisos.
+
 **Reglas del `PUT`:**
 - El admin no puede desactivarse, bloquearse ni quitarse el rol a sí mismo: `409` "No puedes desactivar tu propia cuenta", "No puedes bloquear tu propia cuenta" (en `errors.status`, o en `errors.active` si se mandó `active`) o `errors.role` "No puedes quitarte el rol de administrador".
+- Nadie se quita a sí mismo `accesos`: `409` `errors.accessRoleIds` "No puedes quitarte el acceso a Personal y accesos".
+- Siempre queda al menos una cuenta activa con `accesos` y `administracion`: `409` "Debe quedar al menos una cuenta activa con acceso a Personal y accesos y a Administración".
 - Siempre queda al menos un admin activo: `409` "Debe quedar al menos un administrador activo". Bloquear cuenta igual que desactivar. Con la regla anterior solo se alcanza si quien llama ya perdió el rol y su access token aún no vence.
 - Desactivar, bloquear o cambiar el rol cierra las sesiones de esa cuenta (revoca sus tokens de refresh). El access token que ya tenga sigue valiendo hasta 15 minutos (decisión aceptada).
 
@@ -1074,7 +1125,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | Módulo | Responsable | Estado |
 |---|---|---|
 | Base (errores, paginación, salud, CORS, configuración, logs) | Jorge Flores | ✅ Hecho |
-| `auth` | Jorge Flores | ✅ Endpoints hechos. Gestión de usuarios hecha (`api/users`), con nombre de usuario y estados de cuenta (ADM-01). Revisión de solicitudes de acceso hecha (ADM-02). Faltan el proveedor de correo y la limpieza de tokens viejos. |
+| `auth` | Jorge Flores | ✅ Endpoints hechos. Gestión de usuarios hecha (`api/users`), con nombre de usuario y estados de cuenta (ADM-01). Revisión de solicitudes de acceso hecha (ADM-02). Roles con módulos aplicados por el servidor en todos los endpoints (ADM-03). Faltan el proveedor de correo y la limpieza de tokens viejos. |
 | `treatments` | Jorge Flores | ✅ Catálogo, insumos y tratamientos realizados |
 | `inventory` | Jorge Flores | ✅ Los 18 endpoints |
 | `clinical-history` | Jorge Flores | ✅ Los 7 endpoints de la historia, con versiones, adjuntos y referencias, , el registro de la atención en una transacción y los 9 del archivo clínico. |

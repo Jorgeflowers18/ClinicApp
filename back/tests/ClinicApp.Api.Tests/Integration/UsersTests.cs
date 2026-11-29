@@ -61,7 +61,7 @@ public class UsersTests(ApiFactory api)
         var listed = (await admin.GetJson("/api/users"))!.AsArray().Single(item => item.Str("email") == email);
         Assert.NotNull(listed!["lastLoginAt"]?.GetValue<DateTime>());
         Assert.Null(listed["passwordHash"]);
-        Assert.Equal(12, listed.AsObject().Count);
+        Assert.Equal(13, listed.AsObject().Count);
     }
 
     [Fact]
@@ -151,11 +151,12 @@ public class UsersTests(ApiFactory api)
         otherClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
             (await LoginAsync(email, Password)).Body.Str("accessToken"));
 
-        // Se le quita el rol, pero su token (con rol admin) sigue valiendo hasta 15 minutos: no puede dejar la clínica sin admins.
+        // Se le quita el rol, pero su token (con rol admin) sigue valiendo hasta 15 minutos: no puede dejar la clínica sin
+        // admins. Desde ADM-03 el rol base se lee de la base, no del token: ya no es admin y no gestiona cuentas de admin.
         await admin.PutJson($"/api/users/{other.Id()}", Edit(other, role: "recepcion"), HttpStatusCode.OK);
         var body = new { name = seedAdmin.Str("name"), email = seedAdmin.Str("email"), role = "medico", professionalId = (Guid?)null, active = true };
-        var conflict = await otherClient.PutJson($"/api/users/{seedAdmin.Id()}", body, HttpStatusCode.Conflict);
-        Assert.Equal("Debe quedar al menos un administrador activo", conflict.Str("title"));
+        var forbidden = await otherClient.PutJson($"/api/users/{seedAdmin.Id()}", body, HttpStatusCode.Forbidden);
+        Assert.Equal("No puedes gestionar una cuenta con más permisos que los tuyos", forbidden.Str("title"));
 
         var stillAdmin = (await admin.GetJson("/api/users"))!.AsArray().Single(item => item.Id() == seedAdmin.Id());
         Assert.Equal("admin", stillAdmin.Str("role"));

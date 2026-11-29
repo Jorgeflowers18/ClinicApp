@@ -49,7 +49,7 @@ public class NotificationTemplateRequest
 /// </summary>
 [ApiController]
 [Route("api/notifications")]
-[Authorize(Roles = Roles.Todos)]
+[AnyAuthenticated]
 public class NotificationsController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     private static readonly string[] Channels = [NotificationChannels.Email, NotificationChannels.Sms];
@@ -125,7 +125,7 @@ public class NotificationsController(AppDbContext db, ClinicClock clock) : Contr
     /// para los indicadores de la página, sin leer el historial completo. Admin y recepción.
     /// </summary>
     [HttpGet("summary")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [RequireModule(AccessModules.Mensajeria)]
     public async Task<NotificationSummaryDto> Summary(CancellationToken cancellationToken)
     {
         var counts = await db.NotificationLogs.AsNoTracking()
@@ -140,7 +140,7 @@ public class NotificationsController(AppDbContext db, ClinicClock clock) : Contr
 
     /// <summary>GET /api/notifications/template</summary>
     [HttpGet("template")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [RequireModule(AccessModules.Mensajeria)]
     public async Task<NotificationTemplateDto> GetTemplate(CancellationToken cancellationToken)
     {
         var template = await db.NotificationTemplates.AsNoTracking().FirstAsync(cancellationToken);
@@ -149,7 +149,7 @@ public class NotificationsController(AppDbContext db, ClinicClock clock) : Contr
 
     /// <summary>PUT /api/notifications/template { message } → la plantilla guardada.</summary>
     [HttpPut("template")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [RequireModule(AccessModules.Mensajeria)]
     public async Task<ActionResult<NotificationTemplateDto>> UpdateTemplate(NotificationTemplateRequest request, CancellationToken cancellationToken)
     {
         var message = request.Message.Trim();

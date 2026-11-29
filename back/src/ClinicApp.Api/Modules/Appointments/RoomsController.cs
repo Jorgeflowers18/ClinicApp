@@ -13,13 +13,13 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// </summary>
 [ApiController]
 [Route("api/rooms")]
-[Authorize(Roles = Roles.Todos)]
 public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     private const string DuplicateName = "Ya existe un consultorio activo con ese nombre";
 
     /// <summary>GET /api/rooms → todos, también los inactivos, por nombre.</summary>
     [HttpGet]
+    [AnyAuthenticated]
     public async Task<List<RoomDto>> List(CancellationToken cancellationToken)
     {
         var rooms = await db.Rooms.AsNoTracking().OrderBy(room => room.Name).ToListAsync(cancellationToken);
@@ -28,7 +28,7 @@ public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBas
 
     /// <summary>POST /api/rooms → 201. Solo admin.</summary>
     [HttpPost]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Administracion)]
     public async Task<ActionResult<RoomDto>> Create(RoomRequest request, CancellationToken cancellationToken)
     {
         var name = request.Name.Trim();
@@ -46,7 +46,7 @@ public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBas
 
     /// <summary>PUT /api/rooms/{id}. Solo admin. Se desactiva en lugar de borrarse.</summary>
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Administracion)]
     public async Task<ActionResult<RoomDto>> Update(Guid id, RoomRequest request, CancellationToken cancellationToken)
     {
         var room = await db.Rooms.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);

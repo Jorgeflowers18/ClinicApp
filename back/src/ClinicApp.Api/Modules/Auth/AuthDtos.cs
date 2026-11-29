@@ -6,16 +6,21 @@ namespace ClinicApp.Api.Modules.Auth;
 
 public record LoginResponse(string AccessToken, int ExpiresIn, AuthUserDto User);
 
-public record AuthUserDto(Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile)
+/// <summary>
+/// El usuario de la sesión. <c>Modules</c>: los módulos que puede usar (unión de sus roles activos, ADM-03), para que
+/// el frontend arme el menú y las guardas. Quien decide es el servidor.
+/// </summary>
+public record AuthUserDto(Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules)
 {
-    public static AuthUserDto FromEntity(User user) => new(
+    public static AuthUserDto FromEntity(User user, string[] modules) => new(
         user.Id,
         user.Name,
         user.Email,
         user.Username,
         user.Role,
         user.ProfessionalId,
-        user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile));
+        user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile),
+        modules);
 }
 
 public record UserProfileDto(string FullName, string Title, string Specialty, string Bio, string AvatarColor, string? AvatarImage)

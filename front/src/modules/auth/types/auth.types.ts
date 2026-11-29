@@ -23,6 +23,11 @@ export interface AuthUser {
   /** El profesional de la agenda que corresponde a este usuario, si lo hay. */
   professionalId: string | null
   profile: UserProfile | null
+  /**
+   * Módulos que puede usar (ADM-03): ids de la API como `historia_clinica` (ver `saas/lib/api-modules.ts`). Arman el
+   * menú y las guardas; quien decide es el servidor. En la demostración va vacío: manda la cuenta de demostración.
+   */
+  modules: string[]
 }
 
 export interface LoginResponse {

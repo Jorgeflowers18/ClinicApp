@@ -10,7 +10,7 @@ namespace ClinicApp.Api.Modules.Inventory;
 /// <summary>Ciclos de esterilización del instrumental: /api/inventory/sterilization-cycles</summary>
 [ApiController]
 [Route("api/inventory/sterilization-cycles")]
-[Authorize(Roles = Roles.AdminYRecepcion)]
+[RequireModule(AccessModules.Inventario)]
 public class SterilizationCyclesController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     /// <summary>GET /api/inventory/sterilization-cycles → por fecha, del más reciente al más antiguo.</summary>
@@ -28,6 +28,7 @@ public class SterilizationCyclesController(AppDbContext db, ClinicClock clock) :
 
     /// <summary>POST /api/inventory/sterilization-cycles → 201. Solo admite insumos de tipo instrumental.</summary>
     [HttpPost]
+    [Authorize(Roles = Roles.AdminYRecepcion)]
     public async Task<ActionResult<SterilizationCycleDto>> Create(SterilizationCycleRequest request, CancellationToken cancellationToken)
     {
         var performedAt = Validation.ParseDate(request.PerformedAt)!.Value;

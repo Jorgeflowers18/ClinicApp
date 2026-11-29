@@ -17,7 +17,11 @@ export function administrativeActor() {
   if (context.userId) {
     const member = data.users.find(item => item.id === context.userId)
     if (member && isInstitutionAdministrator(member, data, context.organizationId)) return member.id
-  } else if (useAuthStore.getState().user?.role === "admin") return useAuthStore.getState().user!.id
+  } else {
+    // Con la API (ADM-03) administra quien tiene el módulo "accesos" o "administracion"; el servidor decide lo demás.
+    const user = useAuthStore.getState().user
+    if (user && (user.role === "admin" || user.modules.some(module => module === "accesos" || module === "administracion"))) return user.id
+  }
   throw new ApiError("Se requiere autorización administrativa.", 403)
 }
 export function protectAdministration(before: SaasData, after: SaasData, scope: string, actorId: string) {
@@ -55,9 +59,8 @@ export const catalogService = {
   },
   async saveServerSettings(id: string, settings: StaffSettings, professionalId?: string | null) {
     const actor = administrativeActor(), scope = activeInstitutionScope()
-    const data = readDemoData(), roles = accessRoles(data, scope), stored = data.serverStaffSettings?.[scope] ?? {}, old = stored[id] ?? (professionalId ? stored["professional:" + professionalId] : undefined)
-    if (useAuthStore.getState().user?.id === id && useAuthStore.getState().user?.role === "admin" && !roles.some(role => role.builtin === "admin" && settings.accessRoleIds.includes(role.id))) throw new ApiError("Conserva el acceso administrativo en tu cuenta.", 409)
-    if (settings.accessRoleIds.some(roleId => !roles.some(role => role.id === roleId && (role.active || old?.accessRoleIds.includes(roleId))))) throw new ApiError("Revisa los roles.", 422, [{ field: "accessRoleIds", message: "Selecciona roles activos de esta institución." }])
+    const data = readDemoData(), stored = data.serverStaffSettings?.[scope] ?? {}, old = stored[id] ?? (professionalId ? stored["professional:" + professionalId] : undefined)
+    // Roles, usuario y estado de las cuentas de la API se guardan en el servidor (ADM-01 y ADM-03): aquí ya no se validan.
     if (settings.professionalTypeId && settings.professionalTypeId !== old?.professionalTypeId && !data.professionalTypes?.some(type => type.id === settings.professionalTypeId && type.organizationId === scope && type.active)) throw new ApiError("Revisa el tipo profesional.", 422, [{ field: "professionalTypeId", message: "Selecciona un tipo profesional activo de esta institución." }])
     if (settings.username) assertUsernameAvailable(settings.username, id)
     const documentError = documentValidationMessage(settings.documentType ?? "otro", settings.documentNumber ?? "")
@@ -67,7 +70,6 @@ export const catalogService = {
       const issue = specialtySelectionError(catalog, settings.specialtyIds, settings.professionalTypeId, old?.specialtyIds, old?.professionalTypeId)
       if (issue) throw new ApiError("Revisa las especialidades.", 422, [{ field: "specialtyIds", message: issue }])
     }
-    if (useAuthStore.getState().user?.id === id && settings.state && settings.state !== "active") throw new ApiError("Tu cuenta debe conservar el acceso administrativo.", 409)
     updateDemoData(next => {
       next.serverStaffSettings ??= {}; next.serverStaffSettings[scope] ??= {}; next.serverStaffSettings[scope][id] = settings
       for (const specialtyId of settings.specialtyIds ?? []) {

@@ -36,7 +36,7 @@ public static class UserSeeder
             {
                 foreach (var (email, username, password, name, role) in DevelopmentAccounts)
                 {
-                    db.Users.Add(NewUser(hasher, email, password, name, role, username));
+                    AddWithRole(db, NewUser(hasher, email, password, name, role, username));
                 }
                 await db.SaveChangesAsync();
                 logger.LogInformation("Se crearon las cuentas de prueba de desarrollo ({Count}).", DevelopmentAccounts.Length);
@@ -57,7 +57,7 @@ public static class UserSeeder
                 if (!await db.Users.AnyAsync(u => u.Email == email))
                 {
                     var name = app.Configuration["Seed:AdminName"] ?? "Administrador";
-                    db.Users.Add(NewUser(hasher, email, adminPassword, name, Roles.Admin));
+                    AddWithRole(db, NewUser(hasher, email, adminPassword, name, Roles.Admin));
                     await db.SaveChangesAsync();
                     logger.LogInformation("Se creó el administrador inicial {Email}.", email);
                 }
@@ -68,6 +68,13 @@ public static class UserSeeder
             // La API arranca igual: el chequeo de salud y los logs muestran el problema.
             logger.LogError(exception, "No se pudieron crear los usuarios iniciales. ¿Está la base levantada y con las migraciones aplicadas?");
         }
+    }
+
+    /// <summary>La cuenta y su rol de sistema (ADM-03): los roles los siembra la migración RolesModulos.</summary>
+    private static void AddWithRole(AppDbContext db, User user)
+    {
+        db.Users.Add(user);
+        db.UserAccessRoles.Add(new UserAccessRole { UserId = user.Id, AccessRoleId = AccessRole.BuiltinIdFor(user.Role) });
     }
 
     private static User NewUser(IPasswordHasher<User> hasher, string email, string password, string name, string role, string? username = null)

@@ -16,7 +16,7 @@ namespace ClinicApp.Api.Modules.ClinicalHistory;
 /// </summary>
 [ApiController]
 [Route("api/clinical-history")]
-[Authorize(Roles = Roles.AdminYMedico)]
+[RequireModule(AccessModules.HistoriaClinica)]
 public class EncountersController(AppDbContext db, ClinicClock clock, StockService stock, ClinicalHistoryLoader loader) : ControllerBase
 {
     /// <summary>

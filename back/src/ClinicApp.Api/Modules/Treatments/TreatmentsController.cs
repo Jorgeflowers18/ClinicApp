@@ -13,7 +13,6 @@ namespace ClinicApp.Api.Modules.Treatments;
 /// </summary>
 [ApiController]
 [Route("api/treatments")]
-[Authorize(Roles = Roles.Todos)] // admin, recepcion y medico
 public class TreatmentsController(AppDbContext db) : ControllerBase
 {
     /// <summary>
@@ -21,6 +20,7 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
     /// GET /api/treatments?active=true → todos los activos sin paginar (selectores de la historia clínica).
     /// </summary>
     [HttpGet]
+    [AnyAuthenticated]
     public async Task<IActionResult> List([FromQuery] PageQuery query, [FromQuery] bool? active, CancellationToken cancellationToken)
     {
         // AsNoTracking: solo vamos a leer, así EF Core no vigila cambios en estos objetos (más rápido).
@@ -59,6 +59,7 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
 
     /// <summary>GET /api/treatments/{id}</summary>
     [HttpGet("{id:guid}")]
+    [AnyAuthenticated]
     public async Task<ActionResult<TreatmentDto>> Get(Guid id, CancellationToken cancellationToken)
     {
         var treatment = await db.Treatments.AsNoTracking()
@@ -72,6 +73,7 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
 
     /// <summary>POST /api/treatments → 201 Created con el tratamiento creado.</summary>
     [HttpPost]
+    [RequireModule(AccessModules.Tratamientos)]
     public async Task<ActionResult<TreatmentDto>> Create(TreatmentRequest request, CancellationToken cancellationToken)
     {
         // Si llegamos aquí, [ApiController] ya validó el request: si algo fallaba, respondió 400 solo.
@@ -89,6 +91,7 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
 
     /// <summary>PUT /api/treatments/{id}</summary>
     [HttpPut("{id:guid}")]
+    [RequireModule(AccessModules.Tratamientos)]
     public async Task<ActionResult<TreatmentDto>> Update(Guid id, TreatmentRequest request, CancellationToken cancellationToken)
     {
         // Sin AsNoTracking: EF Core vigila el objeto y al guardar genera un UPDATE solo de lo que cambió.
@@ -108,6 +111,7 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
 
     /// <summary>DELETE /api/treatments/{id} → 204 No Content.</summary>
     [HttpDelete("{id:guid}")]
+    [RequireModule(AccessModules.Tratamientos)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var treatment = await db.Treatments.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
@@ -181,6 +185,7 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
     /// más antiguo ("Pacientes que recibieron este tratamiento").
     /// </summary>
     [HttpGet("{id:guid}/assignments")]
+    [RequireModule(AccessModules.Tratamientos)]
     public async Task<ActionResult<List<TreatmentAssignmentDto>>> ListAssignments(Guid id, CancellationToken cancellationToken)
     {
         if (!await db.Treatments.AnyAsync(treatment => treatment.Id == id, cancellationToken)) return TreatmentNotFound();

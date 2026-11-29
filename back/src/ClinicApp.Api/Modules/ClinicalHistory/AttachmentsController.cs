@@ -13,7 +13,7 @@ namespace ClinicApp.Api.Modules.ClinicalHistory;
 /// </summary>
 [ApiController]
 [Route("api/clinical-history/attachments")]
-[Authorize(Roles = Roles.AdminYMedico)]
+[RequireModule(AccessModules.HistoriaClinica)]
 public class AttachmentsController(AppDbContext db, ClinicClock clock, AttachmentStorage storage, ILogger<AttachmentsController> logger) : ControllerBase
 {
     private const long RequestLimit = AttachmentStorage.MaxSize + 1024 * 1024;

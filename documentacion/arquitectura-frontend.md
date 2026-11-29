@@ -294,7 +294,14 @@ Conectada a la API con el plan 1 (2026-11-21). El recurso sigue el estándar de 
   - Sin sesión → redirige a `/login`.
   - Sin perfil completo → `/perfil-usuario`.
   - Con sesión pero rol no permitido (`allowedRoles`) → redirige a `/403`.
-- **Roles:** `admin`, `recepcion`, `medico` (ver `modules/auth/types/auth.types.ts`). Un rol que el front no conoce se rechaza al leer la sesión. El menú lateral (`app/nav-config.ts`) también filtra ítems por rol, así que un usuario sin permiso ni siquiera ve el enlace — la ruta protegida es la barrera real, el menú es solo UX.
+- **Roles:** `admin`, `recepcion`, `medico` (ver `modules/auth/types/auth.types.ts`) son el **rol base** de la cuenta. Un rol que el front no conoce se rechaza al leer la sesión.
+- **Módulos (ADM-03, 2026-11-28):** con la API, lo que cada cuenta puede usar lo deciden sus **roles de acceso**, y lo aplica el servidor en cada endpoint. La sesión trae `user.modules` (ids de la API como `historia_clinica`, calculados en el login y en cada renovación). `saas/lib/api-modules.ts` los traduce a las secciones de la pantalla ("Historia clínica"), que siguen siendo las etiquetas de `navigationSections`.
+  - **Menú:** `canViewNavigationItem` (`saas/lib/navigation-visibility.ts`) muestra un ítem si su sección está en `user.modules`; `roles` de `nav-config.ts` solo se usa para rutas sin módulo.
+  - **Rutas:** `ProtectedRoute` hace lo mismo con la ruta actual; `allowedRoles` queda para rutas sin módulo. Sin "Panel", el inicio (`/`) lleva a la primera pantalla permitida.
+  - **Roles** (`/accesos/roles`, `CatalogManagement kind="role"`): con la API leen `GET /access-roles` (`useAccessRoles`, recurso `auth/api/access-roles.*`) y guardan con `POST`/`PUT /access-roles` (`useSaveAccessRole`, que además renueva la sesión por si el rol es propio). La columna "Usuarios" es `userCount`. Un error del servidor en `modules` se muestra en el selector de secciones.
+  - **Gestionar acceso:** los roles elegidos viajan en `accessRoleIds` de `POST`/`PUT /users`; el rol base es el primer rol de sistema elegido. Los roles de sistema tienen ids fijos (`serverBuiltinRoleIds`). El directorio muestra los roles de `user.accessRoleIds` (`useRoleCatalog`, `serverAssignedRoles`).
+  - Ya no se usan `serverStaffSettings[...].accessRoleIds` ni los roles del navegador en modo real; siguen para la demostración (`accessRoles`, `assignedRoles`, `defaultGrant`).
+  - El servidor es la barrera real: el menú y las guardas solo evitan mostrar lo que igual respondería `403`.
 
 ## Comunicación con la API
 
@@ -367,6 +374,7 @@ Extraídos de los comentarios `TODO` en cada `*.api.ts`:
 **Auth**
 - ✅ Conectado (plan 1): `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `PUT /auth/me/profile`, `POST /auth/password-recovery`, `/auth/password-reset` y `/auth/access-requests`.
 - ✅ Conectado (ADM-01, 2026-11-28): `identifier` en el login y la recuperación, `PUT /auth/me/username` y `GET /users/username-availability`. En "Gestionar acceso" (`saas/components/account-access-dialog.tsx`), `POST`/`PUT /users` mandan `username` y `status` (`active`, `inactive` o `blocked`; `pending` se manda como `active` y la API lo calcula hasta que la persona use su enlace). Ya no se guardan `username`, `state` ni `activation` en `serverStaffSettings`, y el "Método de activación" solo aparece en la demostración. "Restablecer acceso" llama a `POST /users/:id/password-link` con `{ revokeSessions: true }`. El estado del directorio sale de `user.status` (`serverAccountState`). Los roles adicionales siguen en el navegador hasta ADM-03.
+- ✅ Conectado (ADM-03, 2026-11-28): `GET /access-roles`, `POST`/`PUT /access-roles`, `accessRoleIds` en `GET`/`POST`/`PUT /users` y `modules` en la sesión. E2E: `tests/access-roles.spec.ts`.
 - ✅ Conectado (ADM-02, 2026-11-28): `GET /access-requests`, `PATCH /access-requests/:id/status`, `POST /access-requests/:id/link` y `accessRequestId` en `POST /users`. E2E: `tests/access-requests.spec.ts`.
 
 **Institución**

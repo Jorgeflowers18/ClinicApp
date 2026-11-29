@@ -14,11 +14,11 @@ namespace ClinicApp.Api.Modules.Treatments;
 /// </summary>
 [ApiController]
 [Route("api/treatment-assignments")]
-[Authorize(Roles = Roles.Todos)]
 public class TreatmentAssignmentsController(AppDbContext db, ClinicClock clock, StockService stock) : ControllerBase
 {
     /// <summary>GET /api/treatment-assignments?patientId= → del más reciente al más antiguo.</summary>
     [HttpGet]
+    [RequireModule(AccessModules.Tratamientos, AccessModules.HistoriaClinica, AccessModules.Finanzas, AccessModules.Pacientes)]
     public async Task<ActionResult<List<TreatmentAssignmentDto>>> ListByPatient([FromQuery] Guid? patientId, CancellationToken cancellationToken)
     {
         if (patientId is null)
@@ -42,7 +42,7 @@ public class TreatmentAssignmentsController(AppDbContext db, ClinicClock clock, 
     /// Idempotente por sourceKey: si ya existe, 200 con el existente y sin volver a descontar.
     /// </summary>
     [HttpPost]
-    [Authorize(Roles = Roles.AdminYMedico)]
+    [RequireModule(AccessModules.HistoriaClinica)]
     public async Task<ActionResult<TreatmentAssignmentDto>> Create(CreateAssignmentRequest request, CancellationToken cancellationToken)
     {
         var sourceKey = string.IsNullOrWhiteSpace(request.SourceKey) ? null : request.SourceKey.Trim();

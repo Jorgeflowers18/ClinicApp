@@ -309,9 +309,9 @@ public class AccountIdentityTests(ApiFactory api)
         {
             ["name"] = seedAdmin.Str("name"), ["email"] = seedAdmin.Str("email"), ["role"] = "admin", ["professionalId"] = null, ["status"] = "blocked",
         };
-        var conflict = await otherClient.PutJson($"/api/users/{seedAdmin.Id()}", body, HttpStatusCode.Conflict);
-        Assert.True(conflict.HasError("status"));
-        Assert.Equal("Debe quedar al menos un administrador activo", conflict.Str("title"));
+        // Desde ADM-03 el rol base se lee de la base: ya no es admin, y no gestiona cuentas de admin.
+        await otherClient.PutJson($"/api/users/{seedAdmin.Id()}", body, HttpStatusCode.Forbidden);
+        Assert.Equal("active", (await admin.GetJson("/api/users"))!.AsArray().Single(item => item.Id() == seedAdmin.Id()).Str("status"));
     }
 
     // ───────────── Restablecer acceso ─────────────

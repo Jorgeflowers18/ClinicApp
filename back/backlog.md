@@ -20,16 +20,7 @@ La asignación de cada módulo a un responsable y el orden de trabajo están en 
   El interceptor de Axios del frontend (`shared/lib/http.ts`) espera exactamente este formato para mostrar errores por campo en los formularios. Los demás errores (401, 403, 404, 405, 415, 429, 500) también salen como `ProblemDetails` con título en español (`Common/ProblemDetailsSetup.cs`).
 - [ ] Conflictos de negocio (choque de horario, etc.) como `409` con el mismo formato `errors` cuando aplique a un campo específico (ej. `startTime`).
 - [x] Paginación estándar donde el frontend la pide (`page`, `pageSize`, `search`) devolviendo `{ items, page, pageSize, totalItems, totalPages }`. Helper compartido: `Common/Paging.cs` (`PageQuery`, `PagedResult<T>`, `ToPagedResultAsync`).
-- [ ] **Autorización por rol en la API**, igual a la que hoy aplica el frontend con rutas protegidas (que no son una barrera real de seguridad). `403` si el rol no corresponde. Cada controlador lo declara con `[Authorize(Roles = ...)]` usando las constantes de `Modules/Auth/Roles.cs`. Hecho en `treatments` e `inventory` (con la excepción de lectura de insumos anotada en `inventory`); aplicarlo en cada módulo nuevo:
-
-  | Módulo | Roles |
-  |---|---|
-  | `patients`, `appointments` (incluye `professionals`, `rooms`, `schedule-blocks`), `treatments`, `treatment-assignments` | `admin`, `recepcion`, `medico` |
-  | `clinical-history` | `admin`, `medico` |
-  | `inventory`, `notifications`, `finance` | `admin`, `recepcion` |
-  | `reports`, `PUT /institution/profile` | `admin` |
-
-  Ver los conflictos de rol anotados en `reports` y `finance`: algunas pantallas visibles para todos los roles consumen endpoints restringidos.
+- [x] **Autorización por módulos en la API (ADM-03, 2026-11-28).** Cada endpoint declara el módulo que pide con `[RequireModule(...)]` (`Common/ModuleAuthorization.cs`, catálogo en `Modules/Auth/AccessModules.cs`), o `[AnyAuthenticated]` si basta la sesión. Los módulos de la cuenta salen de sus roles de acceso (`access_roles`) y viajan en el claim `modules` del token. Las restricciones finas por rol base siguen con `[Authorize(Roles = ...)]` de método (`Modules/Auth/Roles.cs`). La tabla completa está en `docs/endpoints-api.md` § Roles y módulos. Al agregar un endpoint, decide su módulo: `Unit/EndpointCoverageTests.cs` falla si no lo declara.
 
 ## `auth`
 

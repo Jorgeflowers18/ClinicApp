@@ -27,6 +27,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
+    public DbSet<AccessRole> AccessRoles => Set<AccessRole>();
+    public DbSet<UserAccessRole> UserAccessRoles => Set<UserAccessRole>();
 
     // inventory
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();

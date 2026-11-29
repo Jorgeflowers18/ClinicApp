@@ -10,7 +10,7 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// <summary>Bloqueos puntuales de horario: /api/schedule-blocks. Los tres roles.</summary>
 [ApiController]
 [Route("api/schedule-blocks")]
-[Authorize(Roles = Roles.Todos)]
+[RequireModule(AccessModules.Citas)]
 public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, AvailabilityService availability) : ControllerBase
 {
     /// <summary>

@@ -88,9 +88,11 @@ builder.Services
     });
 
 // Por defecto TODOS los endpoints piden sesión. Los públicos lo dicen con [AllowAnonymous].
-// Cada controlador indica además qué roles pueden usarlo (tabla en backlog.md § Transversal).
+// Cada endpoint indica además qué módulo pide ([RequireModule], ADM-03) o que basta con la sesión
+// ([AnyAuthenticated]). Las restricciones finas por rol base siguen con [Authorize(Roles = …)] de método.
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+builder.Services.AddModuleAuthorization();
 
 builder.Services.AddClinicRateLimits(builder.Configuration);
 

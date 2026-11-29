@@ -28,7 +28,7 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
 
     /// <summary>GET /api/institution/profile → el perfil completo con sus sedes. Los tres roles.</summary>
     [HttpGet("profile")]
-    [Authorize(Roles = Roles.Todos)]
+    [AnyAuthenticated]
     public async Task<InstitutionProfileDto> GetProfile(CancellationToken cancellationToken) =>
         InstitutionProfileDto.FromEntity(await LoadAsync(tracking: false, cancellationToken));
 
@@ -38,7 +38,7 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
     /// no vienen se borran. Un id que no es de una sede de la clínica da 400 en <c>branches[i].id</c>.
     /// </summary>
     [HttpPut("profile")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.PerfilInstitucional, AccessModules.Administracion)]
     [RequestSizeLimit(2 * 1024 * 1024)]
     public async Task<ActionResult<InstitutionProfileDto>> UpdateProfile(InstitutionProfileRequest request, CancellationToken cancellationToken)
     {

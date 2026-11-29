@@ -6,6 +6,7 @@ import { appointmentsKeys } from "@/modules/appointments/api/appointments.querie
 import { usersApi } from "./users.api"
 import { accessRequestsKeys } from "./access-requests.queries"
 import { useAuthStore } from "../store/auth-store"
+import { renewSession } from "../lib/session"
 import type { ManagedUser, UserFormValues } from "../types/user-admin.types"
 
 export const usersKeys = {
@@ -21,9 +22,12 @@ function refresh(user: ManagedUser) {
   queryClient.invalidateQueries({ queryKey: usersKeys.all })
   queryClient.invalidateQueries({ queryKey: appointmentsKeys.professionals })
   // Si el admin editó su propia cuenta, el encabezado muestra el nombre nuevo.
+  const self = useAuthStore.getState().user?.id === user.id
   useAuthStore.setState((state) => state.user?.id === user.id
     ? { user: { ...state.user, name: user.name, email: user.email, username: user.username, professionalId: user.professionalId } }
     : state)
+  // Sus roles pudieron cambiar (ADM-03): la sesión renovada trae los módulos nuevos para el menú.
+  if (self) void renewSession()
 }
 
 export function useCreateUser() {

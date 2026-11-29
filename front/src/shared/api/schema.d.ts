@@ -2656,6 +2656,152 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-roles/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AccessModuleDto"][];
+                        "application/json": components["schemas"]["AccessModuleDto"][];
+                        "text/json": components["schemas"]["AccessModuleDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AccessRoleDto"][];
+                        "application/json": components["schemas"]["AccessRoleDto"][];
+                        "text/json": components["schemas"]["AccessRoleDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccessRoleRequest"];
+                    "text/json": components["schemas"]["AccessRoleRequest"];
+                    "application/*+json": components["schemas"]["AccessRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AccessRoleDto"];
+                        "application/json": components["schemas"]["AccessRoleDto"];
+                        "text/json": components["schemas"]["AccessRoleDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-roles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AccessRoleRequest"];
+                    "text/json": components["schemas"]["AccessRoleRequest"];
+                    "application/*+json": components["schemas"]["AccessRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AccessRoleDto"];
+                        "application/json": components["schemas"]["AccessRoleDto"];
+                        "text/json": components["schemas"]["AccessRoleDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -3732,6 +3878,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessModuleDto: {
+            id: string;
+            label: string;
+            group: string;
+        };
         AccessRequestDto: {
             /** Format: uuid */
             id: string;
@@ -3777,6 +3928,23 @@ export interface components {
             suggestedUserId?: null | string;
             /** Format: uuid */
             suggestedProfessionalId?: null | string;
+        };
+        AccessRoleDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            active: boolean;
+            builtin: null | string;
+            modules: string[];
+            /** Format: int32 */
+            userCount: number;
+        };
+        AccessRoleRequest: {
+            name: string;
+            description?: null | string;
+            active?: boolean;
+            modules?: null | string[];
         };
         AddNoteRequest: {
             text: string;
@@ -3964,6 +4132,7 @@ export interface components {
             /** Format: uuid */
             professionalId: null | string;
             profile: null | components["schemas"]["UserProfileDto"];
+            modules: string[];
         };
         Bruxism: {
             pattern?: string;
@@ -5040,6 +5209,7 @@ export interface components {
             username?: null | string;
             /** Format: uuid */
             accessRequestId?: null | string;
+            accessRoleIds?: null | string[];
         };
         UserDto: {
             /** Format: uuid */
@@ -5059,6 +5229,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             lastLoginAt: null | string;
+            accessRoleIds: string[];
         };
         UsernameAvailabilityDto: {
             available: boolean;
@@ -5095,6 +5266,7 @@ export interface components {
             username?: null | string;
             /** Format: uuid */
             accessRequestId?: null | string;
+            accessRoleIds?: null | string[];
         };
         Vitals: {
             bloodPressure?: string;

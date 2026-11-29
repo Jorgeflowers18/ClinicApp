@@ -21,31 +21,32 @@ namespace ClinicApp.Api.Modules.Auth;
 /// </summary>
 [ApiController]
 [Route("api/users")]
-[Authorize]
 public sealed class UsersController(AppDbContext db, AuthOptions options, IPasswordHasher<User> passwordHasher) : ControllerBase
 {
     private const string DuplicateEmail = "Ya existe una cuenta con ese correo";
     private const string LastAdmin = "Debe quedar al menos un administrador activo";
+    private const string CannotManage = "No puedes gestionar una cuenta con más permisos que los tuyos";
 
     /// <summary>GET /api/users → todas las cuentas, también las inactivas, por nombre. Sin paginar: son decenas.</summary>
     [HttpGet]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Accesos)]
     public Task<List<UserDto>> List(CancellationToken cancellationToken) =>
         Project(db.Users.AsNoTracking().OrderBy(user => user.Name)).ToListAsync(cancellationToken);
 
     /// <summary>
     /// GET /api/users/username-availability?username=…&amp;excludeUserId=… → si el nombre de usuario tiene un formato
-    /// válido y está libre. Lo usan "Gestionar acceso" (admin) y "Mi perfil" (cualquier sesión): para quien no es
-    /// admin, la cuenta excluida es siempre la suya.
+    /// válido y está libre. Lo usan "Gestionar acceso" (módulo <c>accesos</c>) y "Mi perfil" (cualquier sesión): para
+    /// quien no tiene <c>accesos</c>, la cuenta excluida es siempre la suya.
     /// </summary>
     [HttpGet("username-availability")]
+    [AnyAuthenticated]
     public async Task<UsernameAvailabilityDto> UsernameAvailability(
         [FromQuery] string? username, [FromQuery] Guid? excludeUserId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(username)) return new(false, "Ingresa un nombre de usuario.");
         if (Usernames.Validate(username) is { } error) return new(false, error);
 
-        var exclude = User.IsInRole(Roles.Admin) ? excludeUserId : User.GetUserId();
+        var exclude = ModuleAuthorization.ModulesOf(User).Contains(AccessModules.Accesos) ? excludeUserId : User.GetUserId();
         var normalized = Usernames.Normalize(username);
         var taken = await db.Users.AnyAsync(user => user.Username == normalized && user.Id != exclude, cancellationToken);
         return taken ? new(false, Usernames.Taken) : new(true, null);
@@ -56,12 +57,16 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
     /// (vale <c>Auth:InvitationHours</c>, 72 horas).
     /// </summary>
     [HttpPost]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Accesos)]
     public async Task<ActionResult<UserCreatedDto>> Create(UserCreateRequest request, CancellationToken cancellationToken)
     {
         var email = AuthController.NormalizeEmail(request.Email);
         var username = Usernames.Normalize(request.Username);
         if (await CheckAsync(null, email, username, request.ProfessionalId, cancellationToken) is { } error) return error;
+
+        // Sin roles, el de sistema de su rol base (compatibilidad con quien todavía no manda accessRoleIds).
+        var roleIds = request.AccessRoleIds?.Distinct().ToList() ?? [AccessRole.BuiltinIdFor(request.Role)];
+        if (await CheckRolesAsync(roleIds, [], request.Role, null, cancellationToken) is { } roleError) return roleError;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -88,6 +93,7 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         // Contraseña aleatoria que nadie conoce: no puede iniciar sesión hasta usar el enlace (queda pendiente).
         user.PasswordHash = passwordHasher.HashPassword(user, TokenService.NewOpaqueToken());
         db.Users.Add(user);
+        db.UserAccessRoles.AddRange(roleIds.Select(roleId => new UserAccessRole { UserId = user.Id, AccessRoleId = roleId }));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -112,23 +118,27 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
 
     /// <summary>PUT /api/users/{id}: nombre, correo, usuario, rol, profesional vinculado y estado.</summary>
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Accesos)]
     public async Task<ActionResult<UserDto>> Update(Guid id, UserUpdateRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Los cambios que pueden dejar a la clínica sin administración se atienden de a uno.
+        await db.LockAccessControlAsync(cancellationToken);
         var user = await db.Users.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (user is null) return UserNotFound();
+        if (await CheckCanManageAsync(user, cancellationToken) is { } forbidden) return forbidden;
 
         var status = request.RequestedStatus;
         // Si llegó "status", el error va en ese campo; si no, en "active", como antes.
         var statusField = request.Status is null ? "active" : "status";
         var wasActive = user.Status == AccountStatuses.Active;
         var losesAdmin = user.Role == Roles.Admin && wasActive && (request.Role != Roles.Admin || status != AccountStatuses.Active);
-        if (id == User.GetUserId())
+        var isSelf = id == User.GetUserId();
+        if (isSelf)
         {
             if (status == AccountStatuses.Inactive) return this.FieldConflict(statusField, "No puedes desactivar tu propia cuenta");
             if (status == AccountStatuses.Blocked) return this.FieldConflict(statusField, "No puedes bloquear tu propia cuenta");
-            if (request.Role != Roles.Admin) return this.FieldConflict("role", "No puedes quitarte el rol de administrador");
+            if (user.Role == Roles.Admin && request.Role != Roles.Admin) return this.FieldConflict("role", "No puedes quitarte el rol de administrador");
         }
         // Con las reglas de arriba solo pasa si quien llama ya perdió el rol y su token aún no vence (15 min).
         if (losesAdmin && !await db.Users.AnyAsync(other => other.Id != id && other.Active && other.Role == Roles.Admin, cancellationToken))
@@ -141,7 +151,26 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         var username = request.Username is null ? user.Username : Usernames.Normalize(request.Username);
         if (await CheckAsync(id, email, username, request.ProfessionalId, cancellationToken) is { } error) return error;
 
+        // Roles (ADM-03): sin enviarlos se conservan.
+        var currentRoleIds = await db.UserAccessRoles.Where(link => link.UserId == id).Select(link => link.AccessRoleId).ToListAsync(cancellationToken);
+        var roleIds = request.AccessRoleIds?.Distinct().ToList() ?? currentRoleIds;
+        if (await CheckRolesAsync(roleIds, currentRoleIds, request.Role, user.Role, cancellationToken) is { } roleError) return roleError;
+
+        // P7: siempre queda alguien que administre, y nadie se quita a sí mismo "Personal y accesos".
+        var after = new AccountState(id, status == AccountStatuses.Active, roleIds);
+        var accessField = request.AccessRoleIds is null && status != AccountStatuses.Active ? statusField : "accessRoleIds";
+        if (await db.AdministrationRemainsAsync(null, null, cancellationToken) && !await db.AdministrationRemainsAsync(null, after, cancellationToken))
+        {
+            return this.FieldConflict(accessField, AccessRoleRules.AdministrationLost);
+        }
+        if (isSelf && !(await db.ModulesAfterAsync(id, null, after, cancellationToken)).Contains(AccessModules.Accesos))
+        {
+            return this.FieldConflict("accessRoleIds", AccessRoleRules.SelfAccessLost);
+        }
+
         var endSessions = user.Role != request.Role || (wasActive && status != AccountStatuses.Active);
+        db.UserAccessRoles.RemoveRange(await db.UserAccessRoles.Where(link => link.UserId == id && !roleIds.Contains(link.AccessRoleId)).ToListAsync(cancellationToken));
+        db.UserAccessRoles.AddRange(roleIds.Except(currentRoleIds).Select(roleId => new UserAccessRole { UserId = id, AccessRoleId = roleId }));
         user.Name = request.Name.Trim();
         user.Email = email;
         user.Username = username;
@@ -170,22 +199,76 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
     /// sesiones. Una cuenta desactivada o bloqueada responde 409.
     /// </summary>
     [HttpPost("{id:guid}/password-link")]
-    [Authorize(Roles = Roles.Admin)]
+    [RequireModule(AccessModules.Accesos)]
     public async Task<ActionResult<PasswordLinkDto>> CreatePasswordLink(
         Guid id,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PasswordLinkRequest? request,
         CancellationToken cancellationToken)
     {
-        var user = await db.Users.AsNoTracking()
-            .Select(entry => new { entry.Id, entry.Status })
-            .FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (user is null) return UserNotFound();
+        // Con el enlace se elige la contraseña de esa cuenta: no se puede pedir para una con más permisos.
+        if (await CheckCanManageAsync(user, cancellationToken) is { } forbidden) return forbidden;
         if (user.Status == AccountStatuses.Blocked) return this.FieldConflict("active", "La cuenta está bloqueada: desbloquéala antes de generar un enlace");
         if (user.Status != AccountStatuses.Active) return this.FieldConflict("active", "La cuenta está desactivada: actívala antes de generar un enlace");
 
         var link = await db.CreatePasswordLinkAsync(options, id, TimeSpan.FromHours(options.InvitationHours), cancellationToken);
         if (request?.RevokeSessions == true) await db.RevokeAllSessionsAsync(id, cancellationToken);
         return link;
+    }
+
+    /// <summary>
+    /// Roles pedidos (P6): existen, al menos uno, los nuevos están activos y solo dan módulos que tiene quien hace el
+    /// cambio. Solo una cuenta con rol base admin da el rol base admin o el rol de sistema Administrador. Los roles que
+    /// la cuenta ya tenía se pueden conservar aunque estén inactivos. Devuelve el error, o null.
+    /// </summary>
+    private async Task<ObjectResult?> CheckRolesAsync(
+        IReadOnlyCollection<Guid> wanted, IReadOnlyCollection<Guid> current, string baseRole, string? currentBaseRole, CancellationToken cancellationToken)
+    {
+        if (wanted.Count == 0)
+        {
+            ModelState.AddModelError("accessRoleIds", "Selecciona al menos un rol");
+            return this.ValidationError(ModelState);
+        }
+
+        var roles = await db.AccessRoles.AsNoTracking().Where(role => wanted.Contains(role.Id)).ToListAsync(cancellationToken);
+        if (roles.Count != wanted.Count)
+        {
+            ModelState.AddModelError("accessRoleIds", "Uno de los roles no existe");
+            return this.ValidationError(ModelState);
+        }
+
+        var added = roles.Where(role => !current.Contains(role.Id)).ToList();
+        if (added.Any(role => !role.Active)) return this.FieldConflict("accessRoleIds", "Selecciona roles activos");
+
+        var actorId = User.GetUserId();
+        var actorIsAdmin = await db.RoleOfAsync(actorId, cancellationToken) == Roles.Admin;
+        if (!actorIsAdmin && baseRole == Roles.Admin && currentBaseRole != Roles.Admin)
+        {
+            return this.FieldConflict("role", "Solo un administrador puede dar el rol base de administrador");
+        }
+        if (!actorIsAdmin && added.Any(role => role.Builtin == Roles.Admin)) return this.FieldConflict("accessRoleIds", AccessRoleRules.OnlyAdminGrantsAdmin);
+
+        var own = actorId is { } id ? await db.ModulesForUserAsync(id, cancellationToken) : [];
+        if (added.Any(role => role.Modules.Any(module => !own.Contains(module)))) return this.FieldConflict("accessRoleIds", AccessRoleRules.NotYourModules);
+
+        return null;
+    }
+
+    /// <summary>
+    /// ¿Puede quien hace la petición gestionar esta cuenta? Una cuenta con rol base admin gestiona cualquiera. Las
+    /// demás solo las que no tienen rol base admin y cuyos módulos tienen también ellas: si no, con un enlace de
+    /// contraseña o un cambio de estado podrían tomar una cuenta con más permisos. 403, o null.
+    /// </summary>
+    private async Task<ObjectResult?> CheckCanManageAsync(User target, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } actorId || actorId == target.Id) return null;
+        if (await db.RoleOfAsync(actorId, cancellationToken) == Roles.Admin) return null;
+        if (target.Role == Roles.Admin) return Problem(statusCode: StatusCodes.Status403Forbidden, title: CannotManage);
+
+        var own = await db.ModulesForUserAsync(actorId, cancellationToken);
+        var theirs = await db.ModulesForUserAsync(target.Id, cancellationToken);
+        return theirs.Any(module => !own.Contains(module)) ? Problem(statusCode: StatusCodes.Status403Forbidden, title: CannotManage) : null;
     }
 
     /// <summary>
@@ -236,7 +319,8 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
             user.Status == AccountStatuses.Active && user.PasswordSetAt == null ? AccountStatuses.Pending : user.Status,
             user.PasswordSetAt,
             user.CreatedAt,
-            user.LastLoginAt));
+            user.LastLoginAt,
+            db.UserAccessRoles.Where(link => link.UserId == user.Id).Select(link => link.AccessRoleId).ToArray()));
 
     private ObjectResult UserNotFound() =>
         Problem(statusCode: StatusCodes.Status404NotFound, title: "Usuario no encontrado");
