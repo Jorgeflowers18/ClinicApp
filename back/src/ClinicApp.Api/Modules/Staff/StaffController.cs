@@ -109,7 +109,7 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
 
         if (request.BranchIds is { } branchIds)
         {
-            if (await CheckBranchesAsync(branchIds, cancellationToken) is { } branchError) return branchError;
+            if (await CheckBranchesAsync(branchIds, member.Id, cancellationToken) is { } branchError) return branchError;
             await ApplyBranchesAsync(member, branchIds, cancellationToken);
         }
 
@@ -140,7 +140,7 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
             }
         }
 
-        if (isNew && request.BranchIds is { } branchIds && await CheckBranchesAsync(branchIds, cancellationToken) is { } branchError) return branchError;
+        if (isNew && request.BranchIds is { } branchIds && await CheckBranchesAsync(branchIds, null, cancellationToken) is { } branchError) return branchError;
 
         member.FirstName = request.FirstName.Trim();
         member.LastName = request.LastName.Trim();
@@ -170,12 +170,22 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         return null;
     }
 
-    /// <summary>Las sedes existen (409 en <c>branchIds</c>, como pide el plan). ADM-07 agrega que estén activas.</summary>
-    private async Task<ObjectResult?> CheckBranchesAsync(List<Guid> branchIds, CancellationToken cancellationToken)
+    /// <summary>
+    /// Las sedes existen (409 en <c>branchIds</c>) y las nuevas para la persona están activas (ADM-07, F4 de ADM-05):
+    /// una sede inactiva que ya tenía asignada se conserva.
+    /// </summary>
+    private async Task<ObjectResult?> CheckBranchesAsync(List<Guid> branchIds, Guid? memberId, CancellationToken cancellationToken)
     {
         var distinct = branchIds.Distinct().ToList();
-        var existing = await db.InstitutionBranches.CountAsync(branch => distinct.Contains(branch.Id), cancellationToken);
-        return existing == distinct.Count ? null : this.FieldConflict("branchIds", "Una de las sedes ya no existe. Actualiza la ficha");
+        var branches = await db.InstitutionBranches.AsNoTracking().Where(branch => distinct.Contains(branch.Id))
+            .Select(branch => new { branch.Id, branch.Name, branch.Active }).ToListAsync(cancellationToken);
+        if (branches.Count != distinct.Count) return this.FieldConflict("branchIds", "Una de las sedes ya no existe. Actualiza la ficha");
+
+        var assigned = memberId is { } id
+            ? await db.StaffBranchAssignments.Where(link => link.StaffMemberId == id).Select(link => link.BranchId).ToListAsync(cancellationToken)
+            : [];
+        var inactive = branches.FirstOrDefault(branch => !branch.Active && !assigned.Contains(branch.Id));
+        return inactive is null ? null : this.FieldConflict("branchIds", string.IsNullOrWhiteSpace(inactive.Name) ? "Una de las sedes está inactiva. Elige una sede activa." : $"La sede «{inactive.Name}» está inactiva. Elige una sede activa.");
     }
 
     private async Task ApplyBranchesAsync(StaffMember member, List<Guid> branchIds, CancellationToken cancellationToken)

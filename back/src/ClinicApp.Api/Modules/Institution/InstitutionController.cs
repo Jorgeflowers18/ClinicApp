@@ -36,6 +36,7 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
     /// PUT /api/institution/profile → reemplaza el perfil completo. Solo admin.
     /// Las sedes con id se actualizan, las que vienen sin id se crean (el servidor les da un UUID v7) y las que
     /// no vienen se borran. Un id que no es de una sede de la clínica da 400 en <c>branches[i].id</c>.
+    /// El <c>active</c> de cada sede no cambia aquí (ADM-07, B6): las nuevas quedan activas.
     /// </summary>
     [HttpPut("profile")]
     [RequireModule(AccessModules.PerfilInstitucional, AccessModules.Administracion)]
@@ -59,12 +60,27 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
         profile.UpdatedAt = clock.UtcNow;
         profile.UpdatedByUserId = User.GetUserId();
 
-        // ADM-05: una sede con personal asignado no se borra (la llave foránea lo impediría con un error 500).
+        // ADM-05 y ADM-07 (B4): una sede con personal asignado no se borra (la llave foránea lo impediría con un 500).
+        // Se desactiva. La sede quitada no viene en la lista, así que el error va en "branches" y la nombra.
         var kept = request.Branches.Select(branch => Guid.TryParse(branch.Id?.Trim(), out var id) ? id : Guid.Empty).ToHashSet();
         var removed = profile.Branches.Where(branch => !kept.Contains(branch.Id)).Select(branch => branch.Id).ToList();
-        if (removed.Count > 0 && await db.StaffBranchAssignments.AnyAsync(link => removed.Contains(link.BranchId), cancellationToken))
+        if (removed.Count > 0)
         {
-            return this.FieldConflict("branches", "Una sede que quitaste tiene personal asignado. Quítala primero de la ficha de esas personas.");
+            var staffed = await db.StaffBranchAssignments.Where(link => removed.Contains(link.BranchId)).Select(link => link.BranchId).FirstOrDefaultAsync(cancellationToken);
+            if (staffed != Guid.Empty)
+            {
+                return this.FieldConflict("branches", $"La sede «{LabelOf(profile, staffed)}» tiene personal asignado. Desactívala para conservar su historial.");
+            }
+        }
+
+        // ADM-07 (B2): una sede inactiva no puede ser la principal.
+        for (var index = 0; index < request.Branches.Count; index++)
+        {
+            if (request.Branches[index].IsMain && Guid.TryParse(request.Branches[index].Id?.Trim(), out var mainId)
+                && profile.Branches.FirstOrDefault(branch => branch.Id == mainId) is { Active: false })
+            {
+                return this.FieldConflict($"branches[{index}].isMain", InactiveCannotBeMain);
+            }
         }
 
         if (SyncBranches(profile, request.Branches) is { } unknown)
@@ -86,6 +102,50 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
 
         return InstitutionProfileDto.FromEntity(profile);
     }
+
+    /// <summary>
+    /// PATCH /api/institution/branches/{id}/status → { active }: activa o desactiva una sede (ADM-07, B6), sin reenviar
+    /// el perfil. Desactivarla conserva su personal y su historial; solo deja de ofrecerse para asignaciones nuevas.
+    /// La principal no se desactiva (409, B2): primero hay que marcar otra.
+    /// </summary>
+    [HttpPatch("branches/{id:guid}/status")]
+    [RequireModule(AccessModules.Administracion)]
+    public async Task<ActionResult<InstitutionBranchDto>> SetBranchStatus(Guid id, BranchStatusRequest request, CancellationToken cancellationToken)
+    {
+        var profile = await LoadAsync(tracking: true, cancellationToken);
+        var branch = profile.Branches.FirstOrDefault(entry => entry.Id == id);
+        if (branch is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Sede no encontrada");
+
+        var active = request.Active!.Value;
+        if (!active && branch.IsMain) return this.FieldConflict("active", MainCannotBeDeactivated);
+
+        if (branch.Active != active)
+        {
+            branch.Active = active;
+            profile.UpdatedAt = clock.UtcNow;
+            profile.UpdatedByUserId = User.GetUserId();
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { ConstraintName: "ck_institution_branches_main_active" })
+            {
+                // Otro admin la marcó como principal mientras tanto.
+                return this.FieldConflict("active", MainCannotBeDeactivated);
+            }
+        }
+        return InstitutionBranchDto.FromEntity(branch, NumberOf(profile, branch.Id));
+    }
+
+    public const string MainCannotBeDeactivated = "Establece otra sede como principal antes de desactivarla.";
+    public const string InactiveCannotBeMain = "Activa la sede antes de establecerla como principal.";
+
+    /// <summary>El lugar de la sede en la lista (1, 2, 3…), que da el "Sede N" de las que no tienen nombre.</summary>
+    private static int NumberOf(InstitutionProfile profile, Guid branchId) =>
+        profile.Branches.OrderBy(branch => branch.Position).Select(branch => branch.Id).ToList().IndexOf(branchId) + 1;
+
+    private static string LabelOf(InstitutionProfile profile, Guid branchId) =>
+        InstitutionBranchDto.LabelFor(profile.Branches.Single(branch => branch.Id == branchId), NumberOf(profile, branchId));
 
     /// <summary>
     /// Sincroniza las sedes con la lista recibida. Devuelve el índice de la primera sede cuyo id no es de una sede

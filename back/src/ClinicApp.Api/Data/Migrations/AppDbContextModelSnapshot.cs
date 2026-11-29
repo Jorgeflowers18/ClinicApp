@@ -1433,6 +1433,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
                     b.Property<string>("Address")
                         .IsRequired()
                         .HasMaxLength(250)
@@ -1477,7 +1481,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDatabaseName("ix_institution_branches_main")
                         .HasFilter("is_main");
 
-                    b.ToTable("institution_branches", (string)null);
+                    b.ToTable("institution_branches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_institution_branches_main_active", "active OR NOT is_main");
+                        });
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Institution.InstitutionProfile", b =>

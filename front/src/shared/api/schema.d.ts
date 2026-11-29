@@ -2108,6 +2108,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/institution/branches/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BranchStatusRequest"];
+                    "text/json": components["schemas"]["BranchStatusRequest"];
+                    "application/*+json": components["schemas"]["BranchStatusRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InstitutionBranchDto"];
+                        "application/json": components["schemas"]["InstitutionBranchDto"];
+                        "text/json": components["schemas"]["InstitutionBranchDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/finance/portfolio": {
         parameters: {
             query?: never;
@@ -4735,6 +4780,9 @@ export interface components {
             lastName: string;
             phone: string;
         };
+        BranchStatusRequest: {
+            active: null | boolean;
+        };
         Bruxism: {
             pattern?: string;
             answer?: string;
@@ -5093,6 +5141,7 @@ export interface components {
             phone: string;
             hours: string;
             isMain: boolean;
+            active: boolean;
         };
         InstitutionBranchRequest: {
             id?: null | string;

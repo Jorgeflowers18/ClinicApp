@@ -1,5 +1,5 @@
 import { useEditableInstitutionProfile, institutionKeys } from "@/modules/institution/api/institution.queries"
-import type { InstitutionProfile } from "@/modules/institution/types/institution.types"
+import { isBranchActive, type InstitutionProfile } from "@/modules/institution/types/institution.types"
 import { queryClient } from "@/shared/lib/query-client"
 import { useDemoContext, useSaasData } from "../state"
 
@@ -18,6 +18,8 @@ export function useStaffInstitution() {
   const organizationId = context.userId ? context.organizationId : localInstitutionScope
   return { organizationId, profile, error, organization: {
     id: organizationId, businessAccountId: "", name: profile?.name.trim() || "Institución sin configurar",
-    logo: profile?.logoImage ?? null, branches: (profile?.branches ?? []).filter(branch => data.branchStates?.[organizationId]?.[branch.id] !== false),
+    logo: profile?.logoImage ?? null,
+    // ADM-07: con la API, `branch.active`; en la demostración, `branchStates`.
+    branches: (profile?.branches ?? []).filter(branch => isBranchActive(branch, data.branchStates?.[organizationId])),
   } }
 }

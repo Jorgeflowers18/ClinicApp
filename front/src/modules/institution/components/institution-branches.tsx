@@ -22,7 +22,7 @@ import { scrollToValidationTarget } from "@/shared/lib/validation-focus"
 import { useDemoContext,useSaasData } from "@/modules/saas/state"
 import { activeInstitutionScope } from "@/modules/saas/lib/institution-scope"
 import { SaasSelect } from "@/modules/saas/components/controls"
-import { branchLabel,type InstitutionBranch } from "../types/institution.types"
+import { branchLabel,isBranchActive,type InstitutionBranch } from "../types/institution.types"
 import { branchDeletionReason,branchHoursErrors,emptyBranchWeek,formatBranchHours,parseBranchHours,type BranchWeek } from "../lib/branch-hours"
 import { BranchHoursEditor } from "./branch-hours-editor"
 import styles from "./institution-branches.module.css"
@@ -32,7 +32,7 @@ type Props={standalone?:boolean;branches:InstitutionBranch[];onCommit:(branches:
 const newEditor=():Editor=>({original:null,draft:{name:"",address:"",phone:"",hours:""},week:emptyBranchWeek(),scheduled:false})
 export function InstitutionBranches({branches,onCommit,editorOnly=false,onEditorClose,standalone=false,readOnly=false,states:providedStates,onToggle}:Props){
  const [editor,setEditor]=useState<Editor|null>(editorOnly?newEditor:null),[deleting,setDeleting]=useState<InstitutionBranch|null>(null),[principal,setPrincipal]=useState<InstitutionBranch|null>(null),[error,setError]=useState(""),[issues,setIssues]=useState<Record<string,string>>({}),[hoursErrors,setHoursErrors]=useState<Record<string,string>>({}),[busy,setBusy]=useState(false),[search,setSearch]=useState(""),[state,setState]=useState("all"),[location,setLocation]=useState("all")
- const data=useSaasData(),demo=Boolean(useDemoContext(ctx=>ctx.userId)),scope=activeInstitutionScope(),states=providedStates??data.branchStates?.[scope]??{},lock=useRef(false),createRef=useRef<HTMLButtonElement>(null),returnFocusRef=useRef<HTMLButtonElement|null>(null)
+ const data=useSaasData(),demo=Boolean(useDemoContext(ctx=>ctx.userId)),scope=activeInstitutionScope(),states=providedStates??Object.fromEntries(branches.map(branch=>[branch.id,isBranchActive(branch,data.branchStates?.[scope])])),lock=useRef(false),createRef=useRef<HTMLButtonElement>(null),returnFocusRef=useRef<HTMLButtonElement|null>(null)
  const returnFocus=()=>returnFocusRef.current?.isConnected?returnFocusRef.current:createRef.current
  const closeEditor=()=>{if(!busy&&(!editor||JSON.stringify(editor)===JSON.stringify(editor.original?{original:editor.original,draft:{name:editor.original.name,address:editor.original.address,phone:editor.original.phone,hours:editor.original.hours},week:parseBranchHours(editor.original.hours)??emptyBranchWeek(),scheduled:Boolean(parseBranchHours(editor.original.hours))}:newEditor())||confirm("¿Descartar los cambios de la sede?"))){setEditor(null);setError("");setIssues({});setHoursErrors({});onEditorClose?.()}}
  function openCreate(trigger:HTMLButtonElement){returnFocusRef.current=trigger;setError("");setIssues({});setHoursErrors({});setEditor(newEditor())}
@@ -57,7 +57,7 @@ export function InstitutionBranches({branches,onCommit,editorOnly=false,onEditor
  if(!deleting||lock.current)return
  const reason=dependency(deleting);if(reason){setError(reason);return}
  lock.current=true;setBusy(true);setError("")
- try{await onCommit(branches.filter(branch=>branch.id!==deleting.id));setDeleting(null);toast.success("Sede eliminada de la demostración")}catch(cause){setError(getErrorMessage(cause))}finally{lock.current=false;setBusy(false)}
+ try{await onCommit(branches.filter(branch=>branch.id!==deleting.id));setDeleting(null);toast.success(demo?"Sede eliminada de la demostración":"Sede eliminada")}catch(cause){setError(getErrorMessage(cause))}finally{lock.current=false;setBusy(false)}
  }
  async function setMain(){
  if(!principal||lock.current)return
@@ -86,6 +86,6 @@ export function InstitutionBranches({branches,onCommit,editorOnly=false,onEditor
  {error&&<p role="alert" className={styles.error}>{error}</p>}</div><div className={styles.editorFooter}><Button type="button" variant="outline" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" disabled={busy}>Guardar sede</Button></div></form>}
  </DialogContent></Dialog>
  {principal&&<ConfirmDialog open onOpenChange={open=>!open&&!busy&&setPrincipal(null)} title="Establecer como principal" description={branchLabel(principal)+". Se retirará la marca institucional de la sede anterior. Las asignaciones y sedes preferidas de los profesionales no cambiarán. "+error} confirmLabel="Establecer como principal" isLoading={busy} onConfirm={setMain}/>}
- {deleting&&<ConfirmDialog open onOpenChange={open=>!open&&!busy&&setDeleting(null)} title={dependency(deleting)?"No es posible eliminar esta sede":"Eliminar sede"} description={dependency(deleting)||("Se eliminará «"+branchLabel(deleting)+"» del catálogo de demostración, sin eliminar datos clínicos. "+error)} confirmLabel={dependency(deleting)?"Entendido":"Eliminar sede"} destructive={!dependency(deleting)} isLoading={busy} onConfirm={dependency(deleting)?()=>setDeleting(null):remove}/>}
+ {deleting&&<ConfirmDialog open onOpenChange={open=>!open&&!busy&&setDeleting(null)} title={dependency(deleting)?"No es posible eliminar esta sede":"Eliminar sede"} description={dependency(deleting)||("Se eliminará «"+branchLabel(deleting)+"»"+(demo?" del catálogo de demostración":"")+", sin eliminar datos clínicos."+(demo?"":" Si tiene personal asignado, no se elimina: desactívala para conservar su historial.")+" "+error)} confirmLabel={dependency(deleting)?"Entendido":"Eliminar sede"} destructive={!dependency(deleting)} isLoading={busy} onConfirm={dependency(deleting)?()=>setDeleting(null):remove}/>}
  </>
 }

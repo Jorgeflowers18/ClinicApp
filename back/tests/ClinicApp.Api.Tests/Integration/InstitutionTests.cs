@@ -164,4 +164,70 @@ public class InstitutionTests(ApiFactory api)
         Assert.Equal("Odontología integral", body.Str("subtitle"));
         Assert.Equal("Clínica Sonrisas", body.Str("name"));
     }
+
+    // ───────────── Activar y desactivar sedes (ADM-07) ─────────────
+
+    [Fact]
+    public async Task Desactivar_y_activar_una_sede_sin_tocar_el_resto_del_perfil()
+    {
+        var admin = await api.As("admin");
+        var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz", isMain: true), Branch(null, "Norte")), HttpStatusCode.OK);
+        var created = saved!["branches"]!.AsArray();
+        Assert.All(created, branch => Assert.True(branch!["active"]!.GetValue<bool>())); // las nuevas, activas
+        var matrizId = created[0].Str("id");
+        var norteId = created[1].Str("id");
+
+        var off = await admin.PatchJson($"/api/institution/branches/{norteId}/status", new { active = false }, HttpStatusCode.OK);
+        Assert.False(off!["active"]!.GetValue<bool>());
+        Assert.Equal("Norte", off.Str("label"));
+
+        // GET lo muestra, y guardar el perfil completo no lo cambia (B6).
+        var read = await admin.GetJson("/api/institution/profile");
+        Assert.False(read!["branches"]![1]!["active"]!.GetValue<bool>());
+        var resaved = await admin.PutJson("/api/institution/profile", Body(Branch(matrizId, "Matriz", isMain: true), Branch(norteId, "Norte renombrada")), HttpStatusCode.OK);
+        Assert.False(resaved!["branches"]![1]!["active"]!.GetValue<bool>());
+        Assert.Equal("Norte renombrada", resaved["branches"]![1].Str("name"));
+
+        // Repetir el mismo estado responde 200 sin cambios; activarla otra vez.
+        await admin.PatchJson($"/api/institution/branches/{norteId}/status", new { active = false }, HttpStatusCode.OK);
+        var on = await admin.PatchJson($"/api/institution/branches/{norteId}/status", new { active = true }, HttpStatusCode.OK);
+        Assert.True(on!["active"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task La_principal_no_se_desactiva_y_una_inactiva_no_es_principal()
+    {
+        var admin = await api.As("admin");
+        var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz", isMain: true), Branch(null, "Norte")), HttpStatusCode.OK);
+        var matrizId = saved!["branches"]![0].Str("id");
+        var norteId = saved["branches"]![1].Str("id");
+
+        var main = await admin.PatchJson($"/api/institution/branches/{matrizId}/status", new { active = false }, HttpStatusCode.Conflict);
+        Assert.Equal("Establece otra sede como principal antes de desactivarla.", main!["errors"]!["active"]![0]!.GetValue<string>());
+
+        await admin.PatchJson($"/api/institution/branches/{norteId}/status", new { active = false }, HttpStatusCode.OK);
+        var inactiveMain = await admin.PutJson("/api/institution/profile", Body(Branch(matrizId, "Matriz"), Branch(norteId, "Norte", isMain: true)), HttpStatusCode.Conflict);
+        Assert.True(inactiveMain.HasError("branches[1].isMain"));
+
+        // Nada cambió: la matriz sigue siendo la principal.
+        var read = await admin.GetJson("/api/institution/profile");
+        Assert.True(read!["branches"]![0]!["isMain"]!.GetValue<bool>());
+
+        // Con otra principal, la matriz ya se puede desactivar.
+        await admin.PatchJson($"/api/institution/branches/{norteId}/status", new { active = true }, HttpStatusCode.OK);
+        await admin.PutJson("/api/institution/profile", Body(Branch(matrizId, "Matriz"), Branch(norteId, "Norte", isMain: true)), HttpStatusCode.OK);
+        await admin.PatchJson($"/api/institution/branches/{matrizId}/status", new { active = false }, HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Cambiar_el_estado_pide_el_modulo_una_sede_que_existe_y_el_campo()
+    {
+        var admin = await api.As("admin");
+        var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz", isMain: true), Branch(null, "Norte")), HttpStatusCode.OK);
+        var norteId = saved!["branches"]![1].Str("id");
+
+        await (await api.As("recepcion")).PatchJson($"/api/institution/branches/{norteId}/status", new { active = false }, HttpStatusCode.Forbidden);
+        await admin.PatchJson($"/api/institution/branches/{Guid.NewGuid()}/status", new { active = false }, HttpStatusCode.NotFound);
+        Assert.True((await admin.PatchJson($"/api/institution/branches/{norteId}/status", new { }, HttpStatusCode.BadRequest)).HasError("active"));
+    }
 }

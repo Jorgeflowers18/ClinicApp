@@ -3,8 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { useAuthStore } from "@/modules/auth/store/auth-store"
 import { queryClient } from "@/shared/lib/query-client"
 import { useDemoContext, useSaasData } from "@/modules/saas/state"
-import { ApiError } from "@/shared/types/common"
-import { hasRemovedKnownBranch } from "../lib/branch-hours"
 
 import { institutionApi } from "./institution.api"
 import { initialInstitutionProfile, type InstitutionProfile, type PublicInstitution } from "../types/institution.types"
@@ -95,14 +93,25 @@ export function useSaveInstitutionProfile() {
   const context = useDemoContext()
   const scope = context.userId ? context.organizationId : "frontend-institution-current"
   return useMutation({
-    mutationFn: (profile: InstitutionProfile) => {
-      const confirmed = queryClient.getQueryData<InstitutionProfile>(institutionKeys.profileFor(scope))
-      if (!context.userId && confirmed && hasRemovedKnownBranch(confirmed.branches, profile.branches)) throw new ApiError("Se conservan las sedes conocidas del servidor. Recarga el perfil para sincronizarlo; la eliminación requiere validación del backend.", 409)
-      return institutionApi.saveProfile(profile)
-    },
+    // Con la API, quitar una sede la valida el servidor (ADM-07): con personal asignado responde 409.
+    mutationFn: (profile: InstitutionProfile) => institutionApi.saveProfile(profile),
     onSuccess: (saved) => {
       queryClient.setQueryData(institutionKeys.profileFor(scope), saved)
       queryClient.setQueryData(institutionKeys.publicFor(scope), publicPart(saved))
+    },
+  })
+}
+
+/** Activar o desactivar una sede (ADM-07). En la demostración, el estado local de la organización. */
+export function useSetBranchActive() {
+  const context = useDemoContext()
+  const scope = context.userId ? context.organizationId : "frontend-institution-current"
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => institutionApi.setBranchActive(id, active),
+    onSuccess: (_, { id, active }) => {
+      if (context.userId) return
+      queryClient.setQueryData<InstitutionProfile>(institutionKeys.profileFor(scope), profile =>
+        profile && { ...profile, branches: profile.branches.map(branch => branch.id === id ? { ...branch, active } : branch) })
     },
   })
 }

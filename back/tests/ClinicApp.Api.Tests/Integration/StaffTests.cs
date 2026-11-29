@@ -287,6 +287,7 @@ public class StaffTests(ApiFactory api)
             var profile = (await admin.GetJson("/api/institution/profile"))!;
             var conflict = await admin.PutJson("/api/institution/profile", ProfileWithout(profile, branch), HttpStatusCode.Conflict);
             Assert.True(conflict.HasError("branches"));
+            Assert.EndsWith("tiene personal asignado. Desactívala para conservar su historial.", conflict!["errors"]!["branches"]![0]!.GetValue<string>());
         }
         finally
         {
@@ -296,6 +297,43 @@ public class StaffTests(ApiFactory api)
         // Sin personal, se borra.
         var current = (await admin.GetJson("/api/institution/profile"))!;
         await admin.PutJson("/api/institution/profile", ProfileWithout(current, branch), HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Una_sede_inactiva_no_se_asigna_de_nuevo_pero_se_conserva()
+    {
+        var admin = await api.As("admin");
+        var (person, _) = await LinkedPersonAsync(admin);
+        var (first, last) = (person.Str("firstName"), person.Str("lastName"));
+        var assigned = await BranchAsync(admin);
+        var other = await BranchAsync(admin);
+
+        try
+        {
+            // Con la sede ya asignada, desactivarla no obliga a quitarla: la ficha se sigue guardando con ella.
+            await admin.PutJson($"/api/staff/{person.Id()}", Person(first, last, branchIds: [assigned]), HttpStatusCode.OK);
+            await admin.PatchJson($"/api/institution/branches/{assigned}/status", new { active = false }, HttpStatusCode.OK);
+            await admin.PatchJson($"/api/institution/branches/{other}/status", new { active = false }, HttpStatusCode.OK);
+            await admin.PutJson($"/api/staff/{person.Id()}", Person(first, last, branchIds: [assigned]), HttpStatusCode.OK);
+
+            // Una inactiva nueva para la persona: 409, y no cambia nada.
+            var conflict = await admin.PutJson($"/api/staff/{person.Id()}", Person("Otro", last, branchIds: [assigned, other]), HttpStatusCode.Conflict);
+            Assert.EndsWith("está inactiva. Elige una sede activa.", conflict!["errors"]!["branchIds"]![0]!.GetValue<string>());
+            var unchanged = await admin.GetJson($"/api/staff/{person.Id()}");
+            Assert.Equal(first, unchanged.Str("firstName"));
+            Assert.Equal([assigned.ToString()], unchanged!["branchIds"]!.AsArray().Select(id => id!.GetValue<string>()));
+
+            // Registrar a alguien en una sede inactiva, tampoco.
+            var specialty = (await admin.GetJson("/api/specialties"))!.AsArray()[0].Id();
+            await admin.PostJson("/api/staff", Person("Nueva", "Persona", branchIds: [other],
+                professional: new { registrationNumber = "", specialtyIds = new[] { specialty }, status = "ACTIVE" }), HttpStatusCode.Conflict);
+        }
+        finally
+        {
+            await ClearBranchesAsync(admin, person.Id());
+            await admin.PatchJson($"/api/institution/branches/{assigned}/status", new { active = true }, HttpStatusCode.OK);
+            await admin.PatchJson($"/api/institution/branches/{other}/status", new { active = true }, HttpStatusCode.OK);
+        }
     }
 
     // ───────────── Ayudantes ─────────────

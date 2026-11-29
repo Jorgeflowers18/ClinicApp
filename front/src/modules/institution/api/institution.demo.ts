@@ -21,4 +21,9 @@ export const demoInstitutionApi: InstitutionApi = {
     updateDemoData(data => { data.organizations.find(item => item.id === context.organizationId)!.profile = saved })
     return saved
   },
+  // Import diferido: catalog-services usa este módulo (a través de institution-scope).
+  async setBranchActive(id, active) {
+    const { catalogService } = await import("@/modules/saas/catalog-services")
+    await catalogService.setBranchActive(id, active)
+  },
 }

@@ -3,7 +3,6 @@ export type HoursDay = { open: boolean; intervals: HoursInterval[] }
 export type BranchWeek = HoursDay[]
 export const weekDays = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"]
 export const emptyBranchWeek = (): BranchWeek => weekDays.map(() => ({ open: false, intervals: [] }))
-export const hasRemovedKnownBranch = (known: {id:string}[], next: {id:string}[]) => known.some(branch => branch.id && !next.some(item => item.id === branch.id))
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 export function branchHoursErrors(week: BranchWeek): Record<string,string> {
   const errors: Record<string,string> = {}
@@ -42,8 +41,13 @@ export function branchOpenFor(hours: string, date: string, start: string, end: s
   const jsDay=new Date(date+"T12:00:00Z").getUTCDay(),day=week[(jsDay+6)%7]
   return Boolean(day.open&&day.intervals.some(item=>start>=item.start&&end<=item.end&&end>start))
 }
+/**
+ * Por qué no se puede eliminar la sede, o "". Con la API (`server`), el personal asignado lo revisa el servidor al guardar
+ * (`409`, ADM-07): aquí solo queda la regla de la principal. La demostración revisa sus datos locales.
+ */
 export function branchDeletionReason(input: { server: boolean; id: string; branches: {id:string;isMain:boolean}[]; assignments: {siteId:string}[]; operations?: unknown }) {
-  if(input.server)return "La ausencia de relaciones en el servidor no se puede comprobar desde aquí. Puedes desactivar la sede; la eliminación requiere validación del backend."
+  const main=input.branches.length>1&&input.branches.find(item=>item.id===input.id)?.isMain?"Establece otra sede como principal antes de eliminar esta.":""
+  if(input.server)return main
   if(input.assignments.some(item=>item.siteId===input.id))return "Esta sede tiene asignaciones de usuarios o profesionales. Puedes desactivarla conservando su historial."
   function references(value: unknown): boolean {
     if(!value||typeof value!=="object")return false
@@ -52,6 +56,5 @@ export function branchDeletionReason(input: { server: boolean; id: string; branc
     return item.siteId===input.id||item.branchId===input.id||Object.values(item).some(references)
   }
   if(references(input.operations))return "Esta sede tiene registros relacionados en la demostración. Puedes desactivarla conservando su historial."
-  if(input.branches.length>1&&input.branches.find(item=>item.id===input.id)?.isMain)return "Establece otra sede como principal antes de eliminar esta."
-  return ""
+  return main
 }

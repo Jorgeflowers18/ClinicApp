@@ -796,6 +796,7 @@ Authorization: Bearer {{token}}
 GET {{api}}/institution/public
 
 ### Perfil completo con sus sedes
+# @name perfil
 GET {{api}}/institution/profile
 Authorization: Bearer {{token}}
 
@@ -822,6 +823,13 @@ Content-Type: application/json
     { "id": null, "name": "", "address": "Cumbayá", "phone": "", "hours": "", "isMain": false }
   ]
 }
+
+### Desactivar la segunda sede (módulo administracion). La principal no se desactiva (409).
+PATCH {{api}}/institution/branches/{{perfil.response.body.$.branches[1].id}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "active": false }
 
 ### ───────────── Notificaciones (admin o recepción) ─────────────
 

@@ -1,6 +1,6 @@
 import type { components } from "@/shared/api/schema"
 import { fitImage, logoLimits } from "@/shared/lib/fit-image"
-import { apiGet, apiPut } from "@/shared/lib/http"
+import { apiGet, apiPatch, apiPut } from "@/shared/lib/http"
 
 import type { InstitutionApi } from "./institution.contract"
 import type { InstitutionProfile } from "../types/institution.types"
@@ -37,5 +37,8 @@ export const httpInstitutionApi: InstitutionApi = {
   },
   async saveProfile(profile) {
     return toProfile(await apiPut<InstitutionProfileDto>("/institution/profile", await toRequest(profile)))
+  },
+  async setBranchActive(id, active) {
+    await apiPatch(`/institution/branches/${id}/status`, { active })
   },
 }

@@ -10,7 +10,7 @@ Estado al **2026-11-22**: **97 endpoints implementados**:
 - 7 de `professionals` y `rooms`;
 - 8 de `appointments` y `schedule-blocks`;
 - 17 de `clinical-history` (8 de la historia y 9 del archivo clínico);
-- 3 de `institution`;
+- 4 de `institution`;
 - 5 de `notifications` (con el resumen y las alertas del día);
 - 5 de `finance`;
 - 5 de `reports`.
@@ -66,6 +66,7 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `GET /reports/summary`, `GET /reports/agenda` | varios: `panel`, `reportes` | |
 | Los demás `reports` | `reportes` | |
 | `PUT /institution/profile` | varios: `perfil_institucional`, `administracion` | |
+| `PATCH /institution/branches/:id/status` | `administracion` | |
 | `POST`, `PUT /rooms` | `administracion` | |
 | `GET /professional-types`, `GET /specialties` | cualquier sesión | |
 | `POST`, `PUT /professional-types` y `/specialties` | `administracion` | |
@@ -232,6 +233,7 @@ La respuesta tiene esta forma:
 | `GET` | `/api/institution/public` | público | `200` |
 | `GET` | `/api/institution/profile` | con sesión | `200` |
 | `PUT` | `/api/institution/profile` | `perfil_institucional`, `administracion` | `200` |
+| `PATCH` | `/api/institution/branches/:id/status` | `administracion` | `200` sede |
 | `GET` | `/api/notifications` | con sesión | `200` paginado o lista |
 | `GET` | `/api/notifications/summary` | `mensajeria` | `200` |
 | `GET` | `/api/notifications/template` | `mensajeria` | `200` |
@@ -901,7 +903,7 @@ Cada **persona** del personal tiene su ficha: nombres, apellidos, documento, tel
   - La **cédula se valida** con el mismo algoritmo y los mismos mensajes del frontend (provincia, tercer dígito, código consular 30, secuencias y dígito verificador): `400` `errors.documentNumber`. Solo si el documento cambió: un dato viejo no bloquea la ficha.
   - Único por tipo cuando no está vacío: `409` `errors.documentNumber` "Ya existe una persona con ese documento".
 - `phone`: opcional, `^+?[d ()-]{7,20}$` (`400` `errors.phone`).
-- `branchIds`: sedes asignadas. Sin enviarlas, se conservan. Una que no existe: `409` `errors.branchIds`.
+- `branchIds`: sedes asignadas. Sin enviarlas, se conservan. Una que no existe: `409` `errors.branchIds`. Una inactiva que la persona no tenía, también (ADM-07); la que ya tenía se conserva.
 - `professional`: `{ registrationNumber (≤40), professionalTypeId, specialtyIds, status }` (`status`: `ACTIVE`, `INACTIVE` o `RETIRED`; se sigue aceptando `active`), con las reglas de especialidades y tipo de `/professionals`. Sin él, el profesional (si tiene) no cambia; con él, se actualiza o, si la persona no tenía, se crea y se vincula con su cuenta.
 
 **Migración `FichaPersonal`:** una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos. Documento `otro`, vacío.
@@ -1113,8 +1115,8 @@ Perfil de la clínica (una sola fila por ahora). Contrato: `front/src/modules/in
   "website": "https://sonrisas.ec", "logoText": "CS", "logoImage": "data:image/png;base64,…",
   "notes": "", "hours": "Lunes a viernes: 08:00 - 18:00",
   "branches": [
-    { "id": "019a8f3c-5e21-7b4a-9c3d-2f8e1a6b4c7d", "name": "Matriz", "label": "Matriz", "address": "", "phone": "", "hours": "", "isMain": true },
-    { "id": "019a8f3c-6a10-7c2e-8b1f-4d3c2b1a0f9e", "name": "", "label": "Sede 2", "address": "", "phone": "", "hours": "", "isMain": false }
+    { "id": "019a8f3c-5e21-7b4a-9c3d-2f8e1a6b4c7d", "name": "Matriz", "label": "Matriz", "address": "", "phone": "", "hours": "", "isMain": true, "active": true },
+    { "id": "019a8f3c-6a10-7c2e-8b1f-4d3c2b1a0f9e", "name": "", "label": "Sede 2", "address": "", "phone": "", "hours": "", "isMain": false, "active": false }
   ],
   "updatedAt": "2026-11-17T20:00:00Z"
 }
@@ -1124,9 +1126,17 @@ Perfil de la clínica (una sola fila por ahora). Contrato: `front/src/modules/in
 |---|---|---|
 | `GET /api/institution/public` | **público** | `200` `{ name, subtitle, logoText, logoImage }` para la pantalla de inicio de sesión. Límite: 120 por minuto por IP. |
 | `GET /api/institution/profile` | con sesión | `200` el perfil completo, con las sedes en orden |
-| `PUT /api/institution/profile` | varios: `perfil_institucional`, `administracion` | `200`. Reemplaza el perfil completo: las sedes con `id` se actualizan, las que vienen sin `id` (o `""`) se crean y las que no vienen se borran. El servidor da el `id` (UUID v7) y lo devuelve en la respuesta. |
+| `PUT /api/institution/profile` | varios: `perfil_institucional`, `administracion` | `200`. Reemplaza el perfil completo: las sedes con `id` se actualizan, las que vienen sin `id` (o `""`) se crean y las que no vienen se borran. El servidor da el `id` (UUID v7) y lo devuelve en la respuesta. El `active` de cada sede no cambia aquí; las nuevas quedan activas. |
+| `PATCH /api/institution/branches/:id/status` | `administracion` | `200` la sede, con `active`. Body `{ active }` (obligatorio, `400`). `404` "Sede no encontrada". Repetir el mismo estado responde `200` sin cambios. |
 
-**Sedes con personal (ADM-05):** si el `PUT` quita una sede que tiene personas asignadas, responde `409` `errors.branches` y no cambia nada. Primero hay que quitar la sede de la ficha de esas personas.
+**Sedes activas e inactivas (ADM-07):**
+- Una sede **inactiva** conserva su personal, sus citas y su historial, pero no se asigna a personas nuevas: en `/staff`, una sede inactiva que la persona no tenía responde `409` `errors.branchIds` "La sede «…» está inactiva. Elige una sede activa." (la que ya tenía se conserva).
+- **La principal no se desactiva:** `409` `errors.active` "Establece otra sede como principal antes de desactivarla.". Tampoco se marca como principal una sede inactiva: el `PUT` responde `409` en `errors["branches[i].isMain"]` "Activa la sede antes de establecerla como principal.". La base lo asegura con el check `ck_institution_branches_main_active`.
+- `GET /institution/public` no devuelve sedes, así que no cambia.
+
+**Sedes con personal (ADM-05 y ADM-07):** si el `PUT` quita una sede que tiene personas asignadas, responde `409` `errors.branches` "La sede «…» tiene personal asignado. Desactívala para conservar su historial." y no cambia nada.
+
+**Migración `SedesActivas`:** columna `active` (las sedes que ya existían quedan activas) y el check de la principal.
 
 **Validación del `PUT`:**
 - `name`: 2 a 160; `subtitle`: hasta 120, opcional (texto debajo del nombre en el login y la barra lateral).
@@ -1254,7 +1264,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | `patients` | Jorge Flores | ✅ Los 6 endpoints, con baja lógica y N.° de historia |
 | `appointments`: profesionales y consultorios | Jorge Flores | ✅ Los 7 endpoints. Estado del profesional, vacaciones y permisos (ADM-06), con 5 endpoints más. |
 | `appointments`: citas y bloqueos | Jorge Flores | ✅ Los 8 endpoints, con choques, candados y hora de la clínica |
-| `institution` | Jorge Flores | ✅ Los 3 endpoints (falta su `institution.api.ts` en el frontend) |
+| `institution` | Jorge Flores | ✅ Los 4 endpoints, con sedes activas e inactivas (ADM-07) |
 | `notifications` | Jorge Flores | ✅ Los 4 endpoints (con `GET /alerts`) y el envío automático. ⏳ Falta elegir el proveedor de envío. |
 | `finance` | Jorge Flores | ✅ Etapa A: cartera, resúmenes y pagos. ⏳ Etapa B (cuotas, seguros y factura) espera el ítem 8. |
 | `reports` | Jorge Flores | ✅ Los 5 reportes, agregados en la base |

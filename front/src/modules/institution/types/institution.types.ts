@@ -8,7 +8,16 @@ export type InstitutionBranch = {
   phone: string
   hours: string
   isMain: boolean
+  /**
+   * ADM-07: lo da la API (`PATCH /institution/branches/:id/status`); al guardar el perfil no se envía, porque ahí no
+   * cambia. En la demostración no viene: el estado está en `branchStates` (ver `isBranchActive`).
+   */
+  active?: boolean
 }
+
+/** ¿La sede está activa? Con la API, su `active`; en la demostración, el estado local de la organización. */
+export const isBranchActive = (branch: InstitutionBranch, localStates?: Record<string, boolean>) =>
+  branch.active ?? localStates?.[branch.id] !== false
 
 export type InstitutionProfile = {
   name: string

@@ -54,6 +54,12 @@ public class InstitutionBranch
     public string Phone { get; set; } = "";
     public string Hours { get; set; } = "";
     public bool IsMain { get; set; }
+
+    /// <summary>
+    /// ADM-07 (B1): una sede inactiva no se ofrece para asignaciones nuevas, pero conserva su personal y su historial.
+    /// La principal no puede estar inactiva (B2; también es un check de la base).
+    /// </summary>
+    public bool Active { get; set; } = true;
 }
 
 public class InstitutionProfileConfiguration : IEntityTypeConfiguration<InstitutionProfile>
@@ -85,7 +91,8 @@ public class InstitutionBranchConfiguration : IEntityTypeConfiguration<Instituti
 {
     public void Configure(EntityTypeBuilder<InstitutionBranch> builder)
     {
-        builder.ToTable("institution_branches");
+        builder.ToTable("institution_branches", table =>
+            table.HasCheckConstraint("ck_institution_branches_main_active", "active OR NOT is_main"));
         builder.HasKey(branch => branch.Id);
         builder.Property(branch => branch.Id).ValueGeneratedNever();
 

@@ -8,4 +8,5 @@ export const institutionApi: InstitutionApi = {
   getProfile: signal => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).getProfile(signal),
   getPublic: signal => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).getPublic(signal),
   saveProfile: profile => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).saveProfile(profile),
+  setBranchActive: (id, active) => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).setBranchActive(id, active),
 }

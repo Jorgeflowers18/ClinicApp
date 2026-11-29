@@ -20,11 +20,20 @@ public record InstitutionProfileDto(
 /// <c>Label</c> es lo que se muestra: el nombre, o "Sede N" si la sede no tiene nombre. N es su lugar en la lista
 /// (1, 2, 3…): no se guarda, se calcula al leer, así que cambia si se reordenan o se borran sedes.
 /// </summary>
-public record InstitutionBranchDto(Guid Id, string Name, string Label, string Address, string Phone, string Hours, bool IsMain)
+public record InstitutionBranchDto(Guid Id, string Name, string Label, string Address, string Phone, string Hours, bool IsMain, bool Active)
 {
     public static InstitutionBranchDto FromEntity(InstitutionBranch branch, int number) => new(
-        branch.Id, branch.Name, string.IsNullOrWhiteSpace(branch.Name) ? $"Sede {number}" : branch.Name,
-        branch.Address, branch.Phone, branch.Hours, branch.IsMain);
+        branch.Id, branch.Name, LabelFor(branch, number), branch.Address, branch.Phone, branch.Hours, branch.IsMain, branch.Active);
+
+    public static string LabelFor(InstitutionBranch branch, int number) =>
+        string.IsNullOrWhiteSpace(branch.Name) ? $"Sede {number}" : branch.Name;
+}
+
+/// <summary>PATCH /institution/branches/{id}/status (ADM-07, B6).</summary>
+public class BranchStatusRequest
+{
+    [Required(ErrorMessage = "Indica si la sede queda activa")]
+    public bool? Active { get; set; }
 }
 
 /// <summary>Lo único que ve la pantalla de inicio de sesión (sin sesión).</summary>
