@@ -44,6 +44,8 @@ Todos desde la carpeta `back/`.
 |---|---|---|
 | `auth` | `Integration/SessionTests.cs` | "Recordarme": sin marcar (o sin enviarlo) la cookie es de sesión y el token vence en 12 horas; marcado, la cookie y el token duran 7 días; la renovación conserva el modo |
 | | `Integration/UsersTests.cs` | Gestión de usuarios: solo admin, crear una cuenta y entrar con el enlace (antes no puede), correo repetido sin distinguir mayúsculas, rol y profesional en su campo, vincular y desvincular un profesional, desactivar o cambiar el rol cierra las sesiones, el admin no se desactiva ni se quita el rol, siempre queda un admin aunque el token de otro no haya vencido, un enlace nuevo invalida el anterior y una cuenta desactivada no usa su enlace |
+| | `Integration/AccountIdentityTests.cs` | ADM-01: iniciar sesión con correo, con usuario y con usuario en mayúsculas (y con el campo `email` de antes); usuario inexistente y contraseña mala con el mismo mensaje; recuperar con el usuario (y uno inexistente no genera nada); usuario repetido sin distinguir mayúsculas, formato inválido o reservado, conservarlo al editar sin enviarlo y quitarlo con vacío; disponibilidad (libre, ocupado, cuenta excluida, formato, quien no es admin); cuenta pendiente hasta usar el enlace; bloquear cierra las sesiones, responde 403 y no genera enlaces; inactiva por estado; el admin no se bloquea; el último admin no se bloquea; "Restablecer acceso" (`revokeSessions`) cierra las sesiones; cambiar mi usuario en Mi perfil |
+| | `Unit/UsernamesTests.cs` | Reglas del nombre de usuario con los mensajes del front: largo, primera letra, caracteres, tildes, `@`, reservados sin distinguir mayúsculas, normalización y atributo que acepta vacío |
 | Base | `Unit/ClinicClockTests.cs` | "Hoy" en la zona de la clínica, conversión a UTC, rangos de fechas y zona inválida |
 | `patients` | `Unit/PatientRulesTests.cs` | Formato y búsqueda del N.° de historia, fechas, limpieza de textos, escape de comodines, cédula ecuatoriana (verificador) y teléfono opcional |
 | | `Integration/PatientsTests.cs` | Roles, validación de cada campo, tipo de documento y teléfono opcional, cédula repetida (también con altas simultáneas), búsqueda sin tildes, filtros (estado, género, fecha de registro), orden y paginación, baja lógica, lista de dados de baja (solo admin) y reactivación |
@@ -73,5 +75,7 @@ Todos desde la carpeta `back/`.
 | `Failed to connect to 127.0.0.1:5433` | La base no está levantada: `docker compose up -d` |
 | `database "clinicapp_test" is being accessed by other users` | Quedó otra ejecución abierta. Ciérrala y vuelve a ejecutar. |
 | Error de compilación por un archivo en uso | La API está corriendo (`dotnet run`) y bloquea los archivos. Detenla antes de ejecutar las pruebas. |
+
+**Límite de intentos:** las pruebas suben `RateLimits:AuthPerMinute` a 1000 (`ApiFactory`), porque inician sesión decenas de veces por minuto desde la misma IP.
 
 **Tareas en segundo plano:** en las pruebas, el envío automático de notificaciones no corre solo (`Notifications:DispatchIntervalSeconds` = 3600). Las pruebas llaman a `NotificationDispatcher.RunOnceAsync` y `AttachmentCleanupService.RunOnceAsync` cuando lo necesitan, para que el resultado no dependa del tiempo.

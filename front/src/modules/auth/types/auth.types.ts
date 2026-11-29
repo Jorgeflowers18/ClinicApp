@@ -17,6 +17,8 @@ export interface AuthUser {
   id: string
   name: string
   email: string
+  /** Nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. */
+  username: string | null
   role: Role
   /** El profesional de la agenda que corresponde a este usuario, si lo hay. */
   professionalId: string | null

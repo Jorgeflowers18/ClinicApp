@@ -7,8 +7,18 @@ test("credenciales incorrectas muestran el error del servidor", async ({ page })
   await page.locator("#email").fill(accounts.admin.email)
   await page.locator("#password").fill("contraseña-equivocada")
   await page.getByRole("button", { name: "Ingresar", exact: true }).click()
-  await expect(page.getByRole("alert")).toHaveText("Correo o contraseña incorrectos")
+  await expect(page.getByRole("alert")).toHaveText("Correo, usuario o contraseña incorrectos")
   await expect(page).toHaveURL(/\/login$/)
+})
+
+test("se puede entrar con el nombre de usuario, en cualquier navegador (ADM-01)", async ({ page }) => {
+  // El navegador de la prueba no tiene nada guardado: el usuario lo resuelve la API, no localStorage.
+  await page.goto("/login")
+  await page.locator("#email").fill("ADMIN")
+  await page.locator("#password").fill(accounts.admin.password)
+  await page.getByRole("button", { name: "Ingresar", exact: true }).click()
+  await expect(page).not.toHaveURL(/\/login/)
+  await expect(page.locator(".clinic-app-header")).toBeVisible()
 })
 
 test("la sesión sobrevive a la recarga sin guardar el token, y cerrar sesión la termina", async ({ page }) => {
@@ -51,7 +61,7 @@ test("recuperar contraseña responde igual exista o no el correo, y un enlace fa
   await page.goto("/recuperar-contrasena")
   await page.locator("#recovery-email").fill("nadie@ejemplo.com")
   await page.getByRole("button", { name: "Enviar instrucciones", exact: true }).click()
-  await expect(page.locator("#auth-result")).toContainText("Si el correo está registrado")
+  await expect(page.locator("#auth-result")).toContainText("Si encontramos una cuenta asociada")
 
   await page.goto("/restablecer-contrasena?token=enlace-falso")
   await page.getByLabel("Contraseña nueva", { exact: true }).fill("una-clave-larga")

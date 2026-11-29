@@ -6,12 +6,13 @@ namespace ClinicApp.Api.Modules.Auth;
 
 public record LoginResponse(string AccessToken, int ExpiresIn, AuthUserDto User);
 
-public record AuthUserDto(Guid Id, string Name, string Email, string Role, Guid? ProfessionalId, UserProfileDto? Profile)
+public record AuthUserDto(Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile)
 {
     public static AuthUserDto FromEntity(User user) => new(
         user.Id,
         user.Name,
         user.Email,
+        user.Username,
         user.Role,
         user.ProfessionalId,
         user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile));
@@ -25,13 +26,38 @@ public record UserProfileDto(string FullName, string Title, string Specialty, st
 
 // ───────────── Lo que entra ─────────────
 
-public class LoginRequest
+/// <summary>
+/// Usuario o correo para iniciar sesión o recuperar la contraseña. <see cref="Identifier"/> es el campo nuevo;
+/// <see cref="Email"/> se sigue aceptando mientras el frontend se adapta. Uno de los dos es obligatorio.
+/// </summary>
+public abstract class AccountIdentifierRequest : IValidatableObject
 {
-    [Required(ErrorMessage = "El correo es obligatorio")]
+    /// <summary>Correo (si lleva <c>@</c>) o nombre de usuario. No distingue mayúsculas.</summary>
+    [MaxLength(254, ErrorMessage = "Máximo 254 caracteres")]
+    public string? Identifier { get; set; }
+
+    /// <summary>Compatibilidad: el correo, como antes de los nombres de usuario.</summary>
     [EmailAddress(ErrorMessage = "Ingresa un correo válido")]
     [MaxLength(254, ErrorMessage = "Máximo 254 caracteres")]
-    public string Email { get; set; } = "";
+    public string? Email { get; set; }
 
+    /// <summary>El identificador sin espacios: el de <see cref="Identifier"/> o, si no llega, el correo.</summary>
+    public string Value => (string.IsNullOrWhiteSpace(Identifier) ? Email : Identifier)?.Trim() ?? "";
+
+    /// <summary>Con <c>@</c> se busca por correo; sin él, por nombre de usuario.</summary>
+    public bool IsEmail => Value.Contains('@');
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (Value.Length == 0)
+        {
+            yield return new ValidationResult("Ingresa tu usuario o correo electrónico", ["identifier"]);
+        }
+    }
+}
+
+public class LoginRequest : AccountIdentifierRequest
+{
     [Required(ErrorMessage = "La contraseña es obligatoria")]
     [MaxLength(128, ErrorMessage = "Máximo 128 caracteres")]
     public string Password { get; set; } = "";
@@ -81,12 +107,13 @@ public class UserProfileRequest
     };
 }
 
-public class PasswordRecoveryRequest
+public class PasswordRecoveryRequest : AccountIdentifierRequest;
+
+/// <summary>Cambiar el propio nombre de usuario desde "Mi perfil". Vacío o null lo quita.</summary>
+public class UsernameRequest
 {
-    [Required(ErrorMessage = "El correo es obligatorio")]
-    [EmailAddress(ErrorMessage = "Ingresa un correo válido")]
-    [MaxLength(254, ErrorMessage = "Máximo 254 caracteres")]
-    public string Email { get; set; } = "";
+    [Username]
+    public string? Username { get; set; }
 }
 
 public class PasswordResetRequest

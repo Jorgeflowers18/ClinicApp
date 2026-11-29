@@ -61,7 +61,7 @@ public class UsersTests(ApiFactory api)
         var listed = (await admin.GetJson("/api/users"))!.AsArray().Single(item => item.Str("email") == email);
         Assert.NotNull(listed!["lastLoginAt"]?.GetValue<DateTime>());
         Assert.Null(listed["passwordHash"]);
-        Assert.Equal(9, listed.AsObject().Count);
+        Assert.Equal(12, listed.AsObject().Count);
     }
 
     [Fact]

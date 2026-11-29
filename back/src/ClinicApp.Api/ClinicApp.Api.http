@@ -14,15 +14,78 @@ GET {{api}}/no-existe
 # ───────────────────────── auth ─────────────────────────
 # Cuentas de desarrollo (las crea la API al arrancar si la tabla users está vacía):
 # admin@clinica.com / admin123 · recepcion@clinica.com / recepcion123 · medico@clinica.com / medico123
+# Sus nombres de usuario son admin, recepcion y medico (solo si se crearon con la base vacía después de ADM-01).
 
-### Iniciar sesión (devuelve accessToken y la cookie de refresh)
+### Iniciar sesión (devuelve accessToken y la cookie de refresh). "identifier": correo o nombre de usuario
 # @name login
 POST {{api}}/auth/login
 Content-Type: application/json
 
 {
-  "email": "admin@clinica.com",
+  "identifier": "admin@clinica.com",
   "password": "admin123"
+}
+
+### Iniciar sesión con el nombre de usuario
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{
+  "identifier": "admin",
+  "password": "admin123"
+}
+
+### Cambiar mi nombre de usuario ("" lo quita)
+PUT {{api}}/auth/me/username
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "username": "amorales"
+}
+
+### ¿Está libre este nombre de usuario? (excludeUserId: la cuenta que se edita)
+GET {{api}}/users/username-availability?username=crios
+Authorization: Bearer {{token}}
+
+### Cuentas (admin): status active | inactive | blocked | pending
+GET {{api}}/users
+Authorization: Bearer {{token}}
+
+### Crear una cuenta con nombre de usuario (devuelve el enlace para elegir la contraseña)
+# @name crearCuenta
+POST {{api}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Carla Ríos",
+  "email": "carla.rios@clinica.com",
+  "username": "crios",
+  "role": "medico",
+  "professionalId": null
+}
+
+### Bloquear la cuenta (cierra sus sesiones)
+PUT {{api}}/users/{{crearCuenta.response.body.user.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Carla Ríos",
+  "email": "carla.rios@clinica.com",
+  "role": "medico",
+  "professionalId": null,
+  "status": "blocked"
+}
+
+### Restablecer acceso: enlace nuevo y cierre de sesiones
+POST {{api}}/users/{{crearCuenta.response.body.user.id}}/password-link
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "revokeSessions": true
 }
 
 ### Usuario de la sesión
@@ -46,12 +109,12 @@ Content-Type: application/json
   "avatarImage": null
 }
 
-### Recuperar contraseña (siempre 202; en desarrollo el enlace sale en la consola de la API)
+### Recuperar contraseña con el correo o el usuario (siempre 202; en desarrollo el enlace sale en la consola de la API)
 POST {{api}}/auth/password-recovery
 Content-Type: application/json
 
 {
-  "email": "medico@clinica.com"
+  "identifier": "medico@clinica.com"
 }
 
 ### Fijar la contraseña nueva (pega el token del enlace)

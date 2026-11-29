@@ -7,8 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AdministrativeStatusBadge } from "@/shared/components/administrative-status-badge"
 import { administrativeStatus, type AdministrativeStatusKind } from "@/shared/lib/administrative-status"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { usersApi } from "@/modules/auth/api/users.api"
 import { assertUsernameAvailable, demoReadError } from "../adapters/demo-repository"
 import { suggestUsername, usernameSchema } from "../lib/identity"
+import { useDemoContext } from "../state"
 export { AccountStatusBadge, ProfessionalStatusBadge } from "@/shared/components/administrative-status-badge"
 
 export function SaasSelect({ label, value, items, onChange, id, disabled, error, statusKind }: {
@@ -30,15 +32,23 @@ export function SaasSelect({ label, value, items, onChange, id, disabled, error,
 export function UsernameField({ value, onChange, firstName = "", lastName = "", accountId, error, required = false, readOnly = false, availability = true }: {
   value: string; onChange: (value: string) => void; firstName?: string; lastName?: string; accountId?: string; error?: string; required?: boolean; readOnly?: boolean; availability?: boolean
 }) {
-  const id = useId(), [status, setStatus] = useState("")
+  const id = useId(), [status, setStatus] = useState(""), demo = useDemoContext(state => Boolean(state.userId))
   useEffect(() => {
+    const controller = new AbortController()
     const timer = setTimeout(() => {
-      if (!availability || !value || !usernameSchema.safeParse(value).success) { setStatus(""); return }
-      try { assertUsernameAvailable(value, accountId); setStatus("Disponible localmente.") }
-      catch { setStatus("Este nombre no está disponible localmente.") }
+      if (!availability || readOnly || !value || !usernameSchema.safeParse(value).success) { setStatus(""); return }
+      if (demo) {
+        try { assertUsernameAvailable(value, accountId); setStatus("Disponible localmente.") }
+        catch { setStatus("Este nombre no está disponible localmente.") }
+        return
+      }
+      // Con la API: el servidor dice si otra cuenta ya lo usa. Si la consulta falla, el 409 al guardar lo indica igual.
+      usersApi.usernameAvailability(value, accountId, controller.signal)
+        .then(result => setStatus(result.available ? "Disponible." : result.message ?? "Este nombre no está disponible."))
+        .catch(() => { if (!controller.signal.aborted) setStatus("") })
     }, 500)
-    return () => clearTimeout(timer)
-  }, [value, accountId, availability])
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [value, accountId, availability, readOnly, demo])
   return <Field data-invalid={Boolean(error)}>
     <FieldLabel htmlFor={id}>Nombre de usuario{required && " *"}</FieldLabel>
     <div className="saas-inline"><Input id={id} name="username" data-validation-field="username" value={value} onChange={event => onChange(event.target.value)} placeholder="Elige tu nombre de usuario" autoComplete="username" readOnly={readOnly} aria-invalid={Boolean(error)} aria-describedby={id + "-help" + (error ? " " + id + "-error" : "")} aria-required={required} />

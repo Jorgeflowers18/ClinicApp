@@ -35,14 +35,13 @@ public sealed class AuthController(
     private static readonly Lazy<string> DummyPasswordHash =
         new(() => new PasswordHasher<User>().HashPassword(new User(), Guid.NewGuid().ToString()));
 
-    /// <summary>Inicia sesión con correo y contraseña.</summary>
+    /// <summary>Inicia sesión con el correo o el nombre de usuario, y la contraseña.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Auth)]
     public async Task<ActionResult<LoginResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var email = NormalizeEmail(request.Email);
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+        var user = await FindByIdentifierAsync(request, cancellationToken);
 
         if (user is null)
         {
@@ -56,12 +55,12 @@ public sealed class AuthController(
             return InvalidCredentials();
         }
 
-        // Solo se dice que la cuenta está desactivada si la contraseña era correcta.
-        if (!user.Active)
+        // Solo se dice que la cuenta está desactivada o bloqueada si la contraseña era correcta.
+        if (user.Status != AccountStatuses.Active)
         {
             return Problem(
                 statusCode: StatusCodes.Status403Forbidden,
-                title: "Tu cuenta está desactivada",
+                title: user.Status == AccountStatuses.Blocked ? "Tu cuenta está bloqueada" : "Tu cuenta está desactivada",
                 detail: "Comunícate con el administrador de la clínica.");
         }
 
@@ -176,18 +175,43 @@ public sealed class AuthController(
     }
 
     /// <summary>
-    /// Envía el enlace para restablecer la contraseña. Responde siempre 202, exista o no el correo,
-    /// para no revelar qué cuentas existen.
+    /// Cambia el propio nombre de usuario desde "Mi perfil". Vacío o null lo quita. <c>409</c> si otra cuenta ya
+    /// lo usa. El correo, en cambio, solo lo cambia el admin.
+    /// </summary>
+    [HttpPut("me/username")]
+    [Authorize]
+    public async Task<ActionResult<AuthUserDto>> UpdateUsername(UsernameRequest request, CancellationToken cancellationToken)
+    {
+        var user = await FindCurrentUserAsync(cancellationToken);
+        if (user is null)
+        {
+            return SessionExpired();
+        }
+
+        var username = Usernames.Normalize(request.Username);
+        if (username is not null && await db.Users.AnyAsync(other => other.Username == username && other.Id != user.Id, cancellationToken))
+        {
+            return this.FieldConflict("username", Usernames.Taken);
+        }
+
+        user.Username = username;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return AuthUserDto.FromEntity(user);
+    }
+
+    /// <summary>
+    /// Envía el enlace para restablecer la contraseña al correo de la cuenta (se pide con el correo o con el
+    /// nombre de usuario). Responde siempre 202, exista o no la cuenta, para no revelar qué cuentas existen.
     /// </summary>
     [HttpPost("password-recovery")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Auth)]
     public async Task<IActionResult> PasswordRecovery(PasswordRecoveryRequest request, CancellationToken cancellationToken)
     {
-        var email = NormalizeEmail(request.Email);
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && u.Active, cancellationToken);
+        var user = await FindByIdentifierAsync(request, cancellationToken);
 
-        if (user is not null)
+        if (user is { Active: true })
         {
             // Solo vale el último enlace enviado.
             var link = (await db.CreatePasswordLinkAsync(
@@ -225,6 +249,8 @@ public sealed class AuthController(
 
         resetToken.UsedAt = now;
         resetToken.User.PasswordHash = passwordHasher.HashPassword(resetToken.User, request.Password);
+        // Desde ahora la cuenta deja de estar "pendiente".
+        resetToken.User.PasswordSetAt = now;
         await db.SaveChangesAsync(cancellationToken);
 
         // Si alguien tenía una sesión abierta con la contraseña anterior, se cierra.
@@ -256,6 +282,19 @@ public sealed class AuthController(
     // ───────────── Ayudantes ─────────────
 
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    /// <summary>La cuenta del correo (si el identificador lleva <c>@</c>) o del nombre de usuario, o null.</summary>
+    private Task<User?> FindByIdentifierAsync(AccountIdentifierRequest request, CancellationToken cancellationToken)
+    {
+        if (request.IsEmail)
+        {
+            var email = NormalizeEmail(request.Value);
+            return db.Users.FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+        }
+
+        var username = Usernames.Normalize(request.Value);
+        return db.Users.FirstOrDefaultAsync(u => u.Username == username, cancellationToken);
+    }
 
     /// <summary>
     /// Crea un token de refresh, lo pone en la cookie y devuelve el access token. Con <paramref name="persistent"/>
@@ -323,7 +362,10 @@ public sealed class AuthController(
         Response.Cookies.Delete(RefreshCookieName, RefreshCookieOptions());
 
     private ObjectResult InvalidCredentials() =>
-        Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Correo o contraseña incorrectos");
+        Problem(statusCode: StatusCodes.Status401Unauthorized, title: InvalidCredentialsMessage);
+
+    /// <summary>El mismo mensaje exista o no la cuenta, y se entre con el correo o con el usuario.</summary>
+    public const string InvalidCredentialsMessage = "Correo, usuario o contraseña incorrectos";
 
     private ObjectResult SessionExpired()
     {

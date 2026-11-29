@@ -88,13 +88,9 @@ export const identityService = {
     },
     initial(user: AuthUser): IdentityProfile {
         const saved = this.find(user.id), configured = safeDemoSnapshot().serverStaffSettings?.["frontend-institution-current"]?.[user.id];
-        return saved ? { id: saved.id, firstName: saved.firstName, lastName: saved.lastName, username: saved.username, email: saved.email, phone: saved.phone } : { id: user.id, firstName: (user.profile?.fullName || user.name).split(" ")[0], lastName: (user.profile?.fullName || user.name).split(" ").slice(1).join(" "), username: configured?.username ?? "", email: user.email, phone: "" };
-    },
-    emailForAlias(identifier: string) {
-        if (identifier.includes("@"))
-            return identifier.trim();
-        const data = readDemoData();
-        return data.identities.find(item => normalizeUsername(item.username) === normalizeUsername(identifier))?.email ?? Object.values(data.serverStaffSettings?.["frontend-institution-current"] ?? {}).find(item => item.username && normalizeUsername(item.username) === normalizeUsername(identifier))?.email ?? null;
+        const local = saved ? { id: saved.id, firstName: saved.firstName, lastName: saved.lastName, username: saved.username, email: saved.email, phone: saved.phone } : { id: user.id, firstName: (user.profile?.fullName || user.name).split(" ")[0], lastName: (user.profile?.fullName || user.name).split(" ").slice(1).join(" "), username: configured?.username ?? "", email: user.email, phone: "" };
+        // Con la API, el nombre de usuario y el correo salen de la cuenta (ADM-01); nombres y teléfono siguen en el navegador (ADM-05).
+        return useDemoContext.getState().userId ? local : { ...local, username: user.username ?? "", email: user.email };
     },
     demoLogin(identifier: string) {
         const user = readDemoData().users.find(item => [normalizeUsername(item.username), item.email.toLowerCase()].includes(normalizeUsername(identifier)));

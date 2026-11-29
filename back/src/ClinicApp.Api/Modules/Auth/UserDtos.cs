@@ -4,17 +4,27 @@ namespace ClinicApp.Api.Modules.Auth;
 
 // ───────────── Lo que sale (gestión de usuarios, solo admin) ─────────────
 
-/// <summary>Cuenta de usuario para la pantalla de administración. Nunca trae la contraseña ni su hash.</summary>
+/// <summary>
+/// Cuenta de usuario para la pantalla de administración. Nunca trae la contraseña ni su hash.
+/// <para><c>Status</c>: <c>active</c>, <c>inactive</c>, <c>blocked</c> o <c>pending</c> (activa, pero todavía no eligió
+/// su contraseña). <c>Active</c> es <c>status</c> activo o pendiente, como antes.</para>
+/// </summary>
 public record UserDto(
     Guid Id,
     string Name,
     string Email,
+    string? Username,
     string Role,
     Guid? ProfessionalId,
     string? ProfessionalName,
     bool Active,
+    string Status,
+    DateTime? PasswordSetAt,
     DateTime CreatedAt,
     DateTime? LastLoginAt);
+
+/// <summary>Respuesta de <c>GET /api/users/username-availability</c>. <c>Message</c> explica por qué no está disponible.</summary>
+public record UsernameAvailabilityDto(bool Available, string? Message);
 
 /// <summary>
 /// Enlace de un solo uso para elegir la contraseña (<c>/restablecer-contrasena?token=…</c>). El token solo
@@ -45,10 +55,36 @@ public class UserCreateRequest
 
     /// <summary>Profesional del catálogo que es esta persona (o null). Un profesional tiene como máximo una cuenta.</summary>
     public Guid? ProfessionalId { get; set; }
+
+    /// <summary>
+    /// Nombre de usuario opcional. Al crear: null o "" = sin usuario. Al editar: null (o no enviarlo) lo deja como
+    /// está y "" lo quita, para que quien solo cambia el nombre no lo borre sin querer.
+    /// </summary>
+    [Username]
+    public string? Username { get; set; }
 }
 
 public class UserUpdateRequest : UserCreateRequest
 {
-    /// <summary>Desactivar en lugar de borrar: la cuenta deja de poder iniciar sesión.</summary>
+    /// <summary>
+    /// Compatibilidad: <c>false</c> desactiva la cuenta. Solo se usa si no llega <see cref="Status"/>.
+    /// </summary>
     public bool Active { get; set; } = true;
+
+    /// <summary><c>active</c>, <c>inactive</c> o <c>blocked</c>. Si no llega, se usa <see cref="Active"/>.</summary>
+    [AllowedValues(null, AccountStatuses.Active, AccountStatuses.Inactive, AccountStatuses.Blocked,
+        ErrorMessage = "Elige un estado válido")]
+    public string? Status { get; set; }
+
+    /// <summary>El estado que pide el request: <see cref="Status"/> o, si no llega, el de <see cref="Active"/>.</summary>
+    public string RequestedStatus => Status ?? (Active ? AccountStatuses.Active : AccountStatuses.Inactive);
+}
+
+/// <summary>
+/// Body opcional de <c>POST /api/users/{id}/password-link</c>. <c>RevokeSessions</c> ("Restablecer acceso") cierra
+/// además las sesiones abiertas de la cuenta.
+/// </summary>
+public class PasswordLinkRequest
+{
+    public bool RevokeSessions { get; set; }
 }

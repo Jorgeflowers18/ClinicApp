@@ -10,8 +10,20 @@ public class User
 
     public string Name { get; set; } = "";
 
+    /// <summary>
+    /// Nombre de usuario para iniciar sesión sin el correo (<see cref="Usernames"/>). Opcional, único y siempre en
+    /// minúsculas.
+    /// </summary>
+    public string? Username { get; set; }
+
     /// <summary>Contraseña cifrada con PasswordHasher (PBKDF2). Nunca se guarda ni se devuelve la contraseña.</summary>
     public string PasswordHash { get; set; } = "";
+
+    /// <summary>
+    /// Cuándo la persona eligió su contraseña con un enlace (o la cuenta se sembró con una). <c>null</c> mientras
+    /// no usa su invitación: la cuenta se muestra como <see cref="AccountStatuses.Pending"/>.
+    /// </summary>
+    public DateTime? PasswordSetAt { get; set; }
 
     /// <summary>Uno de <see cref="Roles"/>.</summary>
     public string Role { get; set; } = Roles.Recepcion;
@@ -22,8 +34,18 @@ public class User
     /// </summary>
     public Guid? ProfessionalId { get; set; }
 
-    /// <summary>Un usuario desactivado no puede iniciar sesión ni renovar su sesión.</summary>
-    public bool Active { get; set; } = true;
+    /// <summary>
+    /// <see cref="AccountStatuses.Active"/>, <see cref="AccountStatuses.Inactive"/> (ya no trabaja en la clínica) o
+    /// <see cref="AccountStatuses.Blocked"/> (suspendida por seguridad). Inactiva y bloqueada no pueden iniciar ni
+    /// renovar la sesión.
+    /// </summary>
+    public string Status { get; set; } = AccountStatuses.Active;
+
+    /// <summary>
+    /// <c>Status == active</c>. Columna generada por la base (solo lectura): las consultas que filtran por cuentas
+    /// activas siguen igual. Se cambia con <see cref="Status"/>, y se actualiza al guardar.
+    /// </summary>
+    public bool Active { get; private set; } = true;
 
     /// <summary>Perfil de "Mi perfil". <c>null</c> hasta que el usuario lo completa en su primer ingreso.</summary>
     public UserProfile? Profile { get; set; }
@@ -97,6 +119,20 @@ public class AccessRequest
     public string Status { get; set; } = AccessRequestStatus.Pendiente;
 
     public DateTime CreatedAt { get; set; }
+}
+
+/// <summary>Estados de una cuenta. Son los valores del frontend (<c>state</c> de la cuenta).</summary>
+public static class AccountStatuses
+{
+    public const string Active = "active";
+    public const string Inactive = "inactive";
+    public const string Blocked = "blocked";
+
+    /// <summary>No se guarda: es una cuenta activa que todavía no eligió su contraseña (<see cref="User.PasswordSetAt"/>).</summary>
+    public const string Pending = "pending";
+
+    /// <summary>Los que se guardan en <c>users.status</c>.</summary>
+    public static readonly IReadOnlyList<string> Stored = [Active, Inactive, Blocked];
 }
 
 public static class AccessRequestStatus

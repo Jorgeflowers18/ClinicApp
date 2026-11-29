@@ -2,14 +2,24 @@ import type { components } from "@/shared/api/schema"
 import { apiGet, apiPost, apiPut } from "@/shared/lib/http"
 
 import type { UsersApi } from "./users.contract"
-import type { ManagedUser, UserFormValues } from "../types/user-admin.types"
+import { accountStatuses, type AccountStatus, type ManagedUser, type UserFormValues } from "../types/user-admin.types"
 
 type UserDto = components["schemas"]["UserDto"]
 type UserCreatedDto = components["schemas"]["UserCreatedDto"]
 type UserUpdateRequest = components["schemas"]["UserUpdateRequest"]
 type PasswordLinkDto = components["schemas"]["PasswordLinkDto"]
+type UsernameAvailabilityDto = components["schemas"]["UsernameAvailabilityDto"]
 
-const toUser = (dto: UserDto): ManagedUser => ({ ...dto, role: dto.role as ManagedUser["role"] })
+const toStatus = (dto: UserDto): AccountStatus =>
+  (accountStatuses as readonly string[]).includes(dto.status) ? dto.status as AccountStatus : dto.active ? "active" : "inactive"
+
+const toUser = (dto: UserDto): ManagedUser => ({
+  ...dto,
+  role: dto.role as ManagedUser["role"],
+  username: dto.username ?? null,
+  status: toStatus(dto),
+  passwordSetAt: dto.passwordSetAt ?? null,
+})
 
 const toRequest = (values: UserFormValues): UserUpdateRequest => ({
   name: values.name.trim(),
@@ -17,6 +27,10 @@ const toRequest = (values: UserFormValues): UserUpdateRequest => ({
   role: values.role,
   professionalId: values.professionalId || null,
   active: values.active,
+  // Sin `username` la API lo conserva (undefined no viaja en el JSON); "" lo quita.
+  ...(values.username !== undefined ? { username: values.username.trim() } : {}),
+  // `pending` no se guarda: la cuenta sigue activa y pendiente hasta que use su enlace.
+  ...(values.status !== undefined ? { status: values.status === "pending" ? "active" : values.status } : {}),
 })
 
 export const httpUsersApi: UsersApi = {
@@ -24,15 +38,21 @@ export const httpUsersApi: UsersApi = {
     return (await apiGet<UserDto[]>("/users", { signal })).map(toUser)
   },
   async create(values) {
-    // Una cuenta nueva siempre empieza activa: `active` no se envía.
-    const { active: _active, ...body } = toRequest(values)
+    // Una cuenta nueva siempre empieza activa (pendiente): `active` y `status` no se envían.
+    const { active: _active, status: _status, ...body } = toRequest(values)
     const dto = await apiPost<UserCreatedDto>("/users", body)
     return { user: toUser(dto.user), passwordLink: dto.passwordLink }
   },
   async update(id, values) {
     return toUser(await apiPut<UserDto>(`/users/${id}`, toRequest(values)))
   },
-  async createPasswordLink(id) {
-    return apiPost<PasswordLinkDto>(`/users/${id}/password-link`)
+  async createPasswordLink(id, options) {
+    return apiPost<PasswordLinkDto>(`/users/${id}/password-link`, options?.revokeSessions ? { revokeSessions: true } : undefined)
+  },
+  async usernameAvailability(username, excludeUserId, signal) {
+    const query = new URLSearchParams({ username: username.trim() })
+    if (excludeUserId) query.set("excludeUserId", excludeUserId)
+    const dto = await apiGet<UsernameAvailabilityDto>(`/users/username-availability?${query}`, { signal })
+    return { available: dto.available, message: dto.message ?? null }
   },
 }

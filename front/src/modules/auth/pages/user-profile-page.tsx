@@ -21,6 +21,8 @@ import { identityService } from "@/modules/saas/services"
 import { assertUsernameAvailable } from "@/modules/saas/adapters/demo-repository"
 import { focusValidationError } from "@/shared/lib/validation-focus"
 import { useDemoContext } from "@/modules/saas/state"
+import { ApiError } from "@/shared/types/common"
+import { useAuthStore } from "../store/auth-store"
 import "@/modules/saas/saas.css"
 
 import styles from "./user-profile-page.module.css"
@@ -33,6 +35,7 @@ export function UserProfilePage() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [identity,setIdentity]=useState(()=>user?identityService.initial(user):{id:"",firstName:"",lastName:"",username:"",email:"",phone:""})
   const [identityErrors,setIdentityErrors]=useState<Record<string,string>>({}),root=useRef<HTMLDivElement>(null),demo=useDemoContext(state=>state.userId)
+  const updateUsername=useAuthStore(state=>state.updateUsername)
 
   if (!user) {
     return null
@@ -43,13 +46,20 @@ export function UserProfilePage() {
     const parsed=(isInitialSetup ? accountIdentitySchema : existingAccountIdentitySchema).safeParse(identity)
     if(!parsed.success){setIdentityErrors(Object.fromEntries(parsed.error.issues.map(issue=>[issue.path[0],issue.message])));focusValidationError(root.current);return}
     try {
-      if (parsed.data.username) assertUsernameAvailable(parsed.data.username,user.id)
+      if (demo && parsed.data.username) assertUsernameAvailable(parsed.data.username,user.id)
+      // Con la API, el nombre de usuario se guarda en la cuenta (ADM-01); si otra cuenta lo usa, llega un 409.
+      if (!demo && parsed.data.username && parsed.data.username.trim().toLowerCase() !== (user.username ?? "")) await updateUsername(parsed.data.username)
       await saveFields()
-      await identityService.save({ id: user.id, ...parsed.data })
-      toast.success(demo?"Perfil de demostración guardado":"Perfil guardado; identificador guardado localmente")
+      // Nombres y teléfono siguen en el navegador hasta ADM-05. Con la API, el usuario no se guarda ahí.
+      await identityService.save({ id: user.id, ...parsed.data, ...(demo ? {} : { username: "" }) })
+      toast.success(demo?"Perfil de demostración guardado":"Perfil guardado")
       const redirectTo = demo ? user.role==="admin"?"/personal-accesos":"/citas" : (location.state as { from?: string } | null)?.from ?? "/"
       navigate(redirectTo, { replace: true })
-    } catch (error) { setSaveError(getErrorMessage(error)) }
+    } catch (error) {
+      const usernameError = error instanceof ApiError ? error.fieldErrors?.find(item => item.field === "username")?.message : undefined
+      if (usernameError) { setIdentityErrors(current => ({ ...current, username: usernameError })); focusValidationError(root.current, "username") }
+      setSaveError(getErrorMessage(error))
+    }
   }
 
   const displayName = profile.fullName.trim()
@@ -162,7 +172,7 @@ export function UserProfilePage() {
 
         <div className={styles.notice}>
           <Info aria-hidden="true" />
-          <div><p>Tu perfil quedará asociado a tu cuenta y se mostrará en la interfaz.</p><p className={styles.persistenceNote}>{demo?"Recorrido de demostración: los cambios se guardan en este navegador.":"El perfil se guarda en tu cuenta; el nombre de usuario y teléfono permanecen en el adaptador local hasta su integración."}</p></div>
+          <div><p>Tu perfil quedará asociado a tu cuenta y se mostrará en la interfaz.</p><p className={styles.persistenceNote}>{demo?"Recorrido de demostración: los cambios se guardan en este navegador.":"El perfil y el nombre de usuario se guardan en tu cuenta; nombres, apellidos y teléfono permanecen en este navegador hasta su integración."}</p></div>
         </div>
       </div>
     </div>

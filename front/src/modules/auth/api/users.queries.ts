@@ -21,7 +21,7 @@ function refresh(user: ManagedUser) {
   queryClient.invalidateQueries({ queryKey: appointmentsKeys.professionals })
   // Si el admin editó su propia cuenta, el encabezado muestra el nombre nuevo.
   useAuthStore.setState((state) => state.user?.id === user.id
-    ? { user: { ...state.user, name: user.name, email: user.email, professionalId: user.professionalId } }
+    ? { user: { ...state.user, name: user.name, email: user.email, username: user.username, professionalId: user.professionalId } }
     : state)
 }
 
@@ -40,5 +40,8 @@ export function useUpdateUser() {
 }
 
 export function useCreatePasswordLink() {
-  return useMutation({ mutationFn: (id: string) => usersApi.createPasswordLink(id) })
+  return useMutation({
+    mutationFn: ({ id, revokeSessions = false }: { id: string; revokeSessions?: boolean }) =>
+      usersApi.createPasswordLink(id, { revokeSessions }),
+  })
 }

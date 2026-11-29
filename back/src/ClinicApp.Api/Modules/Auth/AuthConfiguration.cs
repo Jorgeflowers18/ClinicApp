@@ -9,10 +9,21 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     public void Configure(EntityTypeBuilder<User> builder)
     {
         builder.ToTable("users", table =>
-            table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')"));
+        {
+            table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')");
+            table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'blocked')");
+        });
 
         builder.Property(u => u.Email).HasMaxLength(254);
         builder.HasIndex(u => u.Email).IsUnique();
+
+        // Se guarda en minúsculas (Usernames.Normalize): el índice único ya no distingue mayúsculas.
+        builder.Property(u => u.Username).HasMaxLength(Usernames.MaxLength);
+        builder.HasIndex(u => u.Username).IsUnique().HasFilter("username IS NOT NULL");
+
+        builder.Property(u => u.Status).HasMaxLength(10).HasDefaultValue(AccountStatuses.Active);
+        // Solo lectura: la calcula la base desde status.
+        builder.Property(u => u.Active).HasComputedColumnSql("status = 'active'", stored: true);
 
         builder.Property(u => u.Name).HasMaxLength(120);
         builder.Property(u => u.PasswordHash).HasMaxLength(200);

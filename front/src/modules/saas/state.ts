@@ -66,7 +66,7 @@ export function useSaasData() {
 export function useSessionUser(): AuthUser | null {
     const real = useAuthStore(state => state.user), demoId = useDemoContext(state => state.userId), data = useSaasData();
     const demo = data.users.find(item => item.id === demoId);
-    return demoId ? demo && demo.hasAccount !== false && !["blocked", "inactive"].includes(demo.state) ? { id: demo.id, name: nameOf(demo), email: demo.email, role: isInstitutionAdministrator(demo, data, useDemoContext.getState().organizationId) ? "admin" : demo.roles[0] ?? "recepcion", professionalId: demo.professionalId, profile: demo.profile } : null : real;
+    return demoId ? demo && demo.hasAccount !== false && !["blocked", "inactive"].includes(demo.state) ? { id: demo.id, name: nameOf(demo), email: demo.email, username: demo.username || null, role: isInstitutionAdministrator(demo, data, useDemoContext.getState().organizationId) ? "admin" : demo.roles[0] ?? "recepcion", professionalId: demo.professionalId, profile: demo.profile } : null : real;
 }
 export function currentActor() {
     const id = useDemoContext.getState().userId;

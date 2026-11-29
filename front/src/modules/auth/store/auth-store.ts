@@ -17,6 +17,8 @@ interface AuthState {
   user: AuthUser | null
   setSession: (token: string, user: AuthUser) => void
   updateUserProfile: (profile: UserProfile) => Promise<void>
+  /** Guarda el propio nombre de usuario en la API ("" lo quita). */
+  updateUsername: (username: string) => Promise<void>
   clearSession: () => void
 }
 
@@ -35,6 +37,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!user) throw new Error("Inicia sesión para guardar el perfil.")
     const updated = await authApi.updateProfile(profile)
     // Si mientras tanto se cerró o cambió la sesión, no se revive.
+    if (get().user?.id === user.id) set({ user: updated })
+  },
+  updateUsername: async (username) => {
+    const { user } = get()
+    if (!user) throw new Error("Inicia sesión para guardar el nombre de usuario.")
+    const updated = await authApi.updateUsername(username)
     if (get().user?.id === user.id) set({ user: updated })
   },
   clearSession: () => {

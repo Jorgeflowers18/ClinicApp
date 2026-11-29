@@ -17,9 +17,8 @@ export function useLogin(demo = false) {
   return useMutation({
     mutationFn: async (values: LoginFormValues) => {
       if(demo){if(values.password!=="Demo12345!")throw new ApiError("En la demostración utiliza la clave pública Demo12345!.",401);const user=identityService.demoLogin(values.email);useDemoContext.getState().enter(user.id);return null}
-      const email=identityService.emailForAlias(values.email)
-      if(!email)throw new ApiError("No se pudo iniciar sesión con este identificador. También puedes utilizar tu correo.",401)
-      return authApi.login({...values,email})
+      // La API acepta el correo o el nombre de usuario: ya no se traduce el usuario a correo en el navegador.
+      return authApi.login(values)
     },
     onSuccess: (data) => {
       if(data)setSession(data.accessToken, data.user)
@@ -44,7 +43,7 @@ export function useLogout() {
 }
 
 export function usePasswordRecovery(demo = false) {
-  return useMutation({ mutationFn: async (identifier: string) => {if(demo)return;const email=identityService.emailForAlias(identifier);if(email)await authApi.requestPasswordRecovery(email)} })
+  return useMutation({ mutationFn: async (identifier: string) => {if(demo)return;await authApi.requestPasswordRecovery(identifier)} })
 }
 
 export function usePasswordReset() {

@@ -43,6 +43,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // El envío automático no corre solo durante las pruebas: cada prueba llama a RunOnceAsync cuando lo necesita.
         builder.UseSetting("Notifications:DispatchIntervalSeconds", "3600");
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        // Las pruebas inician sesión decenas de veces por minuto desde la misma IP: sin esto chocarían con el
+        // límite de 20 intentos por minuto (RateLimits.Auth) y fallarían con 429 según el orden de ejecución.
+        builder.UseSetting("RateLimits:AuthPerMinute", "1000");
     }
 
     public async Task InitializeAsync()

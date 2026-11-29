@@ -18,6 +18,7 @@ export const toAuthUser = (dto: AuthUserDto): AuthUser => ({
   id: dto.id,
   name: dto.name,
   email: dto.email,
+  username: dto.username ?? null,
   role: toRole(dto.role),
   professionalId: dto.professionalId,
   profile: dto.profile && { ...dto.profile, avatarImage: dto.profile.avatarImage ?? null },
@@ -30,8 +31,8 @@ const toLoginResponse = (dto: LoginResponseDto): LoginResponse => ({
 })
 
 export const httpAuthApi: AuthApi = {
-  async login(values) {
-    return toLoginResponse(await apiPost<LoginResponseDto>("/auth/login", values))
+  async login({ email: identifier, password, rememberMe }) {
+    return toLoginResponse(await apiPost<LoginResponseDto>("/auth/login", { identifier: identifier.trim(), password, rememberMe }))
   },
   async refresh() {
     try {
@@ -48,8 +49,11 @@ export const httpAuthApi: AuthApi = {
     const avatarImage = await fitImage(profile.avatarImage, avatarLimits)
     return toAuthUser(await apiPut<AuthUserDto>("/auth/me/profile", { ...profile, avatarImage }))
   },
-  async requestPasswordRecovery(email) {
-    await apiPost("/auth/password-recovery", { email })
+  async updateUsername(username) {
+    return toAuthUser(await apiPut<AuthUserDto>("/auth/me/username", { username: username.trim() }))
+  },
+  async requestPasswordRecovery(identifier) {
+    await apiPost("/auth/password-recovery", { identifier: identifier.trim() })
   },
   async resetPassword(token, password) {
     await apiPost("/auth/password-reset", { token, password })

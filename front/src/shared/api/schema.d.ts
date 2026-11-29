@@ -2719,6 +2719,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/me/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UsernameRequest"];
+                    "text/json": components["schemas"]["UsernameRequest"];
+                    "application/*+json": components["schemas"]["UsernameRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuthUserDto"];
+                        "application/json": components["schemas"]["AuthUserDto"];
+                        "text/json": components["schemas"]["AuthUserDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/password-recovery": {
         parameters: {
             query?: never;
@@ -2900,6 +2943,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/username-availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    username?: string;
+                    excludeUserId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["UsernameAvailabilityDto"];
+                        "application/json": components["schemas"]["UsernameAvailabilityDto"];
+                        "text/json": components["schemas"]["UsernameAvailabilityDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}": {
         parameters: {
             query?: never;
@@ -2963,7 +3046,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["PasswordLinkRequest"];
+                    "text/json": null | components["schemas"]["PasswordLinkRequest"];
+                    "application/*+json": null | components["schemas"]["PasswordLinkRequest"];
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -3700,6 +3789,7 @@ export interface components {
             id: string;
             name: string;
             email: string;
+            username: null | string;
             role: string;
             /** Format: uuid */
             professionalId: null | string;
@@ -4148,9 +4238,12 @@ export interface components {
         };
         JsonElement: unknown;
         LoginRequest: {
-            email: string;
             password: string;
             rememberMe?: boolean;
+            identifier?: null | string;
+            email?: null | string;
+            value?: null | string;
+            isEmail?: boolean;
         };
         LoginResponse: {
             accessToken: string;
@@ -4248,8 +4341,14 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        PasswordLinkRequest: {
+            revokeSessions?: boolean;
+        };
         PasswordRecoveryRequest: {
-            email: string;
+            identifier?: null | string;
+            email?: null | string;
+            value?: null | string;
+            isEmail?: boolean;
         };
         PasswordResetRequest: {
             token: string;
@@ -4768,21 +4867,33 @@ export interface components {
             role: string;
             /** Format: uuid */
             professionalId?: null | string;
+            username?: null | string;
         };
         UserDto: {
             /** Format: uuid */
             id: string;
             name: string;
             email: string;
+            username: null | string;
             role: string;
             /** Format: uuid */
             professionalId: null | string;
             professionalName: null | string;
             active: boolean;
+            status: string;
+            /** Format: date-time */
+            passwordSetAt: null | string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             lastLoginAt: null | string;
+        };
+        UsernameAvailabilityDto: {
+            available: boolean;
+            message: null | string;
+        };
+        UsernameRequest: {
+            username?: null | string;
         };
         UserProfileDto: {
             fullName: string;
@@ -4802,11 +4913,14 @@ export interface components {
         };
         UserUpdateRequest: {
             active?: boolean;
+            status?: null | string;
+            requestedStatus?: null | string;
             name: string;
             email: string;
             role: string;
             /** Format: uuid */
             professionalId?: null | string;
+            username?: null | string;
         };
         Vitals: {
             bloodPressure?: string;

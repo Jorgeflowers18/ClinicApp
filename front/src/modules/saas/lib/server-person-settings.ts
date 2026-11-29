@@ -6,7 +6,9 @@ export function serverPersonSettings(data:SaasData,scope:string,person:ServerPer
  const values:Partial<StaffSettings>={...saved["professional:"+person.professional?.id],...saved[person.id]}
  return {...values,accessRoleIds:values.accessRoleIds??[],professionalTypeId:values.professionalTypeId??null}
 }
-export function serverAccountState(user:{active:boolean;lastLoginAt?:string|null},settings:StaffSettings):AccountState {
+/** Estado de la cuenta. Con `status` de la API (ADM-01) manda ese; lo guardado en el navegador queda para datos viejos. */
+export function serverAccountState(user:{active:boolean;status?:AccountState;lastLoginAt?:string|null},settings:StaffSettings):AccountState {
+ if(user.status)return user.status
  if(!user.active)return settings.state==="blocked"?"blocked":"inactive"
  if(settings.state==="pending"&&user.lastLoginAt&&(!settings.accessConfiguredAt||user.lastLoginAt>settings.accessConfiguredAt))return "active"
  return settings.state??"active"

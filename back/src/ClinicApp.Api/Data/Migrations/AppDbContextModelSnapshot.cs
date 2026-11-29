@@ -408,8 +408,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnName("id");
 
                     b.Property<bool>("Active")
+                        .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("boolean")
-                        .HasColumnName("active");
+                        .HasColumnName("active")
+                        .HasComputedColumnSql("status = 'active'", true);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -437,6 +439,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("password_hash");
 
+                    b.Property<DateTime?>("PasswordSetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("password_set_at");
+
                     b.Property<Guid?>("ProfessionalId")
                         .HasColumnType("uuid")
                         .HasColumnName("professional_id");
@@ -446,6 +452,19 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("role");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("username");
 
                     b.HasKey("Id")
                         .HasName("pk_users");
@@ -459,9 +478,16 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDatabaseName("ix_users_professional_id")
                         .HasFilter("professional_id IS NOT NULL");
 
+                    b.HasIndex("Username")
+                        .IsUnique()
+                        .HasDatabaseName("ix_users_username")
+                        .HasFilter("username IS NOT NULL");
+
                     b.ToTable("users", null, t =>
                         {
                             t.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')");
+
+                            t.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'blocked')");
                         });
                 });
 

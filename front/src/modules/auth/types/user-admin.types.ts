@@ -4,18 +4,37 @@ import { roles, type Role } from "./auth.types"
 
 export const roleLabels: Record<Role, string> = { admin: "Administrador", recepcion: "Recepción", medico: "Personal médico" }
 
+/**
+ * Estado de la cuenta en la API. `pending` no se guarda: es una cuenta activa que todavía no eligió su contraseña
+ * con el enlace. Son los mismos valores que `AccountState` de la pantalla de accesos.
+ */
+export const accountStatuses = ["active", "inactive", "blocked", "pending"] as const
+export type AccountStatus = (typeof accountStatuses)[number]
+
 /** Cuenta de usuario en la pantalla de administración (`GET /users`, solo admin). */
 export interface ManagedUser {
   id: string
   name: string
   email: string
+  /** Nombre de usuario para iniciar sesión, o `null`. */
+  username: string | null
   role: Role
   professionalId: string | null
   /** Nombre del profesional vinculado, o `null`. */
   professionalName: string | null
+  /** `status` activo o pendiente (compatibilidad). */
   active: boolean
+  status: AccountStatus
+  /** Cuándo eligió su contraseña; `null` mientras está pendiente. */
+  passwordSetAt: string | null
   createdAt: string
   lastLoginAt: string | null
+}
+
+/** Respuesta de `GET /users/username-availability`. `message` explica por qué no está disponible. */
+export interface UsernameAvailability {
+  available: boolean
+  message: string | null
 }
 
 /** Enlace de un solo uso para elegir la contraseña. Solo llega en la respuesta que lo crea. */
@@ -32,4 +51,8 @@ export const userSchema = z.object({
   professionalId: z.string(),
   active: z.boolean(),
 })
-export type UserFormValues = z.infer<typeof userSchema>
+/**
+ * `username`: sin enviarlo, la API lo conserva; `""` lo quita. `status`: si se envía, manda sobre `active`
+ * (`pending` se envía como `active`: la cuenta sigue pendiente hasta que use su enlace).
+ */
+export type UserFormValues = z.infer<typeof userSchema> & { username?: string; status?: AccountStatus }

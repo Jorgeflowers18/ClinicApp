@@ -43,7 +43,7 @@ Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md
 | `inventory`: leer insumos (`GET /inventory/items` y `GET /inventory/items/:id`) | los tres |
 | `inventory`: todo lo demás | `admin`, `recepcion` |
 | `patients` | los tres; dar de baja: `admin` y `recepcion`; reactivar: `admin` |
-| `users` | `admin` |
+| `users` | `admin`; disponibilidad del nombre de usuario: los tres |
 | `professionals`, `rooms` | leer: los tres; crear y editar: `admin` |
 | `appointments`, `schedule-blocks` | los tres |
 | `clinical-history` | `admin`, `medico` |
@@ -107,10 +107,12 @@ La respuesta tiene esta forma:
 | `POST` | `/api/auth/logout` | público (cookie) | `204` |
 | `GET` | `/api/auth/me` | con sesión | `200` usuario |
 | `PUT` | `/api/auth/me/profile` | con sesión | `200` usuario |
+| `PUT` | `/api/auth/me/username` | con sesión | `200` usuario |
 | `POST` | `/api/auth/password-recovery` | público | `202` |
 | `POST` | `/api/auth/password-reset` | público | `204` |
 | `POST` | `/api/auth/access-requests` | público | `202` |
 | `GET` | `/api/users` | admin | `200` lista |
+| `GET` | `/api/users/username-availability` | con sesión | `200` `{ available, message }` |
 | `POST` | `/api/users` | admin | `201` usuario + enlace |
 | `PUT` | `/api/users/:id` | admin | `200` |
 | `POST` | `/api/users/:id/password-link` | admin | `200` enlace |
@@ -214,6 +216,7 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
   "id": "0199…",
   "name": "Ana Morales",
   "email": "admin@clinica.com",
+  "username": "admin",
   "role": "admin",
   "professionalId": "0199…",
   "profile": {
@@ -227,12 +230,13 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 }
 ```
 
-`profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
+`username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
 
 ### `POST /api/auth/login` — público
 
-**Body:** `{ "email": "...", "password": "...", "rememberMe": false }`.
-- `email`: obligatorio, correo válido, hasta 254 caracteres. No distingue mayúsculas.
+**Body:** `{ "identifier": "...", "password": "...", "rememberMe": false }`.
+- `identifier`: el correo o el nombre de usuario, hasta 254 caracteres. Si lleva `@` se busca por correo; si no, por usuario. No distingue mayúsculas. Vacío: `400` `errors.identifier` "Ingresa tu usuario o correo electrónico".
+- `email`: **compatibilidad**, se acepta en lugar de `identifier` (correo válido). Si llegan los dos, manda `identifier`.
 - `password`: obligatoria, hasta 128 caracteres.
 - `rememberMe`: opcional, `false` por defecto. Ver "Renovación" en § Sesión.
 
@@ -240,8 +244,8 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 
 **Errores:**
 - `400`: validación.
-- `401` "Correo o contraseña incorrectos": el mismo mensaje y el mismo tiempo de respuesta exista o no el correo.
-- `403` "Tu cuenta está desactivada": solo si la contraseña era correcta.
+- `401` "Correo, usuario o contraseña incorrectos": el mismo mensaje y el mismo tiempo de respuesta exista o no la cuenta, se haya entrado con el correo o con el usuario.
+- `403` "Tu cuenta está desactivada" o "Tu cuenta está bloqueada", con el detalle "Comunícate con el administrador de la clínica.": solo si la contraseña era correcta.
 - `429`: demasiados intentos.
 
 ### `POST /api/auth/refresh` — público, usa la cookie
@@ -273,11 +277,24 @@ Guarda "Mi perfil" y devuelve `200` con el `AuthUser` actualizado.
 - `avatarColor`: `#RRGGBB`.
 - `avatarImage`: `null`, o una data URL PNG, JPG, WebP o GIF de hasta 400 000 caracteres (~300 KB).
 
+### `PUT /api/auth/me/username`
+
+Cambia el propio nombre de usuario desde "Mi perfil" y devuelve `200` con el `AuthUser` actualizado. El correo, en cambio, solo lo cambia el admin.
+
+**Body:** `{ "username": "crios" }`. Vacío o `null` lo quita.
+
+**Reglas del nombre de usuario** (las mismas de `usernameSchema` del frontend), en este endpoint y en `/api/users`:
+- de 3 a 30 caracteres, empieza con una letra y solo lleva letras sin tilde, números, `.`, `_` y `-` (nunca `@`);
+- no puede ser `root`, `system`, `support`, `api`, `null`, `undefined` ni `clinicapp`;
+- se guarda en minúsculas: `CRios` y `crios` son el mismo.
+
+**Errores:** `400` `errors.username` con el mensaje del formato; `409` `errors.username` "Este nombre de usuario ya está en uso".
+
 ### `POST /api/auth/password-recovery` — público
 
-**Body:** `{ "email": "..." }`. Responde **siempre `202`**, exista o no la cuenta, para no revelar qué correos están registrados.
+**Body:** `{ "identifier": "..." }`, el correo o el nombre de usuario (o `{ "email": "..." }`, por compatibilidad). Responde **siempre `202`**, exista o no la cuenta, para no revelar qué cuentas están registradas.
 
-Si la cuenta existe y está activa:
+Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 - Se genera un enlace de un solo uso, válido 60 minutos: `{Auth:FrontendBaseUrl}/restablecer-contrasena?token=...`.
 - Pedir uno nuevo invalida los anteriores.
 - **Envío:** hoy solo se escribe en el log, y solo en desarrollo. Falta un proveedor de correo real.
@@ -288,7 +305,7 @@ Si la cuenta existe y está activa:
 - `token`: hasta 100 caracteres.
 - `password`: de 8 a 128 caracteres.
 
-**`204`:** fija la contraseña y cierra todas las sesiones del usuario.
+**`204`:** fija la contraseña, guarda cuándo (`passwordSetAt`: la cuenta deja de estar `pending`) y cierra todas las sesiones del usuario.
 
 **Error:** `400` "El enlace no es válido o ya expiró", con el detalle "Solicita uno nuevo desde «Recuperar contraseña»."
 
@@ -304,29 +321,47 @@ Si la cuenta existe y está activa:
 
 ### Gestión de usuarios (`users`) — solo admin
 
-Recepción y el médico reciben `403`. Las cuentas no se borran: se desactivan.
+Recepción y el médico reciben `403`, salvo en la disponibilidad del nombre de usuario. Las cuentas no se borran: se desactivan.
 
-**Usuario:** `{ id, name, email, role, professionalId, professionalName, active, createdAt, lastLoginAt }`. Nunca trae la contraseña ni su hash. `professionalName` es el nombre del profesional vinculado, o `null`.
+**Usuario:** `{ id, name, email, username, role, professionalId, professionalName, active, status, passwordSetAt, createdAt, lastLoginAt }`. Nunca trae la contraseña ni su hash. `professionalName` es el nombre del profesional vinculado, o `null`.
+
+**Estado (`status`):**
+
+| Valor | Qué es | ¿Inicia sesión? |
+|---|---|---|
+| `pending` | Activa, pero todavía no eligió su contraseña con el enlace (`passwordSetAt` es `null`). No se guarda: se calcula. | No tiene contraseña |
+| `active` | Activa y con contraseña | Sí |
+| `inactive` | Desactivada: la persona ya no trabaja en la clínica | No: `403` "Tu cuenta está desactivada" |
+| `blocked` | Bloqueada por seguridad, de forma temporal | No: `403` "Tu cuenta está bloqueada" |
+
+`active` sigue llegando por compatibilidad: es `true` con `pending` y `active`.
 
 | Endpoint | Respuesta |
 |---|---|
 | `GET /api/users` | `200` todas las cuentas, también las inactivas, sin paginar, por nombre |
+| `GET /api/users/username-availability?username=…&excludeUserId=…` | `200` `{ available, message }` |
 | `POST /api/users` | `201` `{ user, passwordLink: { url, expiresAt } }` |
 | `PUT /api/users/:id` | `200` usuario |
 | `POST /api/users/:id/password-link` | `200` `{ url, expiresAt }` |
 
-**Body de `POST` y `PUT`:** `{ name, email, role, professionalId }`, y en `PUT` además `active`.
+**Disponibilidad del nombre de usuario:** para cualquier sesión (la usan "Gestionar acceso" y "Mi perfil"). `available: false` con `message` si el formato no es válido (el mensaje del formato), si está vacío o si otra cuenta lo usa ("Este nombre de usuario ya está en uso"); `available: true` con `message: null` si está libre. `excludeUserId` es la cuenta que se está editando (su propio usuario no cuenta como ocupado). Para quien no es admin, la cuenta excluida es siempre la suya.
+
+**Body de `POST` y `PUT`:** `{ name, email, username, role, professionalId }`, y en `PUT` además `status` (o `active`).
 - `name`: obligatorio, de 3 a 120.
 - `email`: obligatorio, válido, hasta 254. Se guarda en minúsculas. Repetido (sin distinguir mayúsculas): `409` `errors.email` "Ya existe una cuenta con ese correo".
+- `username`: opcional, con las reglas de `PUT /api/auth/me/username`. Formato inválido: `400` `errors.username`. Repetido (sin distinguir mayúsculas): `409` `errors.username` "Este nombre de usuario ya está en uso". **En el `PUT`, `null` o no enviarlo lo deja como está, y `""` lo quita**, para que quien solo cambia el nombre no lo borre sin querer.
 - `role`: `admin`, `recepcion` o `medico`. Otro: `400` `errors.role` "Elige un rol válido".
 - `professionalId`: opcional. Inexistente: `400` `errors.professionalId`. Ya vinculado a otra cuenta: `409` `errors.professionalId` "Ese profesional ya tiene una cuenta". `null` desvincula.
+- `status` (solo `PUT`): `active`, `inactive` o `blocked`. Otro (también `pending`): `400` `errors.status`. Si no llega, se usa `active` (`true` → `active`, `false` → `inactive`), como antes.
 
-**Contraseña:** una cuenta nueva no tiene contraseña usable. El `url` (`<FrontendBaseUrl>/restablecer-contrasena?token=…`) es de un solo uso, vale `Auth:InvitationHours` (72 horas) y se usa con `POST /api/auth/password-reset`. El admin se lo pasa a la persona mientras no haya proveedor de correo. Generar un enlace nuevo invalida el anterior. Una cuenta desactivada: `409` `errors.active`, y tampoco puede usar un enlace que ya tenía.
+**Contraseña:** una cuenta nueva no tiene contraseña usable y queda `pending`. El `url` (`<FrontendBaseUrl>/restablecer-contrasena?token=…`) es de un solo uso, vale `Auth:InvitationHours` (72 horas) y se usa con `POST /api/auth/password-reset`. El admin se lo pasa a la persona mientras no haya proveedor de correo. Generar un enlace nuevo invalida el anterior. Una cuenta desactivada o bloqueada: `409` `errors.active`, y tampoco puede usar un enlace que ya tenía.
+
+**Body opcional de `password-link`:** `{ "revokeSessions": true }` además cierra las sesiones abiertas de la cuenta. Es "Restablecer acceso" en el frontend; "Reenviar invitación" y "Solicitar cambio de contraseña" lo mandan sin body (o con `false`).
 
 **Reglas del `PUT`:**
-- El admin no puede desactivarse ni quitarse el rol a sí mismo: `409` `errors.active` "No puedes desactivar tu propia cuenta" o `errors.role` "No puedes quitarte el rol de administrador".
-- Siempre queda al menos un admin activo: `409` "Debe quedar al menos un administrador activo". Con la regla anterior solo se alcanza si quien llama ya perdió el rol y su access token aún no vence.
-- Desactivar o cambiar el rol cierra las sesiones de esa cuenta (revoca sus tokens de refresh). El access token que ya tenga sigue valiendo hasta 15 minutos (decisión aceptada).
+- El admin no puede desactivarse, bloquearse ni quitarse el rol a sí mismo: `409` "No puedes desactivar tu propia cuenta", "No puedes bloquear tu propia cuenta" (en `errors.status`, o en `errors.active` si se mandó `active`) o `errors.role` "No puedes quitarte el rol de administrador".
+- Siempre queda al menos un admin activo: `409` "Debe quedar al menos un administrador activo". Bloquear cuenta igual que desactivar. Con la regla anterior solo se alcanza si quien llama ya perdió el rol y su access token aún no vence.
+- Desactivar, bloquear o cambiar el rol cierra las sesiones de esa cuenta (revoca sus tokens de refresh). El access token que ya tenga sigue valiendo hasta 15 minutos (decisión aceptada).
 
 ## 5. `treatments`
 
@@ -990,7 +1025,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | Módulo | Responsable | Estado |
 |---|---|---|
 | Base (errores, paginación, salud, CORS, configuración, logs) | Jorge Flores | ✅ Hecho |
-| `auth` | Jorge Flores | ✅ Endpoints hechos. Gestión de usuarios hecha (`api/users`). Faltan el proveedor de correo, la revisión de solicitudes de acceso y la limpieza de tokens viejos. |
+| `auth` | Jorge Flores | ✅ Endpoints hechos. Gestión de usuarios hecha (`api/users`), con nombre de usuario y estados de cuenta (ADM-01). Faltan el proveedor de correo, la revisión de solicitudes de acceso y la limpieza de tokens viejos. |
 | `treatments` | Jorge Flores | ✅ Catálogo, insumos y tratamientos realizados |
 | `inventory` | Jorge Flores | ✅ Los 18 endpoints |
 | `clinical-history` | Jorge Flores | ✅ Los 7 endpoints de la historia, con versiones, adjuntos y referencias, , el registro de la atención en una transacción y los 9 del archivo clínico. |
