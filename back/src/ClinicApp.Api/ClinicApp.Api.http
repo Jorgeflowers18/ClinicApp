@@ -126,15 +126,46 @@ Content-Type: application/json
   "password": "una-clave-nueva"
 }
 
-### Solicitud de acceso
+### Solicitud de acceso (siempre 202; el mismo correo actualiza su solicitud abierta)
 POST {{api}}/auth/access-requests
 Content-Type: application/json
 
 {
   "email": "nueva@clinica.com",
   "fullName": "Nueva Persona",
+  "firstName": "Nueva",
+  "lastName": "Persona",
+  "requestedUsername": "npersona",
   "institution": "Clínica Dental",
   "message": "Hola, soy la nueva asistente."
+}
+
+### Solicitudes de acceso (admin): status pending | reviewed | approved | rejected | created
+# @name solicitudes
+GET {{api}}/access-requests?search=nueva
+Authorization: Bearer {{token}}
+
+### Aprobar la primera solicitud del listado
+PATCH {{api}}/access-requests/{{solicitudes.response.body.$[0].id}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "approved"
+}
+
+### Crear la cuenta desde la solicitud aprobada (la deja en "created")
+POST {{api}}/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Nueva Persona",
+  "email": "nueva@clinica.com",
+  "username": "npersona",
+  "role": "recepcion",
+  "professionalId": null,
+  "accessRequestId": "{{solicitudes.response.body.$[0].id}}"
 }
 
 ### Cerrar sesión (invalida la cookie de refresh)

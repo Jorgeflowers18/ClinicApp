@@ -128,8 +128,17 @@ public class PasswordResetRequest
     public string Password { get; set; } = "";
 }
 
-public class AccessRequestRequest
+public class AccessRequestRequest : IValidatableObject
 {
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        // El nombre completo se arma con los dos y se guarda en 120 caracteres.
+        if ($"{FirstName?.Trim()} {LastName?.Trim()}".Trim().Length > 120)
+        {
+            yield return new ValidationResult("Nombres y apellidos: máximo 120 caracteres en total", ["lastName"]);
+        }
+    }
+
     [Required(ErrorMessage = "El correo es obligatorio")]
     [EmailAddress(ErrorMessage = "Ingresa un correo válido")]
     [MaxLength(254, ErrorMessage = "Máximo 254 caracteres")]
@@ -138,6 +147,17 @@ public class AccessRequestRequest
     [Required(ErrorMessage = "El nombre completo es obligatorio")]
     [MaxLength(120, ErrorMessage = "Máximo 120 caracteres")]
     public string FullName { get; set; } = "";
+
+    /// <summary>Opcional. Si llega, el nombre completo se arma con nombres y apellidos.</summary>
+    [MaxLength(80, ErrorMessage = "Máximo 80 caracteres")]
+    public string? FirstName { get; set; }
+
+    [MaxLength(80, ErrorMessage = "Máximo 80 caracteres")]
+    public string? LastName { get; set; }
+
+    /// <summary>Nombre de usuario que propone. Se valida el formato, pero no se reserva.</summary>
+    [Username]
+    public string? RequestedUsername { get; set; }
 
     [MaxLength(160, ErrorMessage = "Máximo 160 caracteres")]
     public string? Institution { get; set; }

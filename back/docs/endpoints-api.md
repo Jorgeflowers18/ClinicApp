@@ -44,6 +44,7 @@ Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md
 | `inventory`: todo lo demás | `admin`, `recepcion` |
 | `patients` | los tres; dar de baja: `admin` y `recepcion`; reactivar: `admin` |
 | `users` | `admin`; disponibilidad del nombre de usuario: los tres |
+| `access-requests` | `admin` (el envío público, `POST /auth/access-requests`, sin sesión) |
 | `professionals`, `rooms` | leer: los tres; crear y editar: `admin` |
 | `appointments`, `schedule-blocks` | los tres |
 | `clinical-history` | `admin`, `medico` |
@@ -111,6 +112,9 @@ La respuesta tiene esta forma:
 | `POST` | `/api/auth/password-recovery` | público | `202` |
 | `POST` | `/api/auth/password-reset` | público | `204` |
 | `POST` | `/api/auth/access-requests` | público | `202` |
+| `GET` | `/api/access-requests` | admin | `200` lista |
+| `PATCH` | `/api/access-requests/:id/status` | admin | `200` |
+| `POST` | `/api/access-requests/:id/link` | admin | `200` |
 | `GET` | `/api/users` | admin | `200` lista |
 | `GET` | `/api/users/username-availability` | con sesión | `200` `{ available, message }` |
 | `POST` | `/api/users` | admin | `201` usuario + enlace |
@@ -312,13 +316,56 @@ Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 
 ### `POST /api/auth/access-requests` — público
 
-**Body:** `{ email, fullName, institution, message }`.
-- `email`: obligatorio, válido, hasta 254.
-- `fullName`: obligatorio, hasta 120.
+**Body:** `{ email, fullName, firstName, lastName, requestedUsername, institution, message }`.
+- `email`: obligatorio, válido, hasta 254. Se guarda en minúsculas.
+- `fullName`: obligatorio, hasta 120. Si llega `firstName`, el nombre completo se arma con `firstName` y `lastName` (los dos juntos, hasta 120: si no, `400` `errors.lastName`).
+- `firstName` y `lastName`: opcionales, hasta 80. Sin ellos, se toman de `fullName` (primera palabra como nombres y el resto como apellidos).
+- `requestedUsername`: opcional, con las reglas del nombre de usuario (`400` `errors.requestedUsername`). Se guarda en minúsculas, pero **no se reserva**: la disponibilidad se comprueba al crear la cuenta.
 - `institution`: hasta 160.
 - `message`: hasta 1000.
 
-**`202`:** la solicitud queda guardada como `pendiente`. Todavía no hay pantalla ni endpoint para revisarlas.
+**`202`, siempre, sin cuerpo:** exista o no una solicitud o una cuenta con ese correo.
+- **Una sola solicitud abierta por correo** (índice único `ix_access_requests_open_email`). Si el correo ya tiene una que no está en `created`, se actualiza (nombres, usuario propuesto, institución y mensaje) y vuelve a `pending`, sin crear otra. Si la anterior ya tiene cuenta (`created`), se crea una nueva.
+- Dos envíos simultáneos del mismo correo dejan una sola solicitud.
+
+### Revisión de solicitudes (`access-requests`) — solo admin
+
+Recepción y el médico reciben `403`.
+
+**Solicitud:** `{ id, firstName, lastName, fullName, email, requestedUsername, institution, message, status, createdAt, updatedAt, reviewedAt, reviewedByName, suggestedUserId, suggestedProfessionalId, linkedUserId, linkedUserName }`.
+- `reviewedAt` y `reviewedByName`: el último cambio de estado hecho por un admin, y quién.
+- `suggestedUserId` o `suggestedProfessionalId`: la persona que el admin eligió al aprobar (una cuenta, o un profesional que todavía no tiene cuenta). Es una anotación: no vincula.
+- `linkedUserId` y `linkedUserName`: la cuenta creada o vinculada (solo con `created`).
+
+**Estados (`status`) y cambios permitidos con `PATCH …/status`:**
+
+| Desde | Hacia |
+|---|---|
+| `pending` | `reviewed`, `approved` o `rejected` |
+| `reviewed` | `approved` o `rejected` |
+| `approved` | `approved` (para cambiar la persona elegida) o `rejected` |
+| `rejected` | `reviewed` ("Volver a revisar") |
+| `created` | ninguno: es final |
+
+Cualquier otro cambio: `409` `errors.status`. A `created` solo se llega creando o vinculando la cuenta, siempre con la solicitud en `approved`.
+
+| Endpoint | Respuesta |
+|---|---|
+| `GET /api/access-requests?status=&search=` | `200` lista, de la última actualizada a la más antigua, sin paginar. `search` busca en el nombre (sin distinguir tildes ni mayúsculas), el correo y el usuario propuesto. Un `status` desconocido: `400` `errors.status`. |
+| `PATCH /api/access-requests/:id/status` | `200` solicitud. Body `{ status, suggestedUserId?, suggestedProfessionalId? }`. |
+| `POST /api/access-requests/:id/link` | `200` solicitud, en `created` y vinculada. Body `{ userId }`. |
+
+**Reglas del `PATCH`:**
+- `status`: `reviewed`, `approved` o `rejected` (otro, también `pending` o `created`: `400` `errors.status`).
+- `suggestedUserId` y `suggestedProfessionalId`: solo al aprobar, y uno solo de los dos (si no, `400` `errors.suggestedUserId`). Inexistente: `400` en su campo. Al aprobar sin ninguno, se borra la persona anotada.
+- `404` si la solicitud no existe.
+
+**Reglas del `link`:**
+- La solicitud tiene que estar `approved`: si no, `409` `errors.status` "Aprueba la solicitud antes de crear o vincular la cuenta".
+- Repetirlo con la misma cuenta no cambia nada (`200`). Con otra cuenta: `409` "La solicitud ya está vinculada a otra cuenta".
+- `404` si la solicitud o la cuenta no existen; sin `userId`, `400` `errors.userId`.
+
+**Crear la cuenta desde la solicitud:** `POST /api/users` con `accessRequestId`. Ver la gestión de usuarios.
 
 ### Gestión de usuarios (`users`) — solo admin
 
@@ -353,6 +400,7 @@ Recepción y el médico reciben `403`, salvo en la disponibilidad del nombre de 
 - `username`: opcional, con las reglas de `PUT /api/auth/me/username`. Formato inválido: `400` `errors.username`. Repetido (sin distinguir mayúsculas): `409` `errors.username` "Este nombre de usuario ya está en uso". **En el `PUT`, `null` o no enviarlo lo deja como está, y `""` lo quita**, para que quien solo cambia el nombre no lo borre sin querer.
 - `role`: `admin`, `recepcion` o `medico`. Otro: `400` `errors.role` "Elige un rol válido".
 - `professionalId`: opcional. Inexistente: `400` `errors.professionalId`. Ya vinculado a otra cuenta: `409` `errors.professionalId` "Ese profesional ya tiene una cuenta". `null` desvincula.
+- `accessRequestId` (solo `POST`): la solicitud de acceso de la que sale la cuenta. Tiene que estar `approved`: si no, o si ya tiene cuenta, `409` `errors.accessRequestId`, y no se crea la cuenta. Inexistente: `404`. En la misma transacción la cuenta se crea y la solicitud queda en `created`, vinculada. Si la cuenta falla (por ejemplo, correo repetido), la solicitud no cambia. Dos altas simultáneas para la misma solicitud crean una sola cuenta.
 - `status` (solo `PUT`): `active`, `inactive` o `blocked`. Otro (también `pending`): `400` `errors.status`. Si no llega, se usa `active` (`true` → `active`, `false` → `inactive`), como antes.
 
 **Contraseña:** una cuenta nueva no tiene contraseña usable y queda `pending`. El `url` (`<FrontendBaseUrl>/restablecer-contrasena?token=…`) es de un solo uso, vale `Auth:InvitationHours` (72 horas) y se usa con `POST /api/auth/password-reset`. El admin se lo pasa a la persona mientras no haya proveedor de correo. Generar un enlace nuevo invalida el anterior. Una cuenta desactivada o bloqueada: `409` `errors.active`, y tampoco puede usar un enlace que ya tenía.
@@ -1026,7 +1074,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | Módulo | Responsable | Estado |
 |---|---|---|
 | Base (errores, paginación, salud, CORS, configuración, logs) | Jorge Flores | ✅ Hecho |
-| `auth` | Jorge Flores | ✅ Endpoints hechos. Gestión de usuarios hecha (`api/users`), con nombre de usuario y estados de cuenta (ADM-01). Faltan el proveedor de correo, la revisión de solicitudes de acceso y la limpieza de tokens viejos. |
+| `auth` | Jorge Flores | ✅ Endpoints hechos. Gestión de usuarios hecha (`api/users`), con nombre de usuario y estados de cuenta (ADM-01). Revisión de solicitudes de acceso hecha (ADM-02). Faltan el proveedor de correo y la limpieza de tokens viejos. |
 | `treatments` | Jorge Flores | ✅ Catálogo, insumos y tratamientos realizados |
 | `inventory` | Jorge Flores | ✅ Los 18 endpoints |
 | `clinical-history` | Jorge Flores | ✅ Los 7 endpoints de la historia, con versiones, adjuntos y referencias, , el registro de la atención en una transacción y los 9 del archivo clínico. |

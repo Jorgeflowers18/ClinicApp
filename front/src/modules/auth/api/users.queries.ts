@@ -4,6 +4,7 @@ import { queryClient } from "@/shared/lib/query-client"
 import { appointmentsKeys } from "@/modules/appointments/api/appointments.queries"
 
 import { usersApi } from "./users.api"
+import { accessRequestsKeys } from "./access-requests.queries"
 import { useAuthStore } from "../store/auth-store"
 import type { ManagedUser, UserFormValues } from "../types/user-admin.types"
 
@@ -28,7 +29,11 @@ function refresh(user: ManagedUser) {
 export function useCreateUser() {
   return useMutation({
     mutationFn: (values: UserFormValues) => usersApi.create(values),
-    onSuccess: ({ user }) => refresh(user),
+    onSuccess: ({ user }, values) => {
+      refresh(user)
+      // Creada desde una solicitud: la solicitud pasó a "Cuenta vinculada".
+      if (values.accessRequestId) void queryClient.invalidateQueries({ queryKey: accessRequestsKeys.all })
+    },
   })
 }
 

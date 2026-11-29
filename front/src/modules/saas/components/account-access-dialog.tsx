@@ -10,6 +10,7 @@ import { useValidatedForm } from "@/shared/hooks/use-validated-form"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { applyServerFieldErrors } from "@/shared/lib/field-issues"
 import { useCreateUser,useUpdateUser,useCreatePasswordLink,useUsers } from "@/modules/auth/api/users.queries"
+import { useLinkAccessRequest } from "@/modules/auth/api/access-requests.queries"
 import type { ManagedUser,PasswordLink } from "@/modules/auth/types/user-admin.types"
 import type { Professional } from "@/modules/appointments/types/appointment.types"
 import { useSaasData,useSessionUser } from "../state"
@@ -30,7 +31,7 @@ type Props={demo?:boolean;member?:StaffUser|null;user?:ManagedUser|null;professi
 export function AccountAccessDialog(props:Props){return <AccountForm key={(props.member?.id??props.user?.id??props.professional?.id??props.request?.id??"new")+Boolean(props.demo)} {...props}/>}
 function AccountForm({demo=false,member,user,professional,request,onClose,onPasswordLink}:Props){
  const data=useSaasData(),{organizationId}=useStaffInstitution(),actor=useSessionUser(),catalog=accessRoles(data,organizationId),root=useRef<HTMLDivElement>(null),lock=useRef(false)
- const apiUsers=useUsers({enabled:!demo}),create=useCreateUser(),update=useUpdateUser(),passwordLink=useCreatePasswordLink()
+ const apiUsers=useUsers({enabled:!demo}),create=useCreateUser(),update=useUpdateUser(),passwordLink=useCreatePasswordLink(),linkRequest=useLinkAccessRequest()
  const linkedProfessional=professional??undefined,scopeSettings=data.serverStaffSettings?.[organizationId]??{}
  const previousSettings={...scopeSettings["professional:"+linkedProfessional?.id],...scopeSettings[user?.id??""]}
  const existing=demo?Boolean(member&&member.hasAccount!==false):Boolean(user),contextName=member?nameOf(member):user?.name??professional?.name??(request?nameOf(request):"")
@@ -60,12 +61,12 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
    // Usuario y estado viven en la API (ADM-01). Los roles adicionales siguen en el navegador hasta ADM-03.
    const payload={name:contextName||nameOf(next),email:next.email,username:next.username,role,professionalId,active:next.state==="active"||next.state==="pending",status:next.state}
    let id=user?.id??created.current?.user.id
-   if(id)await update.mutateAsync({id,values:payload})
-   else{created.current=await create.mutateAsync(payload);id=created.current.user.id;if(!payload.active)await update.mutateAsync({id,values:payload})}
+   // Desde una solicitud (ADM-02): la cuenta nueva la vincula en la misma operación; una existente se vincula aparte.
+   if(id){await update.mutateAsync({id,values:payload});if(request)await linkRequest.mutateAsync({id:request.id,userId:id})}
+   else{created.current=await create.mutateAsync({...payload,accessRequestId:request?.id});id=created.current.user.id;if(!payload.active)await update.mutateAsync({id,values:payload})}
    const {username:_username,state:_state,activation:_activation,accessConfiguredAt:_configuredAt,...kept}=previousSettings
    const settings:StaffSettings={...kept,accessRoleIds:next.accessRoleIds,professionalTypeId:previousSettings.professionalTypeId??null,email:next.email,...(!existing?{firstName:next.firstName,lastName:next.lastName}:{})}
    await catalogService.saveServerSettings(id!,settings,professionalId)
-   if(request)await catalogService.completeRequest(request.id,id!)
    if(!existing&&created.current&&onPasswordLink)onPasswordLink({name:payload.name,link:created.current.passwordLink})
   }
   onClose()

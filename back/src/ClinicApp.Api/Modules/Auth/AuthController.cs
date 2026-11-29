@@ -266,24 +266,66 @@ public sealed class AuthController(
         return NoContent();
     }
 
-    /// <summary>Registra una solicitud de acceso desde "Solicitar acceso".</summary>
+    /// <summary>
+    /// Registra una solicitud de acceso desde "Solicitar acceso". Si el correo ya tiene una solicitud abierta (que no
+    /// está en <c>created</c>), la actualiza y la vuelve a <c>pending</c> en vez de crear otra. Responde siempre 202,
+    /// para no revelar si el correo ya había pedido acceso o tiene cuenta.
+    /// </summary>
     [HttpPost("access-requests")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Auth)]
     public async Task<IActionResult> CreateAccessRequest(AccessRequestRequest request, CancellationToken cancellationToken)
     {
-        db.AccessRequests.Add(new AccessRequest
+        var email = NormalizeEmail(request.Email);
+        try
         {
-            Id = Guid.CreateVersion7(),
-            Email = NormalizeEmail(request.Email),
-            FullName = request.FullName.Trim(),
-            Institution = request.Institution?.Trim() ?? "",
-            Message = request.Message?.Trim() ?? "",
-            CreatedAt = DateTime.UtcNow,
-        });
-        await db.SaveChangesAsync(cancellationToken);
+            await SaveAccessRequestAsync(email, request, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException
+        {
+            SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: AccessRequestConfiguration.OpenEmailIndex,
+        })
+        {
+            // Otro envío del mismo correo creó la solicitud abierta justo antes: se actualiza esa.
+            db.ChangeTracker.Clear();
+            await SaveAccessRequestAsync(email, request, cancellationToken);
+        }
 
         return Accepted();
+    }
+
+    private async Task SaveAccessRequestAsync(string email, AccessRequestRequest request, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var firstName = Validation.Clean(request.FirstName);
+        var lastName = Validation.Clean(request.LastName);
+        var fullName = firstName.Length > 0 ? $"{firstName} {lastName}".Trim() : request.FullName.Trim();
+        if (firstName.Length == 0) (firstName, lastName) = SplitFullName(fullName);
+
+        var open = await db.AccessRequests.FirstOrDefaultAsync(
+            entry => entry.Email == email && entry.Status != AccessRequestStatus.Created, cancellationToken);
+        if (open is null)
+        {
+            open = new AccessRequest { Id = Guid.CreateVersion7(), Email = email, CreatedAt = now };
+            db.AccessRequests.Add(open);
+        }
+
+        open.FirstName = firstName;
+        open.LastName = lastName;
+        open.FullName = fullName;
+        open.RequestedUsername = Usernames.Normalize(request.RequestedUsername);
+        open.Institution = Validation.Clean(request.Institution);
+        open.Message = Validation.Clean(request.Message);
+        open.Status = AccessRequestStatus.Pending;
+        open.UpdatedAt = now;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Primera palabra como nombres y el resto como apellidos (lo mismo que hace el front con los datos viejos).</summary>
+    public static (string FirstName, string LastName) SplitFullName(string fullName)
+    {
+        var parts = fullName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return (parts.ElementAtOrDefault(0) ?? "", parts.ElementAtOrDefault(1) ?? "");
     }
 
     // ───────────── Ayudantes ─────────────

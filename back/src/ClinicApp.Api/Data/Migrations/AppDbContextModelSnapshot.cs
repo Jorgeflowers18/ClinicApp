@@ -275,6 +275,12 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("first_name");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -287,11 +293,34 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(160)")
                         .HasColumnName("institution");
 
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("last_name");
+
+                    b.Property<Guid?>("LinkedUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("linked_user_id");
+
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
                         .HasColumnName("message");
+
+                    b.Property<string>("RequestedUsername")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("requested_username");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by_user_id");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -299,13 +328,48 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("SuggestedProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_professional_id");
+
+                    b.Property<Guid?>("SuggestedUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("suggested_user_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
                     b.HasKey("Id")
                         .HasName("pk_access_requests");
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_access_requests_created_at");
 
-                    b.ToTable("access_requests", (string)null);
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_access_requests_open_email")
+                        .HasFilter("status <> 'created'");
+
+                    b.HasIndex("LinkedUserId")
+                        .HasDatabaseName("ix_access_requests_linked_user_id");
+
+                    b.HasIndex("ReviewedByUserId")
+                        .HasDatabaseName("ix_access_requests_reviewed_by_user_id");
+
+                    b.HasIndex("SuggestedProfessionalId")
+                        .HasDatabaseName("ix_access_requests_suggested_professional_id");
+
+                    b.HasIndex("SuggestedUserId")
+                        .HasDatabaseName("ix_access_requests_suggested_user_id");
+
+                    b.HasIndex("UpdatedAt")
+                        .HasDatabaseName("ix_access_requests_updated_at");
+
+                    b.ToTable("access_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_access_requests_status", "status IN ('pending', 'reviewed', 'approved', 'rejected', 'created')");
+                        });
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.PasswordResetToken", b =>
@@ -2394,6 +2458,33 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasForeignKey("RoomId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_schedule_blocks_rooms_room_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.AccessRequest", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_access_requests_users_linked_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_access_requests_users_reviewed_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("SuggestedProfessionalId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_access_requests_professionals_suggested_professional_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("SuggestedUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_access_requests_users_suggested_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.PasswordResetToken", b =>

@@ -78,6 +78,12 @@ export interface AccessRequest {
     institution: string;
     state: "pending" | "reviewed" | "approved" | "created" | "rejected";
     userId?: string;
+    /** Con la API (ADM-02): el mensaje de quien pide acceso, el último cambio de estado y quién lo hizo. */
+    message?: string;
+    reviewedAt?: string | null;
+    reviewedByName?: string | null;
+    /** Nombre de la cuenta vinculada (`userId`). */
+    linkedUserName?: string | null;
 }
 export interface IdentityProfile {
     id: string;

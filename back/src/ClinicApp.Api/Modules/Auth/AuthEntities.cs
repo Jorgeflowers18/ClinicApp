@@ -106,19 +106,49 @@ public class PasswordResetToken
     public DateTime? UsedAt { get; set; }
 }
 
-/// <summary>Solicitud de acceso enviada desde "Solicitar acceso". La revisa un administrador.</summary>
+/// <summary>
+/// Solicitud de acceso enviada desde "Solicitar acceso". La revisa un administrador (Accesos → Solicitudes de
+/// acceso), que la aprueba o rechaza y la vincula con una cuenta. Un correo tiene como máximo una solicitud
+/// abierta (que no esté en <see cref="AccessRequestStatus.Created"/>): si vuelve a pedir acceso, se actualiza esa.
+/// </summary>
 public class AccessRequest
 {
     public Guid Id { get; set; }
     public string Email { get; set; } = "";
+
+    /// <summary>"Nombres Apellidos". Las solicitudes viejas solo tenían este campo (la migración lo separó).</summary>
     public string FullName { get; set; } = "";
+
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+
+    /// <summary>Nombre de usuario que propone la persona, en minúsculas. No se reserva: se comprueba al crear la cuenta.</summary>
+    public string? RequestedUsername { get; set; }
+
     public string Institution { get; set; } = "";
     public string Message { get; set; } = "";
 
-    /// <summary><c>pendiente</c> al crearse. Los demás estados se definirán con la pantalla de revisión.</summary>
-    public string Status { get; set; } = AccessRequestStatus.Pendiente;
+    /// <summary>Uno de <see cref="AccessRequestStatus"/>.</summary>
+    public string Status { get; set; } = AccessRequestStatus.Pending;
+
+    /// <summary>Último cambio de estado hecho por un administrador, y quién lo hizo.</summary>
+    public DateTime? ReviewedAt { get; set; }
+    public Guid? ReviewedByUserId { get; set; }
+
+    /// <summary>
+    /// Persona que el admin eligió al aprobar. Es una anotación, no vincula: una cuenta existente o un profesional
+    /// que todavía no tiene cuenta.
+    /// </summary>
+    public Guid? SuggestedUserId { get; set; }
+    public Guid? SuggestedProfessionalId { get; set; }
+
+    /// <summary>La cuenta creada o vinculada. Solo con <see cref="AccessRequestStatus.Created"/>.</summary>
+    public Guid? LinkedUserId { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    /// <summary>Último cambio de cualquier tipo, también cuando la persona vuelve a pedir acceso. Ordena el listado.</summary>
+    public DateTime UpdatedAt { get; set; }
 }
 
 /// <summary>Estados de una cuenta. Son los valores del frontend (<c>state</c> de la cuenta).</summary>
@@ -135,7 +165,30 @@ public static class AccountStatuses
     public static readonly IReadOnlyList<string> Stored = [Active, Inactive, Blocked];
 }
 
+/// <summary>Estados de una solicitud de acceso: los mismos valores del frontend (<c>AccessRequest.state</c>).</summary>
 public static class AccessRequestStatus
 {
-    public const string Pendiente = "pendiente";
+    public const string Pending = "pending";
+    public const string Reviewed = "reviewed";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+
+    /// <summary>Cuenta creada o vinculada. Es final, y solo se llega creando o vinculando la cuenta, nunca a mano.</summary>
+    public const string Created = "created";
+
+    public static readonly IReadOnlyList<string> All = [Pending, Reviewed, Approved, Rejected, Created];
+
+    private static readonly Dictionary<string, string[]> Allowed = new()
+    {
+        [Pending] = [Reviewed, Approved, Rejected],
+        [Reviewed] = [Approved, Rejected],
+        // Aprobada → aprobada: el admin vuelve a aprobar para cambiar la persona elegida (el front lo permite).
+        [Approved] = [Approved, Rejected],
+        [Rejected] = [Reviewed],
+        [Created] = [],
+    };
+
+    /// <summary>¿El admin puede pasar a mano de <paramref name="from"/> a <paramref name="to"/>?</summary>
+    public static bool CanChange(string from, string to) =>
+        Allowed.TryGetValue(from, out var targets) && targets.Contains(to);
 }

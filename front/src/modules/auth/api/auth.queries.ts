@@ -54,8 +54,10 @@ export function usePasswordReset() {
 
 export function useAccessRequest(demo = false) {
   return useMutation({ mutationFn: async (values: AccessRequestFormValues) => {
-    const {requestedUsername,firstName:proposedFirstName,lastName:proposedLastName,...contract}=values
-    if(!demo)await authApi.requestAccess(contract)
-    {const [firstName,...last]=values.fullName.split(" ");identityService.request({organizationId:demo?useDemoContext.getState().organizationId:undefined,firstName:proposedFirstName??firstName,lastName:proposedLastName??last.join(" "),username:requestedUsername??"",email:values.email,institution:values.institution})}
+    // Con la API (ADM-02) la solicitud solo se guarda en el servidor, donde la revisa el admin desde cualquier equipo.
+    if(!demo){await authApi.requestAccess(values);return}
+    const {requestedUsername,firstName:proposedFirstName,lastName:proposedLastName}=values
+    const [firstName,...last]=values.fullName.split(" ")
+    identityService.request({organizationId:useDemoContext.getState().organizationId,firstName:proposedFirstName??firstName,lastName:proposedLastName??last.join(" "),username:requestedUsername??"",email:values.email,institution:values.institution})
   } })
 }

@@ -55,4 +55,9 @@ export const userSchema = z.object({
  * `username`: sin enviarlo, la API lo conserva; `""` lo quita. `status`: si se envía, manda sobre `active`
  * (`pending` se envía como `active`: la cuenta sigue pendiente hasta que use su enlace).
  */
-export type UserFormValues = z.infer<typeof userSchema> & { username?: string; status?: AccountStatus }
+export type UserFormValues = z.infer<typeof userSchema> & {
+  username?: string
+  status?: AccountStatus
+  /** Solo al crear: la solicitud de acceso aprobada de la que sale la cuenta (queda vinculada en la misma operación). */
+  accessRequestId?: string
+}

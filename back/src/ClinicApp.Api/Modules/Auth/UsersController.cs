@@ -64,6 +64,17 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         if (await CheckAsync(null, email, username, request.ProfessionalId, cancellationToken) is { } error) return error;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        // Cuenta creada desde una solicitud: tiene que estar aprobada. Su fila queda bloqueada hasta el final, así
+        // dos admins no crean dos cuentas para la misma solicitud.
+        AccessRequest? accessRequest = null;
+        if (request.AccessRequestId is { } accessRequestId)
+        {
+            accessRequest = await AccessRequestsController.LockAsync(db, accessRequestId, cancellationToken);
+            if (accessRequest is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Solicitud no encontrada");
+            if (AccessRequestsController.LinkError(accessRequest, userId: null) is { } linkError) return this.FieldConflict("accessRequestId", linkError);
+        }
+
         var user = new User
         {
             Id = Guid.CreateVersion7(),
@@ -85,6 +96,12 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         {
             // Otra alta simultánea ganó el mismo correo, usuario o profesional.
             return conflict;
+        }
+
+        if (accessRequest is not null)
+        {
+            AccessRequestsController.MarkLinked(accessRequest, user.Id, User.GetUserId());
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         var link = await db.CreatePasswordLinkAsync(options, user.Id, TimeSpan.FromHours(options.InvitationHours), cancellationToken);

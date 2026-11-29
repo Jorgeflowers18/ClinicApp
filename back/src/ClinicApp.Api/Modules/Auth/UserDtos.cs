@@ -62,6 +62,12 @@ public class UserCreateRequest
     /// </summary>
     [Username]
     public string? Username { get; set; }
+
+    /// <summary>
+    /// Solo al crear: la solicitud de acceso aprobada de la que sale esta cuenta. En la misma transacción la solicitud
+    /// queda en <c>created</c> y vinculada. Se ignora al editar.
+    /// </summary>
+    public Guid? AccessRequestId { get; set; }
 }
 
 public class UserUpdateRequest : UserCreateRequest

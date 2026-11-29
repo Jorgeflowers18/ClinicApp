@@ -40,7 +40,7 @@ export const httpUsersApi: UsersApi = {
   async create(values) {
     // Una cuenta nueva siempre empieza activa (pendiente): `active` y `status` no se envían.
     const { active: _active, status: _status, ...body } = toRequest(values)
-    const dto = await apiPost<UserCreatedDto>("/users", body)
+    const dto = await apiPost<UserCreatedDto>("/users", values.accessRequestId ? { ...body, accessRequestId: values.accessRequestId } : body)
     return { user: toUser(dto.user), passwordLink: dto.passwordLink }
   },
   async update(id, values) {

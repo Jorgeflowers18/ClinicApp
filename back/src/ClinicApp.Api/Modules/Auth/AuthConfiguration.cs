@@ -67,11 +67,29 @@ public class AccessRequestConfiguration : IEntityTypeConfiguration<AccessRequest
 {
     public void Configure(EntityTypeBuilder<AccessRequest> builder)
     {
+        builder.ToTable("access_requests", table =>
+            table.HasCheckConstraint("ck_access_requests_status", "status IN ('pending', 'reviewed', 'approved', 'rejected', 'created')"));
+
         builder.Property(r => r.Email).HasMaxLength(254);
         builder.Property(r => r.FullName).HasMaxLength(120);
+        builder.Property(r => r.FirstName).HasMaxLength(80);
+        builder.Property(r => r.LastName).HasMaxLength(80);
+        builder.Property(r => r.RequestedUsername).HasMaxLength(Usernames.MaxLength);
         builder.Property(r => r.Institution).HasMaxLength(160);
         builder.Property(r => r.Message).HasMaxLength(1000);
         builder.Property(r => r.Status).HasMaxLength(20);
         builder.HasIndex(r => r.CreatedAt);
+        builder.HasIndex(r => r.UpdatedAt);
+
+        // Como máximo una solicitud abierta por correo: si dos envíos llegan a la vez, la base rechaza el segundo
+        // y el endpoint público actualiza la que ganó.
+        builder.HasIndex(r => r.Email).IsUnique().HasFilter("status <> 'created'").HasDatabaseName(OpenEmailIndex);
+
+        builder.HasOne<User>().WithMany().HasForeignKey(r => r.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<User>().WithMany().HasForeignKey(r => r.SuggestedUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<User>().WithMany().HasForeignKey(r => r.LinkedUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Professional>().WithMany().HasForeignKey(r => r.SuggestedProfessionalId).OnDelete(DeleteBehavior.SetNull);
     }
+
+    public const string OpenEmailIndex = "ix_access_requests_open_email";
 }
