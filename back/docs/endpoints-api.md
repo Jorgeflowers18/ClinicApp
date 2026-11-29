@@ -1,13 +1,12 @@
 # Endpoints de la API — ClinicApp
 
-Estado al **2026-11-22**: **97 endpoints implementados**:
+Estado al **2026-11-29**: **122 endpoints implementados**:
 - 1 de salud;
-- 8 de `auth`;
-- 4 de `users` (gestión de usuarios, solo admin);
-- 9 de `treatments` (catálogo y tratamientos realizados);
+- 22 de `auth`: 10 de la sesión y "Mi perfil", 5 de gestión de usuarios (`users`), 3 de revisión de solicitudes de acceso (`access-requests`) y 4 de roles de acceso (`access-roles`);
+- 8 de `treatments` (catálogo y tratamientos realizados);
 - 19 de `inventory`;
 - 6 de `patients`;
-- 7 de `professionals` y `rooms`;
+- 22 de `professionals` y `rooms`: 4 de profesionales, 3 de consultorios, 6 de catálogos de tipos y especialidades, 4 de la ficha del personal (`staff`) y 5 de vacaciones y permisos;
 - 8 de `appointments` y `schedule-blocks`;
 - 17 de `clinical-history` (8 de la historia y 9 del archivo clínico);
 - 4 de `institution`;
@@ -15,7 +14,7 @@ Estado al **2026-11-22**: **97 endpoints implementados**:
 - 5 de `finance`;
 - 5 de `reports`.
 
-Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
+Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
 
 **Documento OpenAPI** (`/openapi/v1.json`, solo en desarrollo): de él salen los tipos del frontend (`npm run api:types` en `front/`). Los números se documentan solo como `integer`/`number` (`Common/NumericSchemaTransformer.cs`), aunque la API también acepte un número escrito como texto al leer una petición.
 

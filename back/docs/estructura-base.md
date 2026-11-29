@@ -1,6 +1,6 @@
 # Estructura base del backend — ClinicApp
 
-Estado al **2026-11-17**: base del proyecto, `auth`, catálogo de `treatments` (con sus insumos), `inventory`, `patients`, `appointments` (profesionales, consultorios, citas y bloqueos), `clinical-history`, `institution`, `notifications`, `finance` (etapa A) y `reports`: **todos los módulos del frontend**. Este documento describe **cómo está armada la API y qué guarda la base de datos**. Los endpoints están en [`endpoints-api.md`](./endpoints-api.md), y lo pendiente por módulo en [`../backlog.md`](../backlog.md).
+Estado al **2026-11-29**: base del proyecto, `auth` (con roles de acceso por módulos), `staff` (ficha del personal, tipos y especialidades, vacaciones y permisos), catálogo de `treatments` (con sus insumos), `inventory`, `patients`, `appointments` (profesionales, consultorios, citas y bloqueos), `clinical-history`, `institution`, `notifications`, `finance` (etapa A) y `reports`: **todos los módulos del frontend**, incluida la administración nueva (Accesos y Administración). Este documento describe **cómo está armada la API y qué guarda la base de datos**. Los endpoints están en [`endpoints-api.md`](./endpoints-api.md), y lo pendiente por módulo en [`../backlog.md`](../backlog.md).
 
 ## 1. Tecnología
 
@@ -23,7 +23,7 @@ back/
 ├── ClinicApp.slnx, global.json, dotnet-tools.json
 ├── docker-compose.yml, .env.example        ← base de datos local
 ├── README.md, backlog.md, backlog-desgloce.md
-├── docs/                                    ← este documento, endpoints-api.md y los planes en curso
+├── docs/                                    ← este documento, endpoints-api.md, pruebas.md y los planes en curso
 ├── tutorial/fase-0.md                       ← guía paso a paso de cómo se armó la base
 ├── tests/ClinicApp.Api.Tests/              ← pruebas unitarias y de integración (ver docs/pruebas.md)
 └── src/ClinicApp.Api/
@@ -34,6 +34,9 @@ back/
     │   ├── Paging.cs                        ← PageQuery, PagedResult<T>, ToPagedResultAsync
     │   ├── ProblemDetailsSetup.cs           ← títulos de error en español; 500 sin detalle en producción
     │   ├── Validation.cs                    ← título de los 400, ValidationError(), FieldConflict() (409 con campo), [IsoDate]
+    │   ├── ModuleAuthorization.cs           ← [RequireModule(...)] y [AnyAuthenticated]: acceso por módulos
+    │   ├── CatalogNames.cs                  ← normalized_name: minúsculas y sin tildes, para nombres únicos
+    │   ├── EcuadorianCedula.cs              ← validación de la cédula (mismo algoritmo y mensajes del front)
     │   ├── ClinicClock.cs                   ← "hoy" y conversión de horas en la zona horaria de la clínica
     │   ├── TextSearch.cs                    ← búsqueda sin tildes (unaccent) y patrones ILIKE
     │   ├── JsonbConversion.cs               ← HasJsonbConversion(): una clase de C# en una columna jsonb
@@ -44,7 +47,8 @@ back/
     │   ├── AppDbContext.cs                  ← un DbSet por tabla
     │   └── Migrations/
     └── Modules/
-        ├── Auth/         ← usuarios, sesiones, recuperación de contraseña, solicitudes de acceso
+        ├── Auth/         ← cuentas, roles de acceso y módulos, sesiones, recuperación de contraseña, solicitudes de acceso
+        ├── Staff/        ← ficha del personal y sus sedes, tipos y especialidades, vacaciones y permisos
         ├── Treatments/   ← catálogo de tratamientos, sus insumos y los tratamientos realizados
         ├── Inventory/    ← insumos, lotes, movimientos, proveedores, órdenes, esterilización
         ├── Patients/     ← pacientes (baja lógica, N.° de historia clínica)
@@ -78,6 +82,10 @@ back/
 | Texto | `varchar(n)` con el largo máximo del formulario |
 | Opciones fijas | Texto con restricción `CHECK` (por ejemplo `role IN ('admin', 'recepcion', 'medico')`). Los valores son los mismos del frontend. |
 | Estructuras anidadas | `jsonb`: `users.profile` y las secciones de la historia clínica |
+| Estados calculados | `users.active` y `professionals.active` son **columnas generadas** (`GENERATED ALWAYS AS (status = …) STORED`; en EF, `HasComputedColumnSql` y un `set` privado). Se escribe `status`, y las consultas que filtran por `active` siguen igual. Lo que depende de la fecha (cuenta pendiente, profesional de vacaciones hoy) **no se guarda**: se calcula al leer. |
+| Nombres únicos de catálogo | Columna `normalized_name` (minúsculas y sin tildes, `CatalogNames`) con índice único: `access_roles`, `professional_types` y `specialties`. Así "Recepción" y "recepcion" no conviven. |
+| Catálogos | **No se borran: se desactivan** (`active`). Un elemento inactivo no se ofrece para asignaciones nuevas, pero lo que ya lo tiene lo conserva: roles, tipos, especialidades, sedes, profesionales, consultorios y tratamientos. |
+| Concurrencia | Las reglas que dependen de otras filas se protegen con índices únicos parciales (por ejemplo, una solicitud abierta por correo) o con candados de PostgreSQL por transacción (`pg_advisory_xact_lock`): choques de citas, periodos de ausencia y cambios que podrían dejar a la clínica sin administración. |
 | Borrados | Las tablas de historia (movimientos, lotes) usan **restrict**: no se puede borrar lo que tiene historial. Las partes de un todo (líneas de una orden, consumos de un tratamiento, tokens de un usuario) usan **cascade**. Las referencias de auditoría a `users` usan **set null**. |
 | Auditoría | `created_by_user_id` en movimientos de stock, órdenes de compra y ciclos de esterilización (no se expone en la API) |
 | Secretos | En la base nunca hay contraseñas ni tokens en claro: contraseñas con PBKDF2 (`PasswordHasher`), tokens de sesión y de recuperación como hash SHA-256 |
@@ -128,9 +136,23 @@ erDiagram
     appointments ||--o{ notification_logs : ""
     patients ||--o{ financial_payments : "pagos"
     treatments ||--o{ financial_payments : ""
+    users ||--o{ user_access_roles : "roles"
+    access_roles ||--o{ user_access_roles : ""
+    users ||--o{ access_requests : "revisó, sugerida, vinculada"
+    professionals ||--o{ access_requests : "sugerido"
+    staff_members |o--o| users : "cuenta"
+    staff_members |o--o| professionals : "profesional"
+    staff_members ||--o{ staff_branch_assignments : "sedes"
+    institution_branches ||--o{ staff_branch_assignments : ""
+    professional_types ||--o{ professionals : "tipo"
+    professionals ||--o{ professional_specialties : "especialidades"
+    specialties ||--o{ professional_specialties : ""
+    specialties ||--o{ specialty_professional_types : "tipos compatibles"
+    professional_types ||--o{ specialty_professional_types : ""
+    professionals ||--o{ professional_absences : "vacaciones y permisos"
 ```
 
-`access_requests` no tiene relaciones. `treatment_assignments.source_encounter_id` es un UUID **sin llave foránea** todavía (ver § 14).
+`treatment_assignments.source_encounter_id` es un UUID **sin llave foránea** todavía (ver § 15).
 
 ## 5. Módulo `auth`
 
@@ -142,9 +164,12 @@ erDiagram
 | `email` | `varchar(254)` | | Único. Se guarda en minúsculas. |
 | `name` | `varchar(120)` | | Nombre que se muestra |
 | `password_hash` | `varchar(200)` | | PBKDF2. Se vuelve a calcular al iniciar sesión si el algoritmo se actualiza. |
-| `role` | `varchar(20)` | | `admin`, `recepcion` o `medico` (`ck_users_role`) |
+| `username` | `varchar(30)` | sí | Nombre de usuario para iniciar sesión sin el correo. Único cuando no es `null` (`ix_users_username`) y siempre en minúsculas (`ck_users_username_lowercase`): `CRios` y `crios` no pueden convivir. 3 a 30 caracteres, empieza con letra; letras, números, `.`, `_` y `-`, sin `@`; hay palabras reservadas (`Usernames.cs`). Las cuentas creadas antes no tienen. |
+| `role` | `varchar(20)` | | **Rol base**: `admin`, `recepcion` o `medico` (`ck_users_role`). Lo que la cuenta puede usar lo deciden sus roles de acceso (`user_access_roles`); el rol base queda para las restricciones finas (por ejemplo, dar de baja pacientes) y la lógica propia del rol (el profesional por defecto del médico). |
 | `professional_id` | `uuid` FK → `professionals` (set null) | sí | Profesional vinculado. Único cuando no es `null`: un profesional tiene como máximo un usuario. |
-| `active` | `boolean` | | Una cuenta desactivada no puede iniciar sesión (`403`) |
+| `status` | `varchar(10)` | | `active` (por defecto), `inactive` o `blocked` (`ck_users_status`). Ni la inactiva ni la bloqueada inician sesión ni renuevan la sesión, y al pasar a cualquiera de las dos se cierran sus sesiones; solo cambia el mensaje. Bloquear es temporal (seguridad); desactivar, que la persona ya no trabaja allí. |
+| `active` | `boolean` | | **Generada**: `status = 'active'`. No se escribe. |
+| `password_set_at` | `timestamptz` | sí | Cuándo la persona eligió su contraseña con el enlace (`password-reset`). Mientras es `null`, la API muestra la cuenta como `pending`: ese estado **no se guarda**. |
 | `profile` | `jsonb` | sí | "Mi perfil": `{ fullName, title, specialty, bio, avatarColor, avatarImage }`. `avatarImage` es una data URL de hasta ~300 KB. |
 | `created_at` | `timestamptz` | | |
 | `last_login_at` | `timestamptz` | sí | |
@@ -176,14 +201,61 @@ erDiagram
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
 | `id` | `uuid` PK | | |
-| `email` | `varchar(254)` | | |
-| `full_name` | `varchar(120)` | | |
+| `email` | `varchar(254)` | | Una sola solicitud **abierta** por correo: índice único parcial `ix_access_requests_open_email` (`WHERE status <> 'created'`). Si la persona vuelve a pedir acceso, se actualiza esa solicitud y vuelve a `pending`; si la anterior ya está en `created`, se crea otra. |
+| `first_name`, `last_name` | `varchar(80)` | | Vacíos si no se indicaron. Juntos, hasta 120. |
+| `full_name` | `varchar(120)` | | Nombres y apellidos, o el nombre completo si se mandó así |
+| `requested_username` | `varchar(30)` | sí | Usuario propuesto, en minúsculas. Se valida el formato, pero **no se reserva**: la disponibilidad se revisa al crear la cuenta. |
 | `institution` | `varchar(160)` | | Vacío si no se indicó |
 | `message` | `varchar(1000)` | | Vacío si no se indicó |
-| `status` | `varchar(20)` | | Siempre `pendiente` por ahora (no hay pantalla para revisarlas) |
-| `created_at` | `timestamptz` | | Índice |
+| `status` | `varchar(20)` | | `pending`, `reviewed`, `approved`, `rejected` o `created` (`ck_access_requests_status`). Cambios permitidos: `pending` → `reviewed`, `approved` o `rejected`; `reviewed` → `approved` o `rejected`; `approved` → `approved` (cambiar la persona elegida) o `rejected`; `rejected` → `reviewed` ("Volver a revisar"). `created` es final y solo se alcanza al crear o vincular la cuenta. |
+| `suggested_user_id` | `uuid` FK → `users` (set null) | sí | Persona elegida al aprobar (una cuenta): solo una anotación |
+| `suggested_professional_id` | `uuid` FK → `professionals` (set null) | sí | Persona elegida al aprobar (un profesional sin cuenta): solo una anotación |
+| `linked_user_id` | `uuid` FK → `users` (set null) | sí | La cuenta creada o vinculada (estado `created`). La solicitud se bloquea (`FOR UPDATE`) al crear o vincular: dos admins a la vez no crean dos cuentas. |
+| `reviewed_at` | `timestamptz` | sí | Último cambio de estado |
+| `reviewed_by_user_id` | `uuid` FK → `users` (set null) | sí | Quién hizo ese cambio |
+| `created_at`, `updated_at` | `timestamptz` | | Índices. La lista va de la más reciente a la más antigua. |
 
-**Cuentas de desarrollo** (`UserSeeder`): con la tabla `users` vacía y en `Development`, se crean `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123` y `medico@clinica.com` / `medico123`. En cualquier entorno se crea un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
+Los datos de las solicitudes rechazadas se conservan: un borrado automático después de N días queda para una decisión aparte (protección de datos).
+
+### `access_roles` (roles de acceso)
+
+Un rol da acceso a varios **módulos**. Una cuenta tiene uno o más (`user_access_roles`), y puede usar la **unión** de los módulos de sus roles **activos**. Los módulos viajan en el token (claim `modules`), así que un cambio se aplica en la siguiente renovación (15 minutos como máximo).
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | Los tres de sistema tienen ids fijos (los siembra la migración `RolesModulos`) |
+| `name` | `varchar(80)` | | |
+| `normalized_name` | `varchar(80)` | | Índice único: el nombre no se repite sin distinguir mayúsculas ni tildes |
+| `description` | `varchar(300)` | | |
+| `active` | `boolean` | | Los roles no se borran: se desactivan, y quien tiene un rol inactivo deja de tener sus módulos |
+| `builtin` | `varchar(10)` | sí | `admin`, `recepcion` o `medico` en los tres **roles de sistema** (Administrador, Recepción y Personal médico); `null` en los que crea el admin. Índice único parcial. El Administrador no se renombra, no se desactiva y conserva `accesos` y `administracion`. |
+| `modules` | `text[]` | | Ids del catálogo fijo de módulos (`AccessModules.cs`; se valida en el código) |
+| `created_at`, `updated_at` | `timestamptz` | | |
+
+**Catálogo de módulos** (fijo en el código) y lo que tienen los roles de sistema al sembrarse:
+
+| Id | Etiqueta en el front | Administrador | Recepción | Personal médico |
+|---|---|:-:|:-:|:-:|
+| `panel` | Panel | ✅ | ✅ | ✅ |
+| `pacientes` | Pacientes | ✅ | ✅ | ✅ |
+| `citas` | Citas | ✅ | ✅ | ✅ |
+| `historia_clinica` | Historia clínica | ✅ | — | ✅ |
+| `tratamientos` | Tratamientos | ✅ | ✅ | ✅ |
+| `inventario` | Inventario | ✅ | ✅ | — |
+| `mensajeria` | Mensajería | ✅ | ✅ | — |
+| `finanzas` | Finanzas | ✅ | ✅ | — |
+| `reportes` | Reportes | ✅ | — | — |
+| `accesos` | Personal y accesos | ✅ | — | — |
+| `administracion` | Administración | ✅ | — | — |
+| `perfil_institucional` | Perfil institucional | ✅ | — | — |
+
+Qué módulo pide cada endpoint: [`endpoints-api.md` § Roles y módulos](./endpoints-api.md#roles-y-módulos).
+
+### `user_access_roles`
+
+`(user_id, access_role_id)` PK. `user_id` FK → `users` (cascade); `access_role_id` FK → `access_roles` (restrict). La migración `RolesModulos` le dio a cada cuenta el rol de sistema de su rol base. Siempre queda al menos una cuenta activa con `accesos` y `administracion`, y nadie se quita a sí mismo `accesos`.
+
+**Cuentas de desarrollo** (`UserSeeder`): con la tabla `users` vacía y en `Development`, se crean `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123` y `medico@clinica.com` / `medico123`, con los usuarios `admin`, `recepcion` y `medico`, y su rol de sistema. En cualquier entorno se crea un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
 
 ## 6. Módulo `treatments`
 
@@ -382,12 +454,14 @@ Agenda: catálogos (que no se borran, se desactivan con `active = false`), citas
 |---|---|---|---|
 | `id` | `uuid` PK | | |
 | `name` | `varchar(120)` | | 3 a 120, con el título ("Dra. Carla Ríos"). Índice. |
-| `specialty` | `varchar(80)` | | 2 a 80 |
+| `specialty` | `varchar(250)` | | **Texto calculado** de sus especialidades (`professional_specialties`): los nombres en orden alfabético, unidos con " · ". Se recalcula al guardar el profesional y al renombrar una especialidad. Se conserva para que la agenda, los reportes y la historia sigan mostrándolo sin unir tablas. |
 | `registration_number` | `varchar(40)` | | Registro MSP / Senescyt; `""` si no se registró |
-| `active` | `boolean` | | |
+| `professional_type_id` | `uuid` FK → `professional_types` (restrict) | sí | Su tipo (§ 10). Índice. |
+| `status` | `varchar(10)` | | `ACTIVE` (por defecto), `INACTIVE` o `RETIRED` (`ck_professionals_status`). Retirado es inactivo para todo, con otra etiqueta, y se puede revertir. Vacaciones y permisos **no son un estado**: son periodos (`professional_absences`). |
+| `active` | `boolean` | | **Generada**: `status = 'ACTIVE'`. Un profesional inactivo o retirado no recibe citas. |
 | `created_at` | `timestamptz` | | |
 
-El usuario vinculado está en `users.professional_id` (único).
+El usuario vinculado está en `users.professional_id` (único), y la persona, en `staff_members.professional_id`. La API calcula además `effectiveStatus`: `INACTIVE` o `RETIRED` si es su estado; si no, `VACATION` o `LEAVE` cuando hoy (hora de la clínica) cae dentro de un periodo; si no, `ACTIVE`.
 
 ### `rooms`
 
@@ -431,7 +505,69 @@ Las horas van en UTC; la API convierte desde y hacia la hora de la clínica.
 
 **Sin choques de horario:** lo garantiza la API (`AvailabilityService`), no la base, porque el choque puede ser con otra tabla (un bloqueo). Para que dos peticiones simultáneas no pasen las dos, toma un candado de PostgreSQL (`pg_advisory_xact_lock`) por profesional y por consultorio durante la transacción.
 
-## 10. Módulo `clinical-history`
+## 10. Módulo `staff` (personal)
+
+La **persona** del personal, con su cuenta y su profesional; los catálogos de tipos y especialidades; y las vacaciones y permisos de los profesionales.
+
+### `staff_members` (ficha del personal)
+
+Una fila por persona. Se vincula con su cuenta (0 o 1) y con su profesional (0 o 1), y tiene al menos uno de los dos. Una cuenta y el profesional vinculado a ella son la misma persona: al vincularlos, queda la ficha de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos; al desvincularlos, el profesional recibe una ficha nueva con los mismos nombres (el documento no se copia, porque es único). Lo resuelve `StaffPeople.ReconcileAsync`, desde `/users`, `/professionals` o los seeders. Es también la base de "una persona, varias clínicas" de `plan-multiclinica.md`.
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | |
+| `user_id` | `uuid` FK → `users` (restrict) | sí | Único cuando no es `null` |
+| `professional_id` | `uuid` FK → `professionals` (restrict) | sí | Único cuando no es `null` |
+| `first_name`, `last_name` | `varchar(80)` | | Obligatorios. Al cambiarlos, `users.name` y `professionals.name` pasan a "Nombres Apellidos" (esos siguen siendo el nombre que se muestra; el título "Dra." va en Mi perfil). |
+| `document_type` | `varchar(12)` | | `cedula`, `pasaporte`, `extranjero`, `ruc` u `otro` (`ck_staff_members_document_type`; la API usa `otro` por defecto) |
+| `document_number` | `varchar(20)` | | Vacío si no se indicó. Único por tipo cuando no está vacío (`ix_staff_members_document`). La cédula se valida con el algoritmo del front (`EcuadorianCedula.cs`), solo si el documento cambió: un dato viejo no bloquea la ficha. |
+| `phone` | `varchar(25)` | | Opcional, `^\+?[\d ()-]{7,20}$` |
+| `created_at`, `updated_at` | `timestamptz` | | |
+
+Además, el check `ck_staff_members_account_or_professional`: `user_id` o `professional_id` no es `null`.
+
+### `staff_branch_assignments` (sedes asignadas)
+
+`(staff_member_id, branch_id)` PK. `staff_member_id` FK → `staff_members` (cascade); `branch_id` FK → `institution_branches` (restrict): una sede con personal no se borra, se desactiva. Una sede inactiva no se asigna a una persona que no la tenía, pero la que ya estaba se conserva. Sin horario por sede.
+
+### `professional_types` y `specialties` (catálogos)
+
+Las dos tablas tienen las mismas columnas:
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | |
+| `name` | `varchar(80)` | | |
+| `normalized_name` | `varchar(80)` | | Índice único: el nombre no se repite sin distinguir mayúsculas ni tildes |
+| `description` | `varchar(300)` | | |
+| `active` | `boolean` | | No se borran: se desactivan. Lo inactivo no se asigna de nuevo, pero quien ya lo tiene lo conserva. |
+| `created_at`, `updated_at` | `timestamptz` | | |
+
+### `specialty_professional_types` (tipos compatibles)
+
+`(specialty_id, professional_type_id)` PK. `specialty_id` FK → `specialties` (cascade); `professional_type_id` FK → `professional_types` (restrict). Qué tipos de profesional usan la especialidad. **Sin filas, sirve para cualquiera.** Una especialidad con tipos solo se asigna a un profesional de uno de esos tipos (la regla `specialtySelectionError` del front). Un tipo inactivo no se agrega como compatible.
+
+### `professional_specialties`
+
+`(professional_id, specialty_id)` PK. `professional_id` FK → `professionals` (cascade); `specialty_id` FK → `specialties` (restrict). Un profesional tiene al menos una. De aquí sale el texto `professionals.specialty`.
+
+### `professional_absences` (vacaciones y permisos)
+
+Un periodo en que el profesional no atiende. El estado "de vacaciones hoy" se calcula con estos periodos (`effectiveStatus`), así que no hace falta una tarea que cambie estados al terminar.
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | |
+| `professional_id` | `uuid` FK → `professionals` (cascade) | | Índice `(professional_id, start_date)` |
+| `type` | `varchar(10)` | | `VACATION` o `LEAVE` (`ck_professional_absences_type`) |
+| `start_date`, `end_date` | `date` | | Inclusivas, en hora de la clínica. `end_date >= start_date` (`ck_professional_absences_dates`). Dos periodos del mismo profesional no se cruzan: se valida en el código, con un candado por profesional (sin `EXCLUDE`, para no depender de `btree_gist`). |
+| `note` | `varchar(300)` | | |
+| `created_at` | `timestamptz` | | |
+| `created_by_user_id` | `uuid` FK → `users` (set null) | sí | |
+
+**En la agenda:** no se crea una cita, ni se mueve a otro profesional u otro día, si el profesional está ausente esa fecha (`409`). Las citas que ya estaban dentro de un periodo nuevo **no se cancelan solas**: al guardar el periodo, la API dice cuántas hay.
+
+## 11. Módulo `clinical-history`
 
 Las secciones anidadas del formulario van en columnas `jsonb` (una por sección), guardadas con `HasJsonbConversion()` (`Common/JsonbConversion.cs`) y validadas por la API con las reglas de los esquemas Zod. Lo que se busca, filtra u ordena va en columnas normales.
 
@@ -544,7 +680,7 @@ Los nombres no se repiten sin tildes ni mayúsculas: lo controla la API, con un 
 | `actor_name` | `varchar(120)` | | Nombre del usuario en ese momento |
 | `at` | `timestamptz` | | |
 
-## 11. Módulo `institution`
+## 12. Módulo `institution`
 
 ### `institutions` (una sola fila por ahora)
 
@@ -573,8 +709,11 @@ Si se aprueba la multi-clínica (`plan-multiclinica.md`, M1), esta misma tabla t
 | `position` | `integer` | | Orden en la pantalla. La API muestra "Sede N" (N = lugar en la lista) si `name` está vacío. |
 | `name`, `address`, `phone`, `hours` | `varchar(120)`, `(250)`, `(30)`, `(500)` | | |
 | `is_main` | `boolean` | | Índice único parcial `WHERE is_main`: como máximo una principal |
+| `active` | `boolean` | | Por defecto `true`. Una sede inactiva conserva su personal, sus citas y su historial, pero no se asigna a personas nuevas. Se cambia con su propio endpoint, no al guardar el perfil. **La principal no puede estar inactiva** (`ck_institution_branches_main_active`: `active OR NOT is_main`). |
 
-## 12. Módulo `notifications`
+Una sede con personal asignado no se borra (`staff_branch_assignments`, restrict): la API responde `409` y pide desactivarla.
+
+## 13. Módulo `notifications`
 
 ### `notification_templates` (una fila)
 
@@ -604,7 +743,7 @@ Si se aprueba la multi-clínica (`plan-multiclinica.md`, M1), esta misma tabla t
 
 **Envío:** la notificación se guarda `pendiente` junto con la cita (patrón *outbox*) y la envía la tarea `NotificationDispatcher` a través de `INotificationSender`. El proveedor real todavía no está elegido.
 
-## 13. Módulo `finance`
+## 14. Módulo `finance`
 
 ### `financial_payments`
 
@@ -626,7 +765,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 
 **La cartera no tiene tabla propia:** se calcula al leer, agrupando `treatment_assignments.price` y `financial_payments.amount` por paciente + tratamiento (`FinanceCalculator`). Cuotas, seguros y factura electrónica (etapa B) tendrán sus tablas cuando se diseñe el ítem 8.
 
-## 14. Migraciones aplicadas
+## 15. Migraciones aplicadas
 
 | Migración | Crea |
 |---|---|
@@ -647,6 +786,14 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `20261120191802_PacientesTipoDocumento` | Columna `patients.document_type` con su `CHECK` |
 | `20261120193107_ArchivoClinico` | Archivo clínico: metadatos y huella en `clinical_attachments`, `archive_categories`, `archive_tags`, `clinical_attachment_tags` y `clinical_attachment_audit` |
 | `20261123070933_RefreshTokenPersistent` | Columna `refresh_tokens.persistent` ("Recordarme"). Las sesiones que ya existían quedan en `true`, como eran. |
+| `20261129024401_CuentasUsuarioEstado` | `users.username`, `users.status` (llenado desde `active`) y `users.password_set_at` (`= created_at` en las cuentas existentes, que ya tenían contraseña). `active` pasa a columna generada. |
+| `20261129034719_UsuarioEnMinusculas` | Check `ck_users_username_lowercase` |
+| `20261129040025_SolicitudesAccesoRevision` | Columnas de revisión de `access_requests`; `pendiente` → `pending`; `updated_at = created_at`. Deja solo la solicitud más reciente de cada correo (antes se creaba una por envío) para el índice único, y separa los nombres viejos (primera palabra como nombres). |
+| `20261129043655_RolesModulos` | `access_roles` (con los tres roles de sistema) y `user_access_roles` (cada cuenta, con el rol de sistema de su rol base) |
+| `20261129052207_CatalogosProfesionales` | `professional_types`, `specialties`, `specialty_professional_types`, `professional_specialties` y `professionals.professional_type_id`; `specialty` pasa a 250. Separa los textos de especialidad por "·": cada nombre distinto queda como especialidad sin clasificar, vinculada a sus profesionales (usa `unaccent` solo aquí). |
+| `20261129061543_FichaPersonal` | `staff_members` y `staff_branch_assignments`. Una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos; documento `otro`, vacío. |
+| `20261129143608_AusenciasProfesionales` | `professionals.status` (llenado desde `active`, que pasa a columna generada: se borra y se vuelve a crear, porque PostgreSQL no la convierte con `ALTER`) y `professional_absences` |
+| `20261129183828_SedesActivas` | `institution_branches.active` (las sedes existentes quedan activas) y el check de la principal |
 
 Para crear o actualizar la base local: `dotnet ef database update --project src/ClinicApp.Api` (desde `back/`). Antes de aplicar una migración nueva, se revisa su SQL con `dotnet ef migrations script <anterior> <nueva> --project src/ClinicApp.Api`.
 
@@ -661,7 +808,7 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 
 **Multi-clínica (propuesta en espera):** el sistema se venderá a varias clínicas. Cuando se apruebe, se agrega la tabla `institutions` y la columna `institution_id` en las tablas de datos, con un filtro automático para que cada clínica vea solo lo suyo. Detalle en [`plan-multiclinica.md`](./plan-multiclinica.md). Mientras tanto, los módulos se hacen para una sola clínica.
 
-## 15. Configuración
+## 16. Configuración
 
 `appsettings.json` solo tiene valores no secretos. Los secretos y lo propio de cada entorno van en variables de entorno, con `__` en lugar de `:` (`Auth:SigningKey` → `Auth__SigningKey`). Si `ASPNETCORE_ENVIRONMENT` no está definida, .NET asume `Production`.
 

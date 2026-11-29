@@ -40,8 +40,13 @@ Implementado en `back/src/ClinicApp.Api/Modules/Auth/`. Sesión: el `accessToken
 - [x] `POST /auth/password-recovery` (body: `{ email }`) — siempre `202`. Si la cuenta existe y está activa, genera un enlace de un solo uso válido 60 min (`{Auth:FrontendBaseUrl}/restablecer-contrasena?token=...`); solo vale el último enviado. `POST /auth/password-reset` (body: `{ token, password }`, mínimo 8 caracteres) fija la contraseña (`204`) y cierra todas las sesiones; `400` "El enlace no es válido o ya expiró".
   - [ ] **Proveedor de correo:** hoy `LogEmailSender` escribe el correo en el log solo en desarrollo; en producción no se envía nada. Reemplazarlo por un proveedor real (ver `notifications`).
 - [x] `POST /auth/access-requests` (body: `{ email, fullName, institution, message }`) — guarda la solicitud en `access_requests` con estado `pendiente` (`202`).
-  - [ ] Definir quién la revisa, cómo se le avisa y cómo se crea el usuario (no hay endpoint para listarlas).
-- [ ] **Gestión de usuarios:** no hay pantalla para crear usuarios, asignar roles ni desactivarlos. Mientras tanto, `UserSeeder` crea en desarrollo las tres cuentas del modo mock (`admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123`, `medico@clinica.com` / `medico123`) si la tabla está vacía, y en cualquier entorno un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres). Definir con la clínica si se agrega una pantalla de administración.
+  - [x] Revisión de solicitudes (2026-11-28): `GET /access-requests`, `PATCH /access-requests/:id/status` y `POST /access-requests/:id/link`, y crear la cuenta desde la solicitud con `POST /users` (`accessRequestId`). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 4.
+  - [ ] **Avisar a los admins de una solicitud nueva:** depende del proveedor de correo, o de una alerta en el centro de notificaciones.
+  - [ ] **Datos de las solicitudes rechazadas:** hoy se conservan. Decidir si se borran solas después de N días (protección de datos).
+- [x] **Gestión de usuarios** (2026-11-28 y 29): `/users` (con nombre de usuario y estados de cuenta), roles de acceso por módulos aplicados por el servidor (`/access-roles`) y la ficha del personal (`/staff`). `UserSeeder` sigue creando en desarrollo las tres cuentas del modo mock si la tabla está vacía, y en cualquier entorno un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
+  - [ ] **Enviar por correo el enlace de invitación** (`POST /users/:id/password-link`): depende del proveedor de correo. Hoy el admin copia el enlace.
+  - [ ] **Permisos por acción dentro de un módulo** (ver, crear, editar, exportar): el front tiene la idea (`PermissionAction`), pero el modo real no la usa. Las acciones finas siguen con el rol base.
+  - [ ] **Roles distintos por sede:** va con la multi-clínica o la agenda por sede.
 - [ ] **Limpieza de tokens viejos:** borrar periódicamente los tokens de refresh y de recuperación vencidos (tarea programada o al iniciar sesión).
 
 **Pendiente en el frontend para conectar `auth`** (registrar los cambios en `documentacion/arquitectura-frontend.md`):
@@ -90,6 +95,9 @@ Implementado en `back/src/ClinicApp.Api/Modules/Appointments/`. Roles: los tres 
 - [x] `DELETE /treatments/:id` responde `409` si el tratamiento aparece en una cita.
 - [x] Registrar una atención clínica vinculada a una cita la pasa a `completada`: lo hace `POST …/encounters/register` (si la cita estaba programada o confirmada; si no, avisa en `warnings`).
 - [ ] **Frontend:** enviar `from`/`to` con el rango visible del calendario (hoy pide todas) y dejar de convertir la hora a UTC en el navegador: el mock lo hacía con la hora del equipo, que falla si el navegador está en otra zona.
+- [x] Estado del profesional (activo, inactivo, retirado), vacaciones y permisos (2026-11-29): la agenda no acepta citas con un profesional ausente ese día.
+- [ ] **Horario de cada profesional por sede** (días y horas): existe en la demostración (`SiteAssignment.days/start/end`), pero el modo real no lo usa. Iría junto con la agenda por sede.
+- [ ] **Agenda por sede:** las citas no tienen sede. Se decide con el ítem de sedes del backlog de producto.
 - [ ] Bloqueos son puntuales únicamente (sin recurrencia) — si el negocio pide recurrencia (ej. "todos los lunes de 13:00 a 14:00"), es un cambio de modelo, no solo de endpoint.
 
 ## `clinical-history`
@@ -229,6 +237,8 @@ Implementado en `back/src/ClinicApp.Api/Modules/Institution/`. Perfil de la inst
 - [x] **Logo:** se guarda como data URL dentro del perfil (igual que la foto de "Mi perfil"); el contrato del frontend no cambia. Si llega a pesar demasiado, pasar a un archivo aparte (`POST /institution/logo`).
 - [x] `subtitle` (hasta 120) en el perfil y en `GET /institution/public` (lo muestran el login y la barra lateral).
 - [ ] **Frontend:** crear `institution.api.ts` con el par Mock/Real (hoy el perfil vive en `localStorage`) y que `auth-layout.tsx` lea `GET /institution/public`.
+- [x] **Sedes activas e inactivas** (2026-11-29): `PATCH /institution/branches/:id/status`; la principal no se desactiva, y una sede con personal no se borra.
+- [ ] **Validar el horario de la sede** (formato de siete líneas): hoy es texto libre, porque hay horarios viejos. Validarlo cuando la agenda use el horario de la sede.
 - [ ] **Sedes:** el backlog de producto (ítem 2) tiene pendiente definir si el grupo maneja una o varias sedes. Si son varias, las citas, consultorios y profesionales podrían tener que vincularse a una sede; es un cambio de modelo, no solo de endpoint.
 
 ---
