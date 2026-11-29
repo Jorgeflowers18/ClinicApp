@@ -179,6 +179,38 @@ public class AccessRolesTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task El_reporte_de_mensajeria_y_las_alertas_dependen_del_modulo_y_no_del_rol_base()
+    {
+        var admin = await api.As("admin");
+        var messaging = await CreateRoleAsync(admin, "mensajeria");
+        var inventory = await CreateRoleAsync(admin, "inventario");
+        var (medicoWithMessaging, _) = await AccountAsync(admin, "medico", messaging);
+        var (receptionWithInventory, _) = await AccountAsync(admin, "recepcion", inventory);
+
+        // Un médico con "Mensajería" ve el reporte de envíos; una recepción sin el módulo, no.
+        await medicoWithMessaging.GetJson("/api/notifications?page=1&pageSize=5", HttpStatusCode.OK);
+        await receptionWithInventory.GetJson("/api/notifications?page=1&pageSize=5", HttpStatusCode.Forbidden);
+
+        // Las notificaciones de una cita siguen siendo para cualquier sesión.
+        await receptionWithInventory.GetJson($"/api/notifications?appointmentId={Guid.NewGuid()}", HttpStatusCode.OK);
+
+        // Alertas: el stock crítico con "Inventario" y los envíos fallidos con "Mensajería".
+        await using (var scope = api.Db())
+        {
+            scope.Context.InventoryItems.Add(new Modules.Inventory.InventoryItem
+            {
+                Id = Guid.CreateVersion7(), Name = $"Guantes alerta {TestData.Next()}", Unit = "caja", Stock = 0, MinStock = 5, CreatedAt = DateTime.UtcNow,
+            });
+            await scope.Context.SaveChangesAsync();
+        }
+        var stock = await receptionWithInventory.GetJson("/api/alerts");
+        Assert.NotEmpty(stock!["criticalItems"]!.AsArray());
+        Assert.Empty(stock["failedDeliveries"]!.AsArray());
+        var messages = await medicoWithMessaging.GetJson("/api/alerts");
+        Assert.Empty(messages!["criticalItems"]!.AsArray());
+    }
+
+    [Fact]
     public async Task Al_desactivar_el_rol_sus_modulos_se_pierden_al_renovar_la_sesion()
     {
         var admin = await api.As("admin");

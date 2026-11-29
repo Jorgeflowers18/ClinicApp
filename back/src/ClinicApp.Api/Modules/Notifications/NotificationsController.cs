@@ -57,9 +57,9 @@ public class NotificationsController(AppDbContext db, ClinicClock clock) : Contr
     private static readonly string[] Types = [NotificationTypes.Recordatorio, NotificationTypes.Confirmacion, NotificationTypes.Cancelacion];
 
     /// <summary>
-    /// GET /api/notifications?appointmentId= → lista (sin paginar) de las notificaciones de una cita. Los tres roles.
+    /// GET /api/notifications?appointmentId= → lista (sin paginar) de las notificaciones de una cita. Cualquier sesión.
     /// GET /api/notifications?page&amp;pageSize&amp;search&amp;dateFrom&amp;dateTo&amp;channel&amp;status&amp;type&amp;id → reporte
-    /// paginado. Admin y recepción. search: nombre o cédula del paciente. Fechas inclusivas en hora de la clínica.
+    /// paginado. Módulo <c>mensajeria</c> (ADM-03). search: nombre o cédula del paciente. Fechas inclusivas en hora de la clínica.
     /// channel (email, sms), status (enviada, fallida) y type (recordatorio_cita, confirmacion_cita,
     /// cancelacion_cita): un valor desconocido da 400 en su campo. id: solo esa notificación (el enlace de una
     /// alerta de envío fallido). Sin las pendientes.
@@ -79,7 +79,8 @@ public class NotificationsController(AppDbContext db, ClinicClock clock) : Contr
             return Ok(await NotificationLogDto.FromEntitiesAsync(byAppointment, db, cancellationToken));
         }
 
-        if (!User.IsInRole(Roles.Admin) && !User.IsInRole(Roles.Recepcion)) return Forbid();
+        // El reporte es la pantalla de Mensajería: lo decide el módulo, no el rol base (ADM-03).
+        if (!ModuleAuthorization.ModulesOf(User).Contains(AccessModules.Mensajeria)) return Forbid();
 
         var attribute = new IsoDateAttribute();
         if (!attribute.IsValid(dateFrom)) ModelState.AddModelError("dateFrom", "Fecha inválida (formato AAAA-MM-DD)");

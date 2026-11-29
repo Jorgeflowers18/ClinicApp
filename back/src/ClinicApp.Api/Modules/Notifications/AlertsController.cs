@@ -44,8 +44,8 @@ public class AlertsController(AppDbContext db, ClinicClock clock) : ControllerBa
     /// <item>citas programadas o confirmadas que empiezan hoy (los tres roles);</item>
     /// <item>cumpleaños de hoy de pacientes activos (los tres roles; los nacidos un 29 de febrero se muestran el 28
     /// en los años que no son bisiestos);</item>
-    /// <item>insumos con stock en o bajo el mínimo y envíos fallidos de los últimos 7 días (solo admin y
-    /// recepción; para el médico van vacíos).</item>
+    /// <item>insumos con stock en o bajo el mínimo (módulo <c>inventario</c>) y envíos fallidos de los últimos 7 días
+    /// (módulo <c>mensajeria</c>); sin el módulo van vacíos (ADM-03).</item>
     /// </list>
     /// </summary>
     [HttpGet]
@@ -53,7 +53,7 @@ public class AlertsController(AppDbContext db, ClinicClock clock) : ControllerBa
     {
         var today = clock.Today;
         var (start, end) = clock.UtcRange(today, today);
-        var canManage = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Recepcion);
+        var modules = ModuleAuthorization.ModulesOf(User);
 
         var active = new[] { AppointmentStatuses.Programada, AppointmentStatuses.Confirmada };
         var appointments = await (
@@ -81,14 +81,17 @@ public class AlertsController(AppDbContext db, ClinicClock clock) : ControllerBa
 
         List<AlertCriticalItemDto> critical = [];
         List<AlertFailedDeliveryDto> failed = [];
-        if (canManage)
+        if (modules.Contains(AccessModules.Inventario))
         {
             critical = await db.InventoryItems.AsNoTracking()
                 .Where(item => item.Stock <= item.MinStock)
                 .OrderBy(item => item.Stock).ThenBy(item => item.Name)
                 .Select(item => new AlertCriticalItemDto(item.Id, item.Name, item.Stock, item.MinStock, item.Unit))
                 .ToListAsync(cancellationToken);
+        }
 
+        if (modules.Contains(AccessModules.Mensajeria))
+        {
             var since = clock.UtcNow.AddDays(-FailedDeliveryDays);
             failed = await (
                     from log in db.NotificationLogs.AsNoTracking()

@@ -45,7 +45,7 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 
 | Endpoints | Módulo | Además, rol base |
 |---|---|---|
-| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /alerts`, `GET /notifications`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
+| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /alerts`, `GET /notifications?appointmentId=`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
 | `GET /patients`, `GET /patients/:id` | varios: `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | |
 | `POST /patients` | `pacientes` | |
 | `PUT /patients/:id` | varios: `pacientes`, `historia_clinica` (la historia edita los datos del paciente) | |
@@ -61,7 +61,7 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `GET /inventory/items/options` | varios: `inventario`, `tratamientos`, `historia_clinica` | |
 | Lecturas de movimientos, lotes, proveedores, órdenes de compra y ciclos de esterilización | `inventario` | |
 | Escrituras de `inventory/*` | `inventario` | `admin` o `recepcion` |
-| `notifications/summary` y `template` | `mensajeria` | |
+| El reporte de `GET /notifications` (sin `appointmentId`), `notifications/summary` y `template` | `mensajeria` | |
 | `finance/*` | `finanzas` | |
 | `GET /reports/summary`, `GET /reports/agenda` | varios: `panel`, `reportes` | |
 | Los demás `reports` | `reportes` | |
@@ -515,11 +515,11 @@ Módulo `accesos`; sin él, `403` (salvo la disponibilidad del nombre de usuario
 }
 ```
 
-| Endpoint | Roles | Detalle |
+| Endpoint | Módulo | Detalle |
 |---|---|---|
-| `GET /api/treatments/:id/assignments` | los tres | `200` lista, del más reciente al más antiguo; `404` |
-| `GET /api/treatment-assignments?patientId=` | los tres | `200` lista, del más reciente al más antiguo; `400` sin `patientId` |
-| `POST /api/treatment-assignments` | admin, medico | Ver abajo |
+| `GET /api/treatments/:id/assignments` | `tratamientos` | `200` lista, del más reciente al más antiguo; `404` |
+| `GET /api/treatment-assignments?patientId=` | varios: `tratamientos`, `historia_clinica`, `finanzas`, `pacientes` | `200` lista, del más reciente al más antiguo; `400` sin `patientId` |
+| `POST /api/treatment-assignments` | `historia_clinica` | Ver abajo |
 
 **Registrar (`POST /api/treatment-assignments`):** body `{ treatmentId, patientId, date, tooth, sourceEncounterId, sourceKey, price }` (`CreateAssignmentInput`).
 - Crea el tratamiento realizado ya `completado`, 1 de 1 sesión. `price` de 0 a 99 999 999,99; si no viene, el precio del catálogo.
@@ -775,15 +775,15 @@ Errores `400`: validación, `errors.itemIds` "Alguno de los instrumentos selecci
   - `notificationsEnabled`: `true` si no viene;
   - máximos de largo de `patientSchema`; `notes` hasta 2000.
 
-| Endpoint | Roles | Detalle |
+| Endpoint | Módulo | Detalle |
 |---|---|---|
-| `GET /api/patients?page&pageSize&search&status&gender&registeredFrom&registeredTo` | los tres | `200` paginado, sin los dados de baja, del más reciente al más antiguo. `search` no distingue mayúsculas ni tildes y busca en nombres y apellidos (en cualquier orden), cédula, teléfono y N.° de historia (`HC-000123`). Filtros: `status` (estado del tratamiento), `gender`, y `registeredFrom`/`registeredTo` (días de la clínica, inclusivos, sobre la fecha de registro). `400` con un valor o una fecha inválidos, o `registeredFrom > registeredTo`. |
-| `GET /api/patients?deleted=true` | admin | `200` paginado de los **dados de baja**, del más reciente en darse de baja al más antiguo (para reactivarlos). Acepta los mismos filtros. `403` para los demás roles. |
-| `GET /api/patients/:id` | los tres | `200` (también si está dado de baja, con `deletedAt`); `404` "Paciente no encontrado" |
-| `POST /api/patients` | los tres | `201` con `Location`; `400`; `409` "Ya existe un paciente con esta cédula" con `errors.documentId` |
-| `PUT /api/patients/:id` | los tres | `200`; `400`; `404`. `409` si la cédula **cambió** a una que ya usa otro paciente activo, o si el paciente está dado de baja ("Reactiva al paciente antes de editarlo"). |
-| `DELETE /api/patients/:id` | admin, recepcion | `204`. **Baja lógica:** el paciente deja de aparecer en la lista y en la búsqueda, pero se conserva. Repetirla responde `204`. |
-| `POST /api/patients/:id/restore` | admin | `200` con el paciente reactivado; `404`; `409` si otro paciente activo ya usa su cédula |
+| `GET /api/patients?page&pageSize&search&status&gender&registeredFrom&registeredTo` | varios: `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | `200` paginado, sin los dados de baja, del más reciente al más antiguo. `search` no distingue mayúsculas ni tildes y busca en nombres y apellidos (en cualquier orden), cédula, teléfono y N.° de historia (`HC-000123`). Filtros: `status` (estado del tratamiento), `gender`, y `registeredFrom`/`registeredTo` (días de la clínica, inclusivos, sobre la fecha de registro). `400` con un valor o una fecha inválidos, o `registeredFrom > registeredTo`. |
+| `GET /api/patients?deleted=true` | los mismos + rol `admin` | `200` paginado de los **dados de baja**, del más reciente en darse de baja al más antiguo (para reactivarlos). Acepta los mismos filtros. `403` para los demás roles. |
+| `GET /api/patients/:id` | los mismos que la lista | `200` (también si está dado de baja, con `deletedAt`); `404` "Paciente no encontrado" |
+| `POST /api/patients` | `pacientes` | `201` con `Location`; `400`; `409` "Ya existe un paciente con esta cédula" con `errors.documentId` |
+| `PUT /api/patients/:id` | varios: `pacientes`, `historia_clinica` | `200`; `400`; `404`. `409` si la cédula **cambió** a una que ya usa otro paciente activo, o si el paciente está dado de baja ("Reactiva al paciente antes de editarlo"). |
+| `DELETE /api/patients/:id` | `pacientes` + rol `admin` o `recepcion` | `204`. **Baja lógica:** el paciente deja de aparecer en la lista y en la búsqueda, pero se conserva. Repetirla responde `204`. |
+| `POST /api/patients/:id/restore` | `pacientes` + rol `admin` | `200` con el paciente reactivado; `404`; `409` si otro paciente activo ya usa su cédula |
 
 **Cédulas repetidas:** la base no exige cédula única, porque los datos de la clínica que se importarán tienen repetidas. La regla la aplica la API, con un candado por cédula para que dos altas simultáneas no pasen las dos.
 ## 8. `professionals` y `rooms`
@@ -800,15 +800,15 @@ Catálogos de la agenda. **No se borran:** se desactivan (`active: false`), porq
 
 **Consultorio (`Room`):** `{ "id": "0199…", "name": "Consultorio 1", "active": true }`.
 
-| Endpoint | Roles | Detalle |
+| Endpoint | Módulo | Detalle |
 |---|---|---|
-| `GET /api/professionals` | los tres | `200` lista completa, sin paginar, por nombre |
-| `GET /api/professionals/:id` | los tres | `200`; `404` "Profesional no encontrado" |
-| `POST /api/professionals` | admin | `201`. Body: `{ name (3-120), specialty (2-80), registrationNumber? (≤40), active? (true), userId? }` |
-| `PUT /api/professionals/:id` | admin | `200` con `futureAppointments`: cuántas citas no canceladas tiene desde ahora, para avisar al desactivarlo. `400` (`errors.userId` "El usuario no existe"); `404`; `409` "Ese usuario ya está vinculado a otro profesional". `userId: null` desvincula. |
-| `GET /api/rooms` | los tres | `200` lista completa, por nombre |
-| `POST /api/rooms` | admin | `201`. Body: `{ name (2-60), active? }`. `409` "Ya existe un consultorio activo con ese nombre" (`errors.name`, sin distinguir mayúsculas). |
-| `PUT /api/rooms/:id` | admin | `200`; `400`, `404`, `409` |
+| `GET /api/professionals` | con sesión | `200` lista completa, sin paginar, por nombre |
+| `GET /api/professionals/:id` | con sesión | `200`; `404` "Profesional no encontrado" |
+| `POST /api/professionals` | `accesos` + rol `admin` | `201`. Body: `{ name (3-120), specialty (2-80), registrationNumber? (≤40), active? (true), userId? }` |
+| `PUT /api/professionals/:id` | `accesos` + rol `admin` | `200` con `futureAppointments`: cuántas citas no canceladas tiene desde ahora, para avisar al desactivarlo. `400` (`errors.userId` "El usuario no existe"); `404`; `409` "Ese usuario ya está vinculado a otro profesional". `userId: null` desvincula. |
+| `GET /api/rooms` | con sesión | `200` lista completa, por nombre |
+| `POST /api/rooms` | `administracion` | `201`. Body: `{ name (2-60), active? }`. `409` "Ya existe un consultorio activo con ese nombre" (`errors.name`, sin distinguir mayúsculas). |
+| `PUT /api/rooms/:id` | `administracion` | `200`; `400`, `404`, `409` |
 
 **En desarrollo,** si las tablas están vacías, se crean los 3 profesionales y los 3 consultorios del modo mock, y `medico@clinica.com` queda vinculado a la Dra. Carla Ríos.
 
@@ -1000,11 +1000,11 @@ Perfil de la clínica (una sola fila por ahora). Contrato: `front/src/modules/in
 }
 ```
 
-| Endpoint | Roles | Detalle |
+| Endpoint | Módulo | Detalle |
 |---|---|---|
 | `GET /api/institution/public` | **público** | `200` `{ name, subtitle, logoText, logoImage }` para la pantalla de inicio de sesión. Límite: 120 por minuto por IP. |
-| `GET /api/institution/profile` | los tres | `200` el perfil completo, con las sedes en orden |
-| `PUT /api/institution/profile` | admin | `200`. Reemplaza el perfil completo: las sedes con `id` se actualizan, las que vienen sin `id` (o `""`) se crean y las que no vienen se borran. El servidor da el `id` (UUID v7) y lo devuelve en la respuesta. |
+| `GET /api/institution/profile` | con sesión | `200` el perfil completo, con las sedes en orden |
+| `PUT /api/institution/profile` | varios: `perfil_institucional`, `administracion` | `200`. Reemplaza el perfil completo: las sedes con `id` se actualizan, las que vienen sin `id` (o `""`) se crean y las que no vienen se borran. El servidor da el `id` (UUID v7) y lo devuelve en la respuesta. |
 
 **Validación del `PUT`:**
 - `name`: 2 a 160; `subtitle`: hasta 120, opcional (texto debajo del nombre en el login y la barra lateral).
@@ -1030,13 +1030,13 @@ El perfil existe desde el primer arranque: `InstitutionSeeder` lo crea con los v
 - `channel`: `sms` o `email`.
 - `status`: `enviada` o `fallida`.
 
-| Endpoint | Roles | Detalle |
+| Endpoint | Módulo | Detalle |
 |---|---|---|
-| `GET /api/notifications?appointmentId=` | los tres | `200` lista sin paginar de las notificaciones de una cita ("cliente notificado" en el detalle de la cita, que ven todos los roles) |
-| `GET /api/notifications?page&pageSize&search&dateFrom&dateTo&channel&status&type&id` | admin, recepcion | `200` paginado, del envío más reciente al más antiguo. `search`: nombre o cédula del paciente, sin tildes. Fechas `YYYY-MM-DD` inclusivas, en hora de la clínica. `channel` (`email`, `sms`), `status` (`enviada`, `fallida`), `type` (`recordatorio_cita`, `confirmacion_cita`, `cancelacion_cita`). `id`: solo esa notificación (el enlace de una alerta de envío fallido). `400` en su campo con una fecha, canal, estado o tipo inválido. |
-| `GET /api/notifications/summary` | admin, recepcion | `200` `{ total, sent, failed }` de todo el historial (sin las pendientes): los indicadores de la página sin leer el historial completo. |
-| `GET /api/notifications/template` | admin, recepcion | `200` `{ id, message, updatedAt }` |
-| `PUT /api/notifications/template` | admin, recepcion | Body `{ message }` (10 a 1000). `200`; `400`. |
+| `GET /api/notifications?appointmentId=` | con sesión | `200` lista sin paginar de las notificaciones de una cita ("cliente notificado" en el detalle de la cita, que ven todos los roles) |
+| `GET /api/notifications?page&pageSize&search&dateFrom&dateTo&channel&status&type&id` | `mensajeria` | `200` paginado, del envío más reciente al más antiguo. `search`: nombre o cédula del paciente, sin tildes. Fechas `YYYY-MM-DD` inclusivas, en hora de la clínica. `channel` (`email`, `sms`), `status` (`enviada`, `fallida`), `type` (`recordatorio_cita`, `confirmacion_cita`, `cancelacion_cita`). `id`: solo esa notificación (el enlace de una alerta de envío fallido). `400` en su campo con una fecha, canal, estado o tipo inválido. |
+| `GET /api/notifications/summary` | `mensajeria` | `200` `{ total, sent, failed }` de todo el historial (sin las pendientes): los indicadores de la página sin leer el historial completo. |
+| `GET /api/notifications/template` | `mensajeria` | `200` `{ id, message, updatedAt }` |
+| `PUT /api/notifications/template` | `mensajeria` | Body `{ message }` (10 a 1000). `200`; `400`. |
 
 **Envío automático** (no hay endpoint para dispararlo):
 - **Al crear una cita** se guarda una `confirmacion_cita` pendiente, en la misma transacción de la cita. **Al cancelarla**, una `cancelacion_cita`, y se descarta la confirmación si todavía no salió.
@@ -1060,11 +1060,11 @@ El perfil existe desde el primer arranque: `InstitutionSeeder` lo crea con los v
 
 - `appointmentsToday`: citas programadas o confirmadas que empiezan hoy, por hora.
 - `birthdaysToday`: pacientes activos que cumplen años hoy (los del 29 de febrero, el 28 en los años no bisiestos).
-- `criticalItems` (stock ≤ mínimo) y `failedDeliveries` (envíos `fallida` de los últimos 7 días): solo `admin` y `recepcion`; para el médico van vacíos.
+- `criticalItems` (stock ≤ mínimo): solo con el módulo `inventario`; `failedDeliveries` (envíos `fallida` de los últimos 7 días): solo con `mensajeria`. Sin el módulo van vacíos.
 
 ## 13. `finance`
 
-Solo `admin` y `recepcion`: **el médico no ve montos** (`403`). Contrato: `front/src/modules/finance/types/finance.types.ts`. Son los pagos de los **pacientes a la clínica**; el cobro a las clínicas por usar ClinicApp no existe todavía.
+Módulo `finanzas` (con los roles de sistema, admin y recepción): **el médico no ve montos** (`403`). Contrato: `front/src/modules/finance/types/finance.types.ts`. Son los pagos de los **pacientes a la clínica**; el cobro a las clínicas por usar ClinicApp no existe todavía.
 
 **Cálculo**, por paciente + tratamiento, agrupado en PostgreSQL:
 - `total` = Σ costo cobrado (`price`) de **todos** sus tratamientos realizados; el precio del catálogo si falta.
