@@ -143,6 +143,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("ProfessionalTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_type_id");
+
                     b.Property<string>("RegistrationNumber")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -151,8 +155,8 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.Property<string>("Specialty")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
                         .HasColumnName("specialty");
 
                     b.HasKey("Id")
@@ -160,6 +164,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("Name")
                         .HasDatabaseName("ix_professionals_name");
+
+                    b.HasIndex("ProfessionalTypeId")
+                        .HasDatabaseName("ix_professionals_professional_type_id");
 
                     b.ToTable("professionals", (string)null);
                 });
@@ -2314,6 +2321,138 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalSpecialty", b =>
+                {
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<Guid>("SpecialtyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("specialty_id");
+
+                    b.HasKey("ProfessionalId", "SpecialtyId")
+                        .HasName("pk_professional_specialties");
+
+                    b.HasIndex("SpecialtyId")
+                        .HasDatabaseName("ix_professional_specialties_specialty_id");
+
+                    b.ToTable("professional_specialties", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_professional_types");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_professional_types_normalized_name");
+
+                    b.ToTable("professional_types", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.Specialty", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_specialties");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_specialties_normalized_name");
+
+                    b.ToTable("specialties", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.SpecialtyProfessionalType", b =>
+                {
+                    b.Property<Guid>("SpecialtyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("specialty_id");
+
+                    b.Property<Guid>("ProfessionalTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_type_id");
+
+                    b.HasKey("SpecialtyId", "ProfessionalTypeId")
+                        .HasName("pk_specialty_professional_types");
+
+                    b.HasIndex("ProfessionalTypeId")
+                        .HasDatabaseName("ix_specialty_professional_types_professional_type_id");
+
+                    b.ToTable("specialty_professional_types", (string)null);
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.Treatment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2521,6 +2660,15 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasForeignKey("TreatmentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_appointments_treatments_treatment_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Professional", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Staff.ProfessionalType", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_professionals_professional_types_professional_type_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.ScheduleBlock", b =>
@@ -3023,6 +3171,40 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_patients_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalSpecialty", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_specialties_professionals_professional_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.Specialty", null)
+                        .WithMany()
+                        .HasForeignKey("SpecialtyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_specialties_specialties_specialty_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.SpecialtyProfessionalType", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Staff.ProfessionalType", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_specialty_professional_types_professional_types_professiona");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.Specialty", null)
+                        .WithMany()
+                        .HasForeignKey("SpecialtyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_specialty_professional_types_specialties_specialty_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.TreatmentAssignment", b =>

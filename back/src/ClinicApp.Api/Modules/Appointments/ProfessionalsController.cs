@@ -1,6 +1,7 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
+using ClinicApp.Api.Modules.Staff;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -27,9 +28,11 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
             .OrderBy(professional => professional.Name)
             .ToListAsync(cancellationToken);
         var users = await LinkedUsersAsync(cancellationToken);
+        var specialties = (await db.ProfessionalSpecialties.AsNoTracking().ToListAsync(cancellationToken))
+            .ToLookup(link => link.ProfessionalId, link => link.SpecialtyId);
 
         return professionals
-            .Select(professional => ProfessionalDto.FromEntity(professional, users.GetValueOrDefault(professional.Id)))
+            .Select(professional => ProfessionalDto.FromEntity(professional, users.GetValueOrDefault(professional.Id), specialties[professional.Id]))
             .ToList();
     }
 
@@ -45,7 +48,7 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
             .Where(user => user.ProfessionalId == id)
             .Select(user => (Guid?)user.Id)
             .FirstOrDefaultAsync(cancellationToken);
-        return ProfessionalDto.FromEntity(professional, userId);
+        return ProfessionalDto.FromEntity(professional, userId, await SpecialtyIdsAsync(id, cancellationToken));
     }
 
     /// <summary>POST /api/professionals → 201. Solo admin.</summary>
@@ -59,12 +62,14 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         request.ApplyTo(professional);
         db.Professionals.Add(professional);
 
+        if (await ApplySpecialtiesAsync(professional, request, [], null, cancellationToken) is { } invalid) return invalid;
         if (await LinkUserAsync(professional.Id, request.UserId, cancellationToken) is { } error) return error;
 
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(Get), new { id = professional.Id }, ProfessionalDto.FromEntity(professional, request.UserId));
+        return CreatedAtAction(nameof(Get), new { id = professional.Id },
+            ProfessionalDto.FromEntity(professional, request.UserId, await SpecialtyIdsAsync(professional.Id, cancellationToken)));
     }
 
     /// <summary>
@@ -80,7 +85,10 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         var professional = await db.Professionals.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (professional is null) return ProfessionalNotFound();
 
+        var previousIds = await SpecialtyIdsAsync(id, cancellationToken);
+        var previousType = professional.ProfessionalTypeId;
         request.ApplyTo(professional);
+        if (await ApplySpecialtiesAsync(professional, request, previousIds, previousType, cancellationToken) is { } invalid) return invalid;
         if (await LinkUserAsync(id, request.UserId, cancellationToken) is { } error) return error;
 
         await db.SaveChangesAsync(cancellationToken);
@@ -88,7 +96,8 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
         var futureAppointments = await CountFutureAppointmentsAsync(id, cancellationToken);
         return new ProfessionalUpdateDto(professional.Id, professional.Name, professional.Specialty,
-            professional.RegistrationNumber, professional.Active, request.UserId, futureAppointments);
+            professional.RegistrationNumber, professional.Active, request.UserId, professional.ProfessionalTypeId,
+            [.. await SpecialtyIdsAsync(id, cancellationToken)], futureAppointments);
     }
 
     /// <summary>
@@ -121,6 +130,36 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
         return null;
     }
+
+    /// <summary>
+    /// Especialidades y tipo (ADM-04). Con <c>specialtyIds</c>: valida la selección (lo nuevo activo y compatible con el
+    /// tipo) y guarda también el tipo. Solo con el texto (compatibilidad): vincula o crea cada nombre y conserva el tipo.
+    /// Devuelve el error, o null.
+    /// </summary>
+    private async Task<ObjectResult?> ApplySpecialtiesAsync(
+        Professional professional, ProfessionalRequest request, IReadOnlyCollection<Guid> previousIds, Guid? previousType, CancellationToken cancellationToken)
+    {
+        if (request.SpecialtyIds is { } ids)
+        {
+            var wanted = ids.Distinct().ToList();
+            if (await ProfessionalSpecialtyRules.CheckAsync(db, wanted, request.ProfessionalTypeId, previousIds, previousType, cancellationToken) is { } issue)
+            {
+                if (issue.Conflict) return this.FieldConflict(issue.Field, issue.Message);
+                ModelState.AddModelError(issue.Field, issue.Message);
+                return this.ValidationError(ModelState);
+            }
+            professional.ProfessionalTypeId = request.ProfessionalTypeId;
+            await ProfessionalSpecialtyRules.ApplyAsync(db, professional, wanted, cancellationToken);
+            return null;
+        }
+
+        var fromText = await ProfessionalSpecialtyRules.FromTextAsync(db, request.Specialty ?? "", cancellationToken);
+        await ProfessionalSpecialtyRules.ApplyAsync(db, professional, fromText, cancellationToken);
+        return null;
+    }
+
+    private Task<List<Guid>> SpecialtyIdsAsync(Guid professionalId, CancellationToken cancellationToken) =>
+        db.ProfessionalSpecialties.Where(link => link.ProfessionalId == professionalId).Select(link => link.SpecialtyId).ToListAsync(cancellationToken);
 
     /// <summary>Profesional → usuario vinculado.</summary>
     private Task<Dictionary<Guid, Guid?>> LinkedUsersAsync(CancellationToken cancellationToken) =>

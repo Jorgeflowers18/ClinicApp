@@ -27,6 +27,10 @@ export interface Professional {
   active: boolean
   /** La cuenta de usuario vinculada (para el profesional por defecto de una atención). */
   userId: string | null
+  /** Tipo de profesional del catálogo (ADM-04), o `null`. */
+  professionalTypeId: string | null
+  /** Especialidades del catálogo (ADM-04). `specialty` es su texto, calculado por la API. */
+  specialtyIds: string[]
 }
 
 export interface Room {
@@ -119,11 +123,15 @@ export const appointmentStatusVariants: Record<AppointmentStatus, "default" | "o
 /** Formulario de profesional (pantalla de administración). Las mismas reglas que `ProfessionalRequest` del back. */
 export const professionalSchema = z.object({
   name: z.string().trim().min(3, "Mínimo 3 caracteres").max(120, "Máximo 120 caracteres"),
-  specialty: z.string().trim().min(2, "Mínimo 2 caracteres").max(80, "Máximo 80 caracteres"),
+  specialty: z.string().trim().min(2, "Mínimo 2 caracteres").max(250, "Máximo 250 caracteres"),
   registrationNumber: z.string().trim().max(40, "Máximo 40 caracteres"),
   active: z.boolean(),
 })
-export type ProfessionalFormValues = z.infer<typeof professionalSchema>
+/**
+ * Con `specialtyIds` (perfil profesional, ADM-04) la API guarda las especialidades del catálogo y el tipo, y calcula el
+ * texto; sin ellos, toma el texto `specialty` y vincula o crea cada nombre.
+ */
+export type ProfessionalFormValues = z.infer<typeof professionalSchema> & { specialtyIds?: string[]; professionalTypeId?: string | null }
 
 /** Lo que devuelve editar un profesional: además, cuántas citas futuras tiene (para avisar al desactivarlo). */
 export interface ProfessionalUpdateResult extends Professional {

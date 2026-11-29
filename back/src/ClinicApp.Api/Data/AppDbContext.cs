@@ -7,6 +7,7 @@ using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Inventory;
 using ClinicApp.Api.Modules.Notifications;
 using ClinicApp.Api.Modules.Patients;
+using ClinicApp.Api.Modules.Staff;
 using ClinicApp.Api.Modules.Treatments;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,6 +30,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AccessRole> AccessRoles => Set<AccessRole>();
     public DbSet<UserAccessRole> UserAccessRoles => Set<UserAccessRole>();
+    public DbSet<ProfessionalType> ProfessionalTypes => Set<ProfessionalType>();
+    public DbSet<Specialty> Specialties => Set<Specialty>();
+    public DbSet<SpecialtyProfessionalType> SpecialtyProfessionalTypes => Set<SpecialtyProfessionalType>();
+    public DbSet<ProfessionalSpecialty> ProfessionalSpecialties => Set<ProfessionalSpecialty>();
 
     // inventory
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();

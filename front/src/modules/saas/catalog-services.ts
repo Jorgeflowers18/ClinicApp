@@ -7,10 +7,6 @@ import { activeInstitutionScope, confirmedStaffInstitution } from "./lib/institu
 import { documentValidationMessage } from "@/shared/lib/ecuadorian-cedula"
 import { accessRoles, isInstitutionAdministrator } from "./lib/access-catalogs"
 import type { AccessRole, ProfessionalType, SaasData, StaffSettings } from "./types"
-import { queryClient } from "@/shared/lib/query-client"
-import type { Professional } from "@/modules/appointments/types/appointment.types"
-import { professionalSpecialtyCatalog } from "./lib/specialty-catalog"
-import { specialtySelectionError } from "./lib/specialty-policy"
 
 export function administrativeActor() {
   const context = useDemoContext.getState(), data = readDemoData()
@@ -60,22 +56,13 @@ export const catalogService = {
   async saveServerSettings(id: string, settings: StaffSettings, professionalId?: string | null) {
     const actor = administrativeActor(), scope = activeInstitutionScope()
     const data = readDemoData(), stored = data.serverStaffSettings?.[scope] ?? {}, old = stored[id] ?? (professionalId ? stored["professional:" + professionalId] : undefined)
-    // Roles, usuario y estado de las cuentas de la API se guardan en el servidor (ADM-01 y ADM-03): aquí ya no se validan.
-    if (settings.professionalTypeId && settings.professionalTypeId !== old?.professionalTypeId && !data.professionalTypes?.some(type => type.id === settings.professionalTypeId && type.organizationId === scope && type.active)) throw new ApiError("Revisa el tipo profesional.", 422, [{ field: "professionalTypeId", message: "Selecciona un tipo profesional activo de esta institución." }])
+    // Roles, usuario y estado (ADM-01 y ADM-03), y tipo y especialidades del profesional (ADM-04), se guardan y validan
+    // en el servidor: aquí ya no.
     if (settings.username) assertUsernameAvailable(settings.username, id)
     const documentError = documentValidationMessage(settings.documentType ?? "otro", settings.documentNumber ?? "")
     if (documentError && (!old || old.documentType !== settings.documentType || old.documentNumber !== settings.documentNumber)) throw new ApiError("Revisa el documento.", 422, [{ field: "documentNumber", message: documentError }])
-    if (settings.specialtyIds) {
-      const catalog = professionalSpecialtyCatalog(data, scope, queryClient.getQueryData<Professional[]>(["professionals"]) ?? [])
-      const issue = specialtySelectionError(catalog, settings.specialtyIds, settings.professionalTypeId, old?.specialtyIds, old?.professionalTypeId)
-      if (issue) throw new ApiError("Revisa las especialidades.", 422, [{ field: "specialtyIds", message: issue }])
-    }
     updateDemoData(next => {
       next.serverStaffSettings ??= {}; next.serverStaffSettings[scope] ??= {}; next.serverStaffSettings[scope][id] = settings
-      for (const specialtyId of settings.specialtyIds ?? []) {
-        const specialty = professionalSpecialtyCatalog(data, scope, queryClient.getQueryData<Professional[]>(["professionals"]) ?? []).find(item => item.id === specialtyId)
-        if (specialty && !next.specialties.some(item => item.id === specialty.id)) next.specialties.push(specialty)
-      }
       const identity = next.identities.find(item => item.id === id)
       if (identity) { if (settings.username !== undefined) identity.username = settings.username; if (settings.email !== undefined) identity.email = settings.email }
       recordAudit(next, actor, id, "Guardar configuración frontend de personal")

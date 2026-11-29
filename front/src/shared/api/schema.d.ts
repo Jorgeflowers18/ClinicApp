@@ -263,6 +263,224 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/professional-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProfessionalTypeDto"][];
+                        "application/json": components["schemas"]["ProfessionalTypeDto"][];
+                        "text/json": components["schemas"]["ProfessionalTypeDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProfessionalTypeRequest"];
+                    "text/json": components["schemas"]["ProfessionalTypeRequest"];
+                    "application/*+json": components["schemas"]["ProfessionalTypeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProfessionalTypeDto"];
+                        "application/json": components["schemas"]["ProfessionalTypeDto"];
+                        "text/json": components["schemas"]["ProfessionalTypeDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/professional-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ProfessionalTypeRequest"];
+                    "text/json": components["schemas"]["ProfessionalTypeRequest"];
+                    "application/*+json": components["schemas"]["ProfessionalTypeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProfessionalTypeDto"];
+                        "application/json": components["schemas"]["ProfessionalTypeDto"];
+                        "text/json": components["schemas"]["ProfessionalTypeDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/specialties": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SpecialtyDto"][];
+                        "application/json": components["schemas"]["SpecialtyDto"][];
+                        "text/json": components["schemas"]["SpecialtyDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SpecialtyRequest"];
+                    "text/json": components["schemas"]["SpecialtyRequest"];
+                    "application/*+json": components["schemas"]["SpecialtyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SpecialtyDto"];
+                        "application/json": components["schemas"]["SpecialtyDto"];
+                        "text/json": components["schemas"]["SpecialtyDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/specialties/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SpecialtyRequest"];
+                    "text/json": components["schemas"]["SpecialtyRequest"];
+                    "application/*+json": components["schemas"]["SpecialtyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SpecialtyDto"];
+                        "application/json": components["schemas"]["SpecialtyDto"];
+                        "text/json": components["schemas"]["SpecialtyDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/reports/summary": {
         parameters: {
             query?: never;
@@ -4822,6 +5040,9 @@ export interface components {
             active: boolean;
             /** Format: uuid */
             userId: null | string;
+            /** Format: uuid */
+            professionalTypeId: null | string;
+            specialtyIds: string[];
         };
         ProfessionalProductivityRow: {
             /** Format: uuid */
@@ -4847,11 +5068,28 @@ export interface components {
         };
         ProfessionalRequest: {
             name: string;
-            specialty: string;
+            specialty?: null | string;
+            specialtyIds?: null | string[];
+            /** Format: uuid */
+            professionalTypeId?: null | string;
             registrationNumber?: null | string;
             active?: boolean;
             /** Format: uuid */
             userId?: null | string;
+        };
+        ProfessionalTypeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            active: boolean;
+            /** Format: int32 */
+            professionalCount: number;
+        };
+        ProfessionalTypeRequest: {
+            name: string;
+            description?: null | string;
+            active?: boolean;
         };
         ProfessionalUpdateDto: {
             /** Format: uuid */
@@ -4862,6 +5100,9 @@ export interface components {
             active: boolean;
             /** Format: uuid */
             userId: null | string;
+            /** Format: uuid */
+            professionalTypeId: null | string;
+            specialtyIds: string[];
             /** Format: int32 */
             futureAppointments: number;
         };
@@ -5025,6 +5266,22 @@ export interface components {
             date: string;
             startTime: string;
             endTime: string;
+        };
+        SpecialtyDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            active: boolean;
+            professionalTypeIds: string[];
+            /** Format: int32 */
+            professionalCount: number;
+        };
+        SpecialtyRequest: {
+            professionalTypeIds?: null | string[];
+            name: string;
+            description?: null | string;
+            active?: boolean;
         };
         SterilizationCycleDto: {
             /** Format: uuid */

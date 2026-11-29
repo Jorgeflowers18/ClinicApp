@@ -450,13 +450,44 @@ Authorization: Bearer {{token}}
 GET {{api}}/professionals
 Authorization: Bearer {{token}}
 
-### Crear un profesional (solo admin)
+### Crear un profesional solo con el texto de especialidad (compatibilidad: vincula o crea "Periodoncia")
 # @name profesional
 POST {{api}}/professionals
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "name": "Dra. Lucía Andrade", "specialty": "Periodoncia", "registrationNumber": "MSP-17-05555" }
+
+### Tipos de profesionales (cualquier sesión)
+GET {{api}}/professional-types
+Authorization: Bearer {{token}}
+
+### Crear un tipo (módulo administracion)
+# @name tipo
+POST {{api}}/professional-types
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Odontólogo", "description": "", "active": true }
+
+### Especialidades (cualquier sesión)
+GET {{api}}/specialties
+Authorization: Bearer {{token}}
+
+### Crear una especialidad solo para odontólogos (módulo administracion)
+# @name especialidad
+POST {{api}}/specialties
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Rehabilitación oral", "description": "", "active": true, "professionalTypeIds": ["{{tipo.response.body.id}}"] }
+
+### Asignar tipo y especialidades al profesional (el texto "specialty" lo calcula la API)
+PUT {{api}}/professionals/{{profesional.response.body.id}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Dra. Lucía Andrade", "specialtyIds": ["{{especialidad.response.body.id}}"], "professionalTypeId": "{{tipo.response.body.id}}", "registrationNumber": "MSP-17-05555", "active": true, "userId": null }
 
 ### Editar, desactivar o vincular un usuario (userId: null desvincula). Devuelve futureAppointments.
 PUT {{api}}/professionals/{{profesional.response.body.id}}

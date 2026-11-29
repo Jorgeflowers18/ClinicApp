@@ -20,7 +20,7 @@ import type { ManagedUser } from "@/modules/auth/types/user-admin.types"
 import { readDemoData,demoId } from "../adapters/demo-repository"
 import { useSaasData } from "../state"
 import { useStaffInstitution } from "../lib/institution-scope"
-import { useSpecialtyCatalog,professionalSpecialtyIds } from "../lib/specialty-catalog"
+import { useSpecialtyCatalog,useProfessionalTypeCatalog,professionalSpecialtyIds } from "../lib/specialty-catalog"
 import { specialtySelectionError } from "../lib/specialty-policy"
 import { initialPersonNames,serverProfessionalState } from "../lib/server-person-settings"
 import { builtinRoleId } from "../lib/access-catalogs"
@@ -38,8 +38,8 @@ type Props={user?:ManagedUser|null;professional?:Professional|null;createProfess
 export function ServerProfileDialog(props:Props){return <ServerProfileForm key={props.user?.id??props.professional?.id??"new"} {...props}/>}
 function ServerProfileForm({user:providedUser,professional,createProfessional=false,onClose}:Props){
  const data=useSaasData(),{organizationId,organization,profile}=useStaffInstitution(),users=useUsers(),user=providedUser??users.data?.find(item=>item.id===professional?.userId),clinical=Boolean(professional)||createProfessional
- const catalog=useSpecialtyCatalog(),scopeSettings=data.serverStaffSettings?.[organizationId]??{},settingsId=user?.id??"professional:"+professional?.id
- const [original]=useState<StaffSettings>(()=>({...readDemoData().serverStaffSettings?.[organizationId]?.["professional:"+professional?.id],...readDemoData().serverStaffSettings?.[organizationId]?.[settingsId],accessRoleIds:scopeSettings[settingsId]?.accessRoleIds??(user?[builtinRoleId(organizationId,user.role)]:[]),professionalTypeId:(scopeSettings[settingsId]??scopeSettings["professional:"+professional?.id])?.professionalTypeId??null}))
+ const catalog=useSpecialtyCatalog(),types=useProfessionalTypeCatalog(),scopeSettings=data.serverStaffSettings?.[organizationId]??{},settingsId=user?.id??"professional:"+professional?.id
+ const [original]=useState<StaffSettings>(()=>({...readDemoData().serverStaffSettings?.[organizationId]?.["professional:"+professional?.id],...readDemoData().serverStaffSettings?.[organizationId]?.[settingsId],accessRoleIds:scopeSettings[settingsId]?.accessRoleIds??(user?[builtinRoleId(organizationId,user.role)]:[]),professionalTypeId:professional?.professionalTypeId??(scopeSettings[settingsId]??scopeSettings["professional:"+professional?.id])?.professionalTypeId??null}))
  const names=initialPersonNames(user?.name??professional?.name??"",original),oldIds=professionalSpecialtyIds(professional,catalog,original.specialtyIds),state=clinical?serverProfessionalState(professional?.active??true,original):"ACTIVE"
  const absence=original.absences?.find(item=>item.from<=clinicDay()&&item.to>=clinicDay()),root=useRef<HTMLDivElement>(null),savedId=useRef<string|undefined>(undefined),saveProfessional=useSaveProfessional(),updateUser=useUpdateUser(),[failure,setFailure]=useState("")
  const accordion=useModalAccordion(root,"personal")
@@ -57,11 +57,11 @@ function ServerProfileForm({user:providedUser,professional,createProfessional=fa
   }
   const name=next.firstName+" "+next.lastName,nameChanged=next.firstName!==names.firstName||next.lastName!==names.lastName
   if(next.state==="RETIRED"&&state!=="RETIRED"&&!confirm("¿Confirmas el retiro del profesional? Se conservarán sus registros y citas históricas."))return
+  // Con la API (ADM-04) se mandan los ids: el servidor valida la selección y calcula el texto de especialidades.
   const specialty=next.specialtyIds.map(id=>catalog.find(item=>item.id===id)?.name).filter(Boolean).join(" · ")
-  if(clinical&&specialty.length>80){form.setError("specialtyIds",{message:"La API actual admite hasta 80 caracteres para la especialidad. Reduce la selección."});reveal("specialtyIds");return}
   let personId=user?.id??settingsId
   if(clinical){
-   const saved=await saveProfessional.mutateAsync({id:professional?.id??savedId.current,values:{name:nameChanged||!professional?name:professional.name,specialty,registrationNumber:next.registration,active:!["INACTIVE","RETIRED"].includes(next.state)},userId:professional?.userId??user?.id??null})
+   const saved=await saveProfessional.mutateAsync({id:professional?.id??savedId.current,values:{name:nameChanged||!professional?name:professional.name,specialty,specialtyIds:next.specialtyIds,professionalTypeId:next.professionalTypeId||null,registrationNumber:next.registration,active:!["INACTIVE","RETIRED"].includes(next.state)},userId:professional?.userId??user?.id??null})
    savedId.current=saved.id;personId=user?.id??"professional:"+saved.id
    if(professional?.active&&!saved.active&&(saved.futureAppointments??0)>0)toast.warning("El profesional tiene citas futuras. Revísalas en Citas; no se han cancelado.")
   }
@@ -70,14 +70,14 @@ function ServerProfileForm({user:providedUser,professional,createProfessional=fa
   if(["VACATION","LEAVE"].includes(next.state)){const period={id:absence?.id??demoId(),type:next.state as "VACATION"|"LEAVE",from:next.from,to:next.to,note:absence?.note??""};absences=[...absences.filter(item=>item.id!==period.id),period]}
   else if(next.state==="ACTIVE"&&absence)absences=absences.filter(item=>item.id!==absence.id)
   const latest=readDemoData().serverStaffSettings?.[organizationId]?.[personId]??original
-  await catalogService.saveServerSettings(personId,{...latest,accessRoleIds:latest.accessRoleIds.length?latest.accessRoleIds:user?[builtinRoleId(organizationId,user.role)]:[],firstName:next.firstName,lastName:next.lastName,documentType:next.documentType,documentNumber:next.documentNumber,phone:next.phone,professionalTypeId:next.professionalTypeId||null,specialtyIds:next.specialtyIds,siteIds:next.siteIds,professionalState:["VACATION","LEAVE"].includes(next.state)?"ACTIVE":next.state,absences},professional?.id??savedId.current)
+  await catalogService.saveServerSettings(personId,{...latest,accessRoleIds:latest.accessRoleIds.length?latest.accessRoleIds:user?[builtinRoleId(organizationId,user.role)]:[],firstName:next.firstName,lastName:next.lastName,documentType:next.documentType,documentNumber:next.documentNumber,phone:next.phone,professionalTypeId:null,specialtyIds:undefined,siteIds:next.siteIds,professionalState:["VACATION","LEAVE"].includes(next.state)?"ACTIVE":next.state,absences},professional?.id??savedId.current)
   onClose()
  }catch(error){if(!applyServerFieldErrors(form,error).length)setFailure(getErrorMessage(error))}
  }
  const text=(key:"firstName"|"lastName"|"documentNumber"|"phone"|"registration"|"from"|"to",label:string,type="text")=><Field data-invalid={Boolean(errors[key])}><FieldLabel htmlFor={"profile-"+key}>{label}</FieldLabel><Input id={"profile-"+key} type={type} {...form.register(key,key==="documentNumber"?{onBlur:()=>void form.trigger("documentNumber")}:undefined)} aria-invalid={Boolean(errors[key])}/><FieldError>{errors[key]?.message}</FieldError></Field>
  const contents={
  personal:<div className="saas-grid">{text("firstName","Nombres *")}{text("lastName","Apellidos *")}<SaasSelect label="Tipo de documento" value={values.documentType} items={{cedula:"Cédula ecuatoriana",pasaporte:"Pasaporte",extranjero:"Documento extranjero",ruc:"RUC",otro:"Otro documento"}} onChange={value=>form.setValue("documentType",value,{shouldDirty:true,shouldValidate:Boolean(errors.documentNumber)})}/>{text("documentNumber","Número de documento")}{text("phone","Teléfono","tel")}</div>,
- professional:<div className="saas-grid"><SaasSelect label="Tipo profesional" value={values.professionalTypeId||"none"} items={{none:"Sin tipo asignado",...Object.fromEntries((data.professionalTypes??[]).filter(item=>item.organizationId===organizationId&&(item.active||item.id===original.professionalTypeId)).map(item=>[item.id,item.name+(!item.active?" (inactivo)":"")]))}} onChange={value=>form.setValue("professionalTypeId",value==="none"?"":value,{shouldDirty:true})}/>
+ professional:<div className="saas-grid"><SaasSelect label="Tipo profesional" value={values.professionalTypeId||"none"} items={{none:"Sin tipo asignado",...Object.fromEntries(types.filter(item=>item.active||item.id===original.professionalTypeId).map(item=>[item.id,item.name+(!item.active?" (inactivo)":"")]))}} onChange={value=>form.setValue("professionalTypeId",value==="none"?"":value,{shouldDirty:true})}/>
  {text("registration","Registro profesional")}<div className="col-span-full"><SpecialtySelection catalog={catalog} typeId={values.professionalTypeId} value={values.specialtyIds} onChange={ids=>form.setValue("specialtyIds",ids,{shouldDirty:true,shouldValidate:form.formState.isSubmitted})} error={errors.specialtyIds?.message}/></div>
  <SaasSelect label="Estado profesional" statusKind="professional" value={values.state} items={professionalStates} onChange={value=>form.setValue("state",value as Values["state"],{shouldDirty:true})}/>
  {["VACATION","LEAVE"].includes(values.state)&&<div className="saas-grid">{text("from","Fecha de inicio","date")}{text("to","Fecha de finalización","date")}</div>}

@@ -13,7 +13,7 @@ import { useDemoContext,useSaasData } from "../state"
 import { useStaffInstitution } from "../lib/institution-scope"
 import { serverAssignedRoles,useRoleCatalog } from "../lib/role-catalog"
 import { serverPersonSettings,serverAccountState,serverProfessionalState } from "../lib/server-person-settings"
-import { professionalSpecialtyIds,useSpecialtyCatalog } from "../lib/specialty-catalog"
+import { professionalSpecialtyIds,useProfessionalTypeCatalog,useSpecialtyCatalog } from "../lib/specialty-catalog"
 import { unifiedServerPeople,type ServerPerson } from "../lib/server-people"
 import { StaffDirectory } from "../components/staff-directory"
 import { ServerProfileDialog } from "../components/server-profile-dialog"
@@ -24,13 +24,14 @@ export function UnifiedAccessPage(){return useDemoContext(state=>state.userId)?<
 function ServerAccessPage(){
  const users=useUsers(),professionals=useProfessionals(),data=useSaasData(),{organizationId,profile}=useStaffInstitution(),specialties=useSpecialtyCatalog()
  const [editor,setEditor]=useState<{person:ServerPerson|null;mode:"profile"|"access"|"professional"}|null>(null),[details,setDetails]=useState<string|null>(null),[link,setLink]=useState<{name:string;link:PasswordLink}|null>(null)
- const types=(data.professionalTypes??[]).filter(item=>item.organizationId===organizationId),people=unifiedServerPeople(users.data??[],professionals.data??[])
+ // Tipos y especialidades del catálogo de la API (ADM-04).
+ const types=useProfessionalTypeCatalog(),people=unifiedServerPeople(users.data??[],professionals.data??[])
  // Roles de la API (ADM-03): los que la cuenta tiene asignados en el servidor.
  const roleCatalog=useRoleCatalog().roles
  const rolesFor=(person:ServerPerson)=>serverAssignedRoles(roleCatalog,person.user?.accessRoleIds)
  const entries=people.map(person=>{
   const prefs=serverPersonSettings(data,organizationId,person),roles=rolesFor(person),ids=professionalSpecialtyIds(person.professional,specialties,prefs.specialtyIds)
-  return {id:person.id,name:person.name,email:person.user?.email??"",username:person.user?.username??"",registration:person.professional?.registrationNumber??"",typeId:prefs.professionalTypeId??"",typeName:types.find(item=>item.id===prefs.professionalTypeId)?.name??(person.professional?"Por asignar":"No aplica"),specialtyIds:ids,specialtyNames:ids.map(id=>specialties.find(item=>item.id===id)?.name??"Especialidad anterior"),roleIds:roles.map(role=>role.id),roleNames:roles.map(role=>role.name),siteIds:prefs.siteIds??[],siteNames:(prefs.siteIds??[]).map(id=>profile?.branches.find(item=>item.id===id)?.name??"Sede no disponible"),accountState:person.user?serverAccountState(person.user,prefs):undefined,professionalState:person.professional?serverProfessionalState(person.professional.active,prefs):undefined,
+  return {id:person.id,name:person.name,email:person.user?.email??"",username:person.user?.username??"",registration:person.professional?.registrationNumber??"",typeId:person.professional?.professionalTypeId??"",typeName:types.find(item=>item.id===person.professional?.professionalTypeId)?.name??(person.professional?"Por asignar":"No aplica"),specialtyIds:ids,specialtyNames:ids.map(id=>specialties.find(item=>item.id===id)?.name??"Especialidad anterior"),roleIds:roles.map(role=>role.id),roleNames:roles.map(role=>role.name),siteIds:prefs.siteIds??[],siteNames:(prefs.siteIds??[]).map(id=>profile?.branches.find(item=>item.id===id)?.name??"Sede no disponible"),accountState:person.user?serverAccountState(person.user,prefs):undefined,professionalState:person.professional?serverProfessionalState(person.professional.active,prefs):undefined,
   createAccount:<Button size="sm" variant="outline" onClick={()=>setEditor({person,mode:"access"})}>Crear cuenta</Button>,
   actions:<DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={"Acciones de "+person.name}/>}><MoreHorizontal/></DropdownMenuTrigger><DropdownMenuContent align="end" className="saas-user-menu"><DropdownMenuItem onClick={()=>setDetails(person.id)}><UserRound/>Ver perfil</DropdownMenuItem><DropdownMenuItem onClick={()=>setEditor({person,mode:"profile"})}><Pencil/>Editar perfil</DropdownMenuItem><DropdownMenuItem onClick={()=>setEditor({person,mode:"access"})}><ShieldCheck/>{person.user?"Gestionar acceso":"Crear cuenta"}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>}
  })

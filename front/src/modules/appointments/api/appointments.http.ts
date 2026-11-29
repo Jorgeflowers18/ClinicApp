@@ -5,6 +5,7 @@ import type { AgendaCatalogsApi, AppointmentsApi } from "./appointments.contract
 import type {
   Appointment,
   AppointmentFormValues,
+  Professional,
   ProfessionalFormValues,
   RoomFormValues,
   ScheduleBlock,
@@ -94,16 +95,17 @@ export const httpAppointmentsApi: AppointmentsApi = {
 
 export const httpAgendaCatalogsApi: AgendaCatalogsApi = {
   async listProfessionals(signal) {
-    return (await apiGet<ProfessionalDto[]>("/professionals", { signal })).map((dto) => ({ ...dto }))
+    return (await apiGet<ProfessionalDto[]>("/professionals", { signal })).map(toProfessional)
   },
   async listRooms(signal) {
     return (await apiGet<RoomDto[]>("/rooms", { signal })).map((dto) => ({ ...dto }))
   },
   async createProfessional(values) {
-    return { ...(await apiPost<ProfessionalDto>("/professionals", toProfessionalRequest(values, null))) }
+    return toProfessional(await apiPost<ProfessionalDto>("/professionals", toProfessionalRequest(values, null)))
   },
   async updateProfessional(id, values, userId) {
-    return { ...(await apiPut<ProfessionalUpdateDto>(`/professionals/${id}`, toProfessionalRequest(values, userId))) }
+    const dto = await apiPut<ProfessionalUpdateDto>(`/professionals/${id}`, toProfessionalRequest(values, userId))
+    return { ...toProfessional(dto), futureAppointments: dto.futureAppointments }
   },
   async createRoom(values) {
     return { ...(await apiPost<RoomDto>("/rooms", toRoomRequest(values))) }
@@ -116,10 +118,22 @@ export const httpAgendaCatalogsApi: AgendaCatalogsApi = {
 // El PUT reemplaza el usuario vinculado: sin `userId` lo desvincularía, por eso se manda el que ya tenía.
 const toProfessionalRequest = (values: ProfessionalFormValues, userId: string | null): ProfessionalRequest => ({
   name: values.name.trim(),
-  specialty: values.specialty.trim(),
   registrationNumber: values.registrationNumber.trim() || null,
   active: values.active,
   userId,
+  // Con ids, la API ignora el texto y guarda también el tipo (ADM-04).
+  ...(values.specialtyIds ? { specialtyIds: values.specialtyIds, professionalTypeId: values.professionalTypeId ?? null } : { specialty: values.specialty.trim() }),
+})
+
+const toProfessional = (dto: ProfessionalDto): Professional => ({
+  id: dto.id,
+  name: dto.name,
+  specialty: dto.specialty,
+  registrationNumber: dto.registrationNumber,
+  active: dto.active,
+  userId: dto.userId ?? null,
+  professionalTypeId: dto.professionalTypeId ?? null,
+  specialtyIds: dto.specialtyIds ?? [],
 })
 
 const toRoomRequest = (values: RoomFormValues): RoomRequest => ({ name: values.name.trim(), active: values.active })

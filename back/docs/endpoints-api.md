@@ -67,6 +67,8 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | Los demás `reports` | `reportes` | |
 | `PUT /institution/profile` | varios: `perfil_institucional`, `administracion` | |
 | `POST`, `PUT /rooms` | `administracion` | |
+| `GET /professional-types`, `GET /specialties` | cualquier sesión | |
+| `POST`, `PUT /professional-types` y `/specialties` | `administracion` | |
 | `POST`, `PUT /professionals` | `accesos` | `admin` |
 | `users`, `access-requests`, `access-roles` | `accesos` | |
 
@@ -182,6 +184,12 @@ La respuesta tiene esta forma:
 | `GET` | `/api/rooms` | con sesión | `200` lista |
 | `POST` | `/api/rooms` | `administracion` | `201` |
 | `PUT` | `/api/rooms/:id` | `administracion` | `200` |
+| `GET` | `/api/professional-types` | con sesión | `200` lista |
+| `POST` | `/api/professional-types` | `administracion` | `201` |
+| `PUT` | `/api/professional-types/:id` | `administracion` | `200` |
+| `GET` | `/api/specialties` | con sesión | `200` lista |
+| `POST` | `/api/specialties` | `administracion` | `201` |
+| `PUT` | `/api/specialties/:id` | `administracion` | `200` |
 | `GET` | `/api/appointments` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` lista |
 | `GET` | `/api/appointments/:id` | `citas`, `pacientes`, `historia_clinica`, `mensajeria` | `200` |
 | `POST` | `/api/appointments` | `citas` | `201` |
@@ -793,10 +801,11 @@ Catálogos de la agenda. **No se borran:** se desactivan (`active: false`), porq
 **Profesional (`Professional`):**
 
 ```json
-{ "id": "0199…", "name": "Dra. Carla Ríos", "specialty": "Odontología general", "registrationNumber": "MSP-17-04581", "active": true, "userId": "0199…" }
+{ "id": "0199…", "name": "Dra. Carla Ríos", "specialty": "Odontología general", "registrationNumber": "MSP-17-04581", "active": true, "userId": "0199…", "professionalTypeId": null, "specialtyIds": ["0199…"] }
 ```
 
 - `userId`: el usuario de la app vinculado (o `null`). Es el `professionalId` que devuelve `/auth/me`.
+- `specialtyIds` y `professionalTypeId` (ADM-04): sus especialidades y su tipo, del catálogo (§ Catálogos de profesionales). `specialty` es el **texto calculado** de sus especialidades: los nombres en orden alfabético, unidos con " · " (hasta 250). Se recalcula al guardar el profesional y al renombrar una especialidad.
 
 **Consultorio (`Room`):** `{ "id": "0199…", "name": "Consultorio 1", "active": true }`.
 
@@ -804,13 +813,45 @@ Catálogos de la agenda. **No se borran:** se desactivan (`active: false`), porq
 |---|---|---|
 | `GET /api/professionals` | con sesión | `200` lista completa, sin paginar, por nombre |
 | `GET /api/professionals/:id` | con sesión | `200`; `404` "Profesional no encontrado" |
-| `POST /api/professionals` | `accesos` + rol `admin` | `201`. Body: `{ name (3-120), specialty (2-80), registrationNumber? (≤40), active? (true), userId? }` |
+| `POST /api/professionals` | `accesos` + rol `admin` | `201`. Body: `{ name (3-120), specialtyIds?, professionalTypeId?, specialty?, registrationNumber? (≤40), active? (true), userId? }` (ver abajo) |
 | `PUT /api/professionals/:id` | `accesos` + rol `admin` | `200` con `futureAppointments`: cuántas citas no canceladas tiene desde ahora, para avisar al desactivarlo. `400` (`errors.userId` "El usuario no existe"); `404`; `409` "Ese usuario ya está vinculado a otro profesional". `userId: null` desvincula. |
 | `GET /api/rooms` | con sesión | `200` lista completa, por nombre |
 | `POST /api/rooms` | `administracion` | `201`. Body: `{ name (2-60), active? }`. `409` "Ya existe un consultorio activo con ese nombre" (`errors.name`, sin distinguir mayúsculas). |
 | `PUT /api/rooms/:id` | `administracion` | `200`; `400`, `404`, `409` |
 
-**En desarrollo,** si las tablas están vacías, se crean los 3 profesionales y los 3 consultorios del modo mock, y `medico@clinica.com` queda vinculado a la Dra. Carla Ríos.
+**Especialidades y tipo al crear o editar (ADM-04), de dos formas:**
+- **Con `specialtyIds`** (perfil profesional): ids del catálogo, al menos uno. Se guarda también `professionalTypeId` (`null` = sin tipo). El texto `specialty` se ignora. Reglas, las mismas del frontend (`specialtySelectionError`):
+  - ids que no existen: `400` `errors.specialtyIds` o `errors.professionalTypeId`; lista vacía: `400` `errors.specialtyIds`;
+  - una especialidad nueva para el profesional tiene que estar activa (`409` `errors.specialtyIds`), y un tipo nuevo también (`409` `errors.professionalTypeId`);
+  - una especialidad con tipos compatibles solo se asigna a un profesional de uno de esos tipos (`409` `errors.specialtyIds`);
+  - lo que el profesional ya tenía se conserva aunque se haya desactivado (o, con el mismo tipo, aunque deje de ser compatible);
+  - el texto calculado no puede pasar de 250 caracteres (`400`).
+- **Solo con `specialty`** (compatibilidad): el texto se separa por "·"; cada nombre se vincula con la especialidad del mismo nombre (sin distinguir mayúsculas ni tildes) o se crea sin clasificar. El tipo se conserva. Obligatorio, de 2 a 250.
+
+**En desarrollo,** si las tablas están vacías, se crean los 3 profesionales y los 3 consultorios del modo mock, con sus especialidades en el catálogo, y `medico@clinica.com` queda vinculado a la Dra. Carla Ríos.
+
+### Catálogos de profesionales (`professional-types` y `specialties`, ADM-04)
+
+Leer: cualquier sesión. Crear y editar: módulo `administracion`. **No se borran: se desactivan**; un elemento inactivo no se ofrece para asignaciones nuevas, pero quien ya lo tiene lo conserva.
+
+**Tipo (`ProfessionalType`):** `{ id, name, description, active, professionalCount }`.
+**Especialidad (`Specialty`):** `{ id, name, description, active, professionalTypeIds, professionalCount }`. `professionalTypeIds`: los tipos que la usan; vacío, sirve para cualquiera. `professionalCount`: profesionales que la tienen, activos o no.
+
+| Endpoint | Respuesta |
+|---|---|
+| `GET /api/professional-types` | `200` todos, por nombre |
+| `POST /api/professional-types` | `201`. Body `{ name, description, active }` |
+| `PUT /api/professional-types/:id` | `200`; `404`. Activar o desactivar es este `PUT`. |
+| `GET /api/specialties` | `200` todas, por nombre |
+| `POST /api/specialties` | `201`. Body `{ name, description, active, professionalTypeIds }` |
+| `PUT /api/specialties/:id` | `200`; `404`. Al renombrarla se recalcula el texto de sus profesionales. |
+
+**Reglas:**
+- `name`: obligatorio, hasta 80. Repetido sin distinguir mayúsculas ni tildes: `409` `errors.name` "Ya existe un tipo profesional con ese nombre" o "Ya existe esta especialidad".
+- `description`: hasta 300.
+- `professionalTypeIds`: un tipo que no existe, `400`; un tipo inactivo nuevo, `409` (los que ya tenía se conservan).
+
+**Migración `CatalogosProfesionales`:** los textos de especialidad que ya existían se separaron por "·": cada nombre distinto quedó como especialidad sin clasificar, vinculada a sus profesionales.
 
 ## 9. `appointments` y `schedule-blocks`
 

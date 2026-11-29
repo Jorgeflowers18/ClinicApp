@@ -141,6 +141,9 @@ export function useSaveProfessional() {
       id ? appointmentsApi.updateProfessional(id, values, userId ?? null) : appointmentsApi.createProfessional(values),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: appointmentsKeys.professionals })
+      // Los catálogos cuentan sus profesionales (ADM-04). Llaves de saas/api/staff-catalogs.queries.ts.
+      queryClient.invalidateQueries({ queryKey: ["professional-types"] })
+      queryClient.invalidateQueries({ queryKey: ["specialties"] })
     },
   })
 }

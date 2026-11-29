@@ -1,3 +1,4 @@
+using ClinicApp.Api.Modules.Staff;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -10,7 +11,9 @@ public class ProfessionalConfiguration : IEntityTypeConfiguration<Professional>
         builder.ToTable("professionals");
 
         builder.Property(professional => professional.Name).HasMaxLength(120);
-        builder.Property(professional => professional.Specialty).HasMaxLength(80);
+        // Varias especialidades unidas con " · " (ADM-04).
+        builder.Property(professional => professional.Specialty).HasMaxLength(ProfessionalSpecialtyRules.TextMaxLength);
+        builder.HasOne<ProfessionalType>().WithMany().HasForeignKey(professional => professional.ProfessionalTypeId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(professional => professional.RegistrationNumber).HasMaxLength(40);
         builder.Property(professional => professional.Active).HasDefaultValue(true);
 

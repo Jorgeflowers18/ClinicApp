@@ -43,6 +43,12 @@ public static class CatalogSeeder
                     })
                     .ToList();
                 db.Professionals.AddRange(created);
+                // Cada especialidad del texto queda en el catálogo y vinculada (ADM-04).
+                foreach (var professional in created)
+                {
+                    var ids = await Staff.ProfessionalSpecialtyRules.FromTextAsync(db, professional.Specialty, CancellationToken.None);
+                    await Staff.ProfessionalSpecialtyRules.ApplyAsync(db, professional, ids, CancellationToken.None);
+                }
 
                 var medico = await db.Users.FirstOrDefaultAsync(user => user.Email == "medico@clinica.com" && user.ProfessionalId == null);
                 if (medico is not null) medico.ProfessionalId = created[0].Id;
