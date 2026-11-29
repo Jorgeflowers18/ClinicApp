@@ -286,7 +286,8 @@ Cambia el propio nombre de usuario desde "Mi perfil" y devuelve `200` con el `Au
 **Reglas del nombre de usuario** (las mismas de `usernameSchema` del frontend), en este endpoint y en `/api/users`:
 - de 3 a 30 caracteres, empieza con una letra y solo lleva letras sin tilde, números, `.`, `_` y `-` (nunca `@`);
 - no puede ser `root`, `system`, `support`, `api`, `null`, `undefined` ni `clinicapp`;
-- se guarda en minúsculas: `CRios` y `crios` son el mismo.
+- se guarda en minúsculas: `CRios` y `crios` son el mismo;
+- **es único**. Lo garantiza la base con un índice único (`ix_users_username`) y una restricción que exige minúsculas (`ck_users_username_lowercase`), aunque se escriba en la tabla sin pasar por la API. Si dos peticiones guardan el mismo usuario a la vez, una gana y la otra recibe el mismo `409` en `errors.username`. Lo mismo vale para el correo y el profesional vinculado. Como el usuario nunca lleva `@` y el correo siempre, el identificador del login no puede confundir uno con otro.
 
 **Errores:** `400` `errors.username` con el mensaje del formato; `409` `errors.username` "Este nombre de usuario ya está en uso".
 

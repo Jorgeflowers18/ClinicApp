@@ -101,6 +101,55 @@ public class AccountIdentityTests(ApiFactory api)
         await admin.PutJson($"/api/users/{user.Id()}", Edit(user, username: username), HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Altas_simultaneas_con_el_mismo_usuario_crean_solo_una_y_las_demas_responden_409()
+    {
+        var admin = await api.As("admin");
+        var username = UniqueUsername();
+
+        // Mayúsculas distintas a propósito: todas son el mismo usuario.
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(index =>
+            admin.PostAsync("/api/users", JsonContent.Create(NewUser(username: index % 2 == 0 ? username : username.ToUpperInvariant()), options: HttpHelpers.Json))));
+
+        Assert.Equal(1, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+        foreach (var conflict in responses.Where(response => response.StatusCode == HttpStatusCode.Conflict))
+        {
+            Assert.True((await conflict.JsonAsync()).HasError("username"));
+        }
+
+        await using var scope = api.Db();
+        Assert.Equal(1, await scope.Context.Users.CountAsync(user => user.Username == username));
+    }
+
+    [Fact]
+    public async Task Ediciones_simultaneas_hacia_el_mismo_usuario_dejan_solo_una()
+    {
+        var admin = await api.As("admin");
+        var username = UniqueUsername();
+        var users = new List<JsonNode>();
+        for (var i = 0; i < 6; i++) users.Add((await admin.PostJson("/api/users", NewUser(), HttpStatusCode.Created))!["user"]!);
+
+        var responses = await Task.WhenAll(users.Select(user =>
+            admin.PutAsync($"/api/users/{user.Id()}", JsonContent.Create(Edit(user, username: username), options: HttpHelpers.Json))));
+
+        Assert.Equal(1, responses.Count(response => response.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
+    }
+
+    [Fact]
+    public async Task La_base_no_acepta_un_usuario_en_mayusculas_aunque_se_escriba_sin_la_API()
+    {
+        var admin = await api.As("admin");
+        var username = UniqueUsername();
+        var user = (await admin.PostJson("/api/users", NewUser(username: username), HttpStatusCode.Created))!["user"];
+
+        await using var scope = api.Db();
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => scope.Context.Database.ExecuteSqlAsync(
+            $"UPDATE users SET username = {username.ToUpperInvariant()} WHERE id = {user.Id()}"));
+        Assert.Contains("ck_users_username_lowercase", error.Message);
+    }
+
     [Theory]
     [InlineData("ab")]
     [InlineData("1abc")]

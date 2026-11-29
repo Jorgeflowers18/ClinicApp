@@ -488,6 +488,8 @@ namespace ClinicApp.Api.Data.Migrations
                             t.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')");
 
                             t.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'blocked')");
+
+                            t.HasCheckConstraint("ck_users_username_lowercase", "username = lower(username)");
                         });
                 });
 

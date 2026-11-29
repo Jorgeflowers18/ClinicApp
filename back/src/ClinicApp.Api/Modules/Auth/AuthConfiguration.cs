@@ -12,6 +12,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         {
             table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')");
             table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'blocked')");
+            // El índice único distingue mayúsculas: esto garantiza que "CRios" y "crios" no puedan convivir,
+            // aunque alguien escriba en la tabla sin pasar por la API.
+            table.HasCheckConstraint("ck_users_username_lowercase", "username = lower(username)");
         });
 
         builder.Property(u => u.Email).HasMaxLength(254);

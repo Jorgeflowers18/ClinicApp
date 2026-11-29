@@ -195,7 +195,14 @@ public sealed class AuthController(
         }
 
         user.Username = username;
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (this.ToConflict(exception) is { } conflict)
+        {
+            return conflict;
+        }
 
         return AuthUserDto.FromEntity(user);
     }

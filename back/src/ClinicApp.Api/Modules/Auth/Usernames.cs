@@ -1,7 +1,35 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
+using ClinicApp.Api.Common;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ClinicApp.Api.Modules.Auth;
+
+/// <summary>
+/// Choques con los índices únicos de <c>users</c> cuando dos peticiones guardan a la vez el mismo correo, usuario o
+/// profesional: las dos pasan la comprobación previa y la base rechaza la segunda. Se responde el mismo <c>409</c>
+/// en su campo que da la comprobación previa, en vez de un 500.
+/// </summary>
+public static class UserUniqueConflicts
+{
+    public const string UsernameIndex = "ix_users_username";
+    public const string EmailIndex = "ix_users_email";
+    public const string ProfessionalIndex = "ix_users_professional_id";
+
+    /// <summary>El 409 que corresponde a la violación, o null si el error es otro.</summary>
+    public static ObjectResult? ToConflict(this ControllerBase controller, DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } unique
+            ? unique.ConstraintName switch
+            {
+                UsernameIndex => controller.FieldConflict("username", Usernames.Taken),
+                EmailIndex => controller.FieldConflict("email", "Ya existe una cuenta con ese correo"),
+                ProfessionalIndex => controller.FieldConflict("professionalId", "Ese profesional ya tiene una cuenta"),
+                _ => null,
+            }
+            : null;
+}
 
 /// <summary>
 /// Nombre de usuario para iniciar sesión sin escribir el correo. Mismas reglas que <c>usernameSchema</c> del

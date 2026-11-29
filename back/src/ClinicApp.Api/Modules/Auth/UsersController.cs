@@ -77,7 +77,15 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         // Contraseña aleatoria que nadie conoce: no puede iniciar sesión hasta usar el enlace (queda pendiente).
         user.PasswordHash = passwordHasher.HashPassword(user, TokenService.NewOpaqueToken());
         db.Users.Add(user);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (this.ToConflict(exception) is { } conflict)
+        {
+            // Otra alta simultánea ganó el mismo correo, usuario o profesional.
+            return conflict;
+        }
 
         var link = await db.CreatePasswordLinkAsync(options, user.Id, TimeSpan.FromHours(options.InvitationHours), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -123,7 +131,14 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         user.Role = request.Role;
         user.ProfessionalId = request.ProfessionalId;
         user.Status = status;
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (this.ToConflict(exception) is { } conflict)
+        {
+            return conflict;
+        }
 
         // Con otro rol, desactivada o bloqueada, la sesión no se renueva: vuelve a entrar (si puede) con sus permisos nuevos.
         if (endSessions) await db.RevokeAllSessionsAsync(id, cancellationToken);
