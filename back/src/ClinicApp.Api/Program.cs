@@ -6,7 +6,8 @@ using ClinicApp.Api.Modules.ClinicalHistory;
 using ClinicApp.Api.Modules.Finance;
 using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Inventory;
-using ClinicApp.Api.Modules.Notifications;
+using ClinicApp.Api.Modules.Messaging;
+using ClinicApp.Api.Modules.Messaging.Channels;
 using ClinicApp.Api.Modules.Reports;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -26,10 +27,11 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Falta la cadena de conexión 'ConnectionStrings:Default'.");
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options
         .UseNpgsql(connectionString)
-        .UseSnakeCaseNamingConvention()); // Treatments → treatments, DurationMinutes → duration_minutes
+        .UseSnakeCaseNamingConvention() // Treatments → treatments, DurationMinutes → duration_minutes
+        .AddInterceptors(services.GetRequiredService<MessagingCommitInterceptor>()));
 
 builder.Services
     .AddControllers(options =>
@@ -69,7 +71,6 @@ var authOptions = AuthOptions.Load(builder.Configuration);
 builder.Services.AddSingleton(authOptions);
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
-builder.Services.AddSingleton<IEmailSender, LogEmailSender>();
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -105,25 +106,29 @@ builder.Services.AddSingleton<ClinicClock>();
 // Scoped = una por petición, igual que el AppDbContext que usa.
 builder.Services.AddScoped<StockService>();
 
-// Agenda: candados y choques de horario. Crear o cancelar una cita deja su notificación pendiente.
+// Agenda: candados y choques de horario. Crear, reprogramar o cancelar una cita deja su aviso pendiente.
 builder.Services.AddScoped<AvailabilityService>();
-builder.Services.AddScoped<IAppointmentEvents, AppointmentNotifications>();
+builder.Services.AddScoped<IAppointmentEvents, AppointmentMessages>();
 
-// Notificaciones: el proveedor de envío (Notifications:Provider) está por elegir; "log" solo escribe en el log.
-// Sin proveedor no se registran notificaciones. La tarea en segundo plano envía las pendientes y los recordatorios.
-var notificationSettings = new NotificationSettings(builder.Configuration);
-builder.Services.AddSingleton(notificationSettings);
-switch (notificationSettings.Provider)
+// Servicio de mensajería (back/docs/servicio-mensajeria): una sola cola para todos los mensajes, y un canal por
+// proveedor configurado (Messaging:Email:Provider: vacío, "log" o "smtp"). Sin canal no se registran los avisos a
+// pacientes. La tarea en segundo plano envía las pendientes y crea los recordatorios.
+var messagingSettings = new MessagingSettings(builder.Configuration);
+messagingSettings.Validate();
+builder.Services.AddSingleton(messagingSettings);
+switch (messagingSettings.Email.Provider)
 {
-    case "" or "log":
-        builder.Services.AddSingleton<INotificationSender, LogNotificationSender>();
+    case EmailSettings.Smtp:
+        builder.Services.AddSingleton<IMessageChannel, EmailChannel>();
         break;
-    default:
-        throw new InvalidOperationException($"Notifications:Provider \"{notificationSettings.Provider}\" no existe. Valores: \"log\" o vacío.");
+    case EmailSettings.Log:
+        builder.Services.AddSingleton<IMessageChannel, LogEmailChannel>();
+        break;
 }
-builder.Services.AddScoped<NotificationComposer>();
-builder.Services.AddSingleton<NotificationDispatcher>();
-builder.Services.AddHostedService(services => services.GetRequiredService<NotificationDispatcher>());
+builder.Services.AddScoped<IMessagingService, MessagingService>();
+builder.Services.AddSingleton<MessageDispatcher>();
+builder.Services.AddSingleton<MessagingCommitInterceptor>();
+builder.Services.AddHostedService(services => services.GetRequiredService<MessageDispatcher>());
 
 // Finanzas: totales de la cartera calculados en la base.
 builder.Services.AddScoped<FinanceCalculator>();

@@ -57,7 +57,9 @@ La API lee su configuración de `appsettings.json` más las variables de entorno
 | `ALLOWED_HOSTS` | `AllowedHosts` | `AllowedHosts` | Por defecto `*`. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` | `Seed__AdminEmail`, ... | `Seed:*` | Crea el admin inicial si ese correo no existe (contraseña de 12 caracteres o más). Se borran después del primer ingreso. |
 | — | `Attachments__RootPath=/app/data/attachments` | `Attachments:RootPath` | Fija: es donde se monta el volumen. |
-| `NOTIFICATIONS_PROVIDER` | `Notifications__Provider` | `Notifications:Provider` | Vacío: no se envía ni se registra nada. |
+| `EMAIL_PROVIDER` | `Messaging__Email__Provider` | `Messaging:Email:Provider` | Canal de correo del servicio de mensajería. Vacío: apagado (no se registran avisos a pacientes y los correos del personal no salen). `smtp`: envía. |
+| `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | `Messaging__Email__Host`, `…__Port`, `…__FromAddress`, `…__FromName` | `Messaging:Email:*` | Servidor SMTP (puerto 587 con STARTTLS; 465 con TLS) y remitente. Sin `EMAIL_FROM_NAME`, el nombre de la clínica. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | `Messaging__Email__Username`, `Messaging__Email__Password` | `Messaging:Email:Username`, `Password` | Secretos. Con `smtp`, la API no arranca si falta alguno de estos, el host o el remitente, y dice cuál. |
 | `DOCKER_SUBNET` | `ForwardedHeaders__KnownNetworks__0` | `ForwardedHeaders:KnownNetworks` | Red en la que se confía para el `X-Forwarded-For`. |
 | — | `TZ=America/Guayaquil` | — | La zona de la clínica para los cálculos es `Clinic:TimeZone` (`appsettings.json`). |
 

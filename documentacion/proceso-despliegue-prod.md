@@ -101,7 +101,11 @@ chmod 600 .env     # solo lo lee su dueño
 | `API_PORT` | `5000` (nginx redirige ahí). | — |
 | `API_MEM_LIMIT` / `DB_MEM_LIMIT` | `512m` cada uno con 1–2 GB de RAM. | — |
 | `DOCKER_SUBNET` | `172.30.0.0/24`. Cambiarla solo si `docker network ls` muestra otra red con ese rango. | — |
-| `NOTIFICATIONS_PROVIDER` | Vacío. Todavía no hay proveedor de envío (WhatsApp más adelante). | — |
+| `EMAIL_PROVIDER` | `smtp` para enviar correos (recuperación de contraseña, invitaciones y avisos de citas a pacientes con correo). Vacío: no sale ningún correo y no se registran avisos a pacientes. Ver § 3.3. | — |
+| `SMTP_HOST`, `SMTP_PORT` | Los del proveedor de correo (por ejemplo `smtp-relay.brevo.com` y `587`). | Panel del proveedor |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Usuario y clave SMTP del proveedor. **Secretos.** | Panel del proveedor |
+| `EMAIL_FROM_ADDRESS` | El remitente, de un dominio de la clínica: `no-responder@clinica.midominio.com`. | — |
+| `EMAIL_FROM_NAME` | Opcional. Sin él, el nombre de la clínica. | — |
 | `API_IMAGE` / `API_IMAGE_TAG` | Sin tocar: la imagen se construye en el servidor. | — |
 
 Lo que **no** va en el `.env` porque no es secreto ni cambia por servidor (vida de los tokens, zona horaria, intervalos de tareas) está en `back/src/ClinicApp.Api/appsettings.json`.
@@ -118,6 +122,20 @@ echo "VITE_API_BASE_URL=/api" > .env.production.local
 ```
 
 `/api` es relativo: el front y la API están en el mismo dominio, detrás de nginx. Git ignora `*.local`, así que `git pull` no lo toca.
+
+### 3.3 Correo (servicio de mensajería)
+
+La API envía los correos por SMTP, con cualquier proveedor (Brevo, Amazon SES, Google Workspace, Zoho…). Para que no caigan en spam, en el DNS del dominio del remitente van los tres registros que indica el proveedor:
+- **SPF** (`TXT` en el dominio): autoriza al proveedor a enviar en nombre del dominio;
+- **DKIM** (`TXT` o `CNAME` que da el proveedor): firma los correos;
+- **DMARC** (`TXT` en `_dmarc.<dominio>`), por ejemplo `v=DMARC1; p=none; rua=mailto:<correo de la clínica>` para empezar.
+
+Después de completar `EMAIL_PROVIDER=smtp` y las variables `SMTP_*` y `EMAIL_FROM_*`, y de reiniciar la API (`docker compose up -d`):
+1. Entrar como admin a **Mensajería → Estado del servicio**: el correo debe figurar "Activo", con el remitente.
+2. **Enviar prueba** a un correo propio (`POST /api/messaging/test`). Si el proveedor rechaza el envío, el error aparece ahí mismo.
+3. Revisar que el correo llegó a la bandeja de entrada y no a spam.
+
+Si la API no arranca después del cambio, `docker compose logs api` dice qué variable falta.
 
 ## 4. Levantar la base y la API
 

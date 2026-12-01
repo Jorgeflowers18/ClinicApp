@@ -30,7 +30,7 @@ Al arrancar en desarrollo con la tabla `users` vacía, la API crea las cuentas d
 | `Seed__AdminEmail`, `Seed__AdminPassword` | Administrador inicial (solo la primera vez; mínimo 12 caracteres) |
 | `Attachments__RootPath` | Carpeta de los adjuntos de la historia clínica. Con Docker es `/app/data/attachments`, en el volumen `clinicapp-attachments`. **Debe estar en el respaldo diario**, junto con la base. |
 | `Clinic__TimeZone` | Zona horaria IANA de la clínica (por defecto `America/Guayaquil`) |
-| `Notifications__Provider` | Proveedor de envío de notificaciones. Vacío por ahora (no se registran notificaciones) hasta elegir el proveedor con la clínica. |
+| `Messaging__Email__Provider` (y `Host`, `Port`, `Username`, `Password`, `FromAddress`, `FromName`) | Canal de correo del servicio de mensajería: vacío (apagado: no se registran avisos a pacientes y los correos del personal no salen), `log` (desarrollo) o `smtp`. En el servidor salen de `EMAIL_PROVIDER`, `SMTP_*` y `EMAIL_FROM_*` del `.env`. |
 
 El contrato completo que el frontend (`../front`) espera — endpoints, formato de error de validación (400), y notas de autenticación — está documentado en [`../documentacion/arquitectura-frontend.md`](../documentacion/arquitectura-frontend.md), sección "Endpoints que el backend .NET debe exponer".
 

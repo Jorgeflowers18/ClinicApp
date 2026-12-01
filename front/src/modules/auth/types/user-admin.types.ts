@@ -43,6 +43,8 @@ export interface UsernameAvailability {
 export interface PasswordLink {
   url: string
   expiresAt: string
+  /** MSG-01: el correo con el enlace quedó en la cola. `false` si no se pidió o el correo no está configurado. */
+  emailQueued?: boolean
 }
 
 /** Las mismas reglas que `UserCreateRequest` / `UserUpdateRequest` del back. `professionalId` vacío: sin profesional. */
@@ -67,4 +69,6 @@ export type UserFormValues = z.infer<typeof userSchema> & {
   /** Solo al crear (ADM-05): nombres y apellidos de la persona nueva. Con profesional vinculado se usan los suyos. */
   firstName?: string
   lastName?: string
+  /** Solo al crear (MSG-01): además de devolver el enlace, lo envía por correo. */
+  sendEmail?: boolean
 }

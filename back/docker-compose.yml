@@ -96,8 +96,16 @@ services:
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__AdminName: ${SEED_ADMIN_NAME:-Administrador}
       Attachments__RootPath: /app/data/attachments
-      # Vacío: no se envían ni registran notificaciones (todavía no hay proveedor; WhatsApp más adelante).
-      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-}
+      # Servicio de mensajería, canal de correo (docs/servicio-mensajeria). EMAIL_PROVIDER vacío = apagado: no se
+      # registran avisos a pacientes y los correos del personal no salen (el admin copia el enlace). Con "smtp", la API
+      # no arranca si falta el host, el remitente, el usuario o la contraseña.
+      Messaging__Email__Provider: ${EMAIL_PROVIDER:-}
+      Messaging__Email__Host: ${SMTP_HOST:-}
+      Messaging__Email__Port: ${SMTP_PORT:-587}
+      Messaging__Email__Username: ${SMTP_USERNAME:-}
+      Messaging__Email__Password: ${SMTP_PASSWORD:-}
+      Messaging__Email__FromAddress: ${EMAIL_FROM_ADDRESS:-}
+      Messaging__Email__FromName: ${EMAIL_FROM_NAME:-}
       # nginx llega por el puerto publicado y la API lo ve como la puerta de enlace de esta red: se confía en su
       # X-Forwarded-For para conocer la IP real de cada usuario (límite de intentos de inicio de sesión, logs).
       ForwardedHeaders__KnownNetworks__0: ${DOCKER_SUBNET:-172.30.0.0/24}

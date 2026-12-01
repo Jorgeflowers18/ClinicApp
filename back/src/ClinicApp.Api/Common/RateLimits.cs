@@ -15,6 +15,9 @@ public static class RateLimits
     /// <summary>Lecturas públicas sin sesión (logo de la pantalla de inicio de sesión): más holgado.</summary>
     public const string Public = "public";
 
+    /// <summary>Envío de prueba de la mensajería (<c>POST /messaging/test</c>): 5 por minuto por cuenta.</summary>
+    public const string MessagingTest = "messaging-test";
+
     /// <summary>
     /// Intentos por minuto de los endpoints de <see cref="Auth"/>: 20, o <c>RateLimits:AuthPerMinute</c>. Solo las
     /// pruebas E2E lo suben (la suite inicia sesión desde la pantalla decenas de veces por minuto).
@@ -44,6 +47,16 @@ public static class RateLimits
                 factory: _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = 120,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+
+            // Cada prueba envía un correo o un WhatsApp real (que se cobra): 5 por minuto por cuenta.
+            options.AddPolicy(MessagingTest, context => RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey: context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "",
+                factory: _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                 }));

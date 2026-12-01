@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { CheckCheck, FileText, Filter, History, MailWarning, MessagesSquare, ChartNoAxesColumnIncreasing } from "lucide-react"
+import { Activity, CheckCheck, FileText, Filter, History, MailWarning, MessagesSquare, ChartNoAxesColumnIncreasing, RotateCcw } from "lucide-react"
+import { toast } from "sonner"
 import { ResetFiltersButton } from "@/shared/components/reset-filters-button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -24,16 +25,18 @@ import { getErrorMessage } from "@/shared/lib/error-message"
 import { KpiCard } from "@/modules/reports/components/kpi-card"
 import { getProfileInitials } from "@/modules/auth/components/profile-initials"
 import type { NotificationLogQuery } from "../api/notifications.api"
-import { useNotificationsList, useNotificationsSummary } from "../api/notifications.queries"
+import { useNotificationsList, useNotificationsSummary, useRetryMessage } from "../api/notifications.queries"
 import { MessageChannel, MessageStatus } from "../components/message-status"
 import { NotificationTemplateEditor } from "../components/notification-template-editor"
+import { MessagingServiceStatus } from "../components/messaging-service-status"
 import { notificationChannelLabels, notificationTypeLabels, type NotificationChannel, type NotificationLog, type NotificationStatus, type NotificationType } from "../types/notification.types"
 import "../messaging.css"
 
-const statuses = { enviada: "Enviado", fallida: "Fallido" }
+const statuses = { enviada: "Enviado", fallida: "Fallido", descartada: "Descartado" }
 const sections = [
   { value: "history", title: "Historial de envíos", description: "Mensajes y estados de envío", icon: History },
   { value: "template", title: "Plantillas de mensajes", description: "Contenido y vista previa", icon: FileText },
+  { value: "status", title: "Estado del servicio", description: "Canales y envío de prueba", icon: Activity },
 ]
 export function NotificationsReportPage() {
   const [params, setParams] = useSearchParams()
@@ -51,7 +54,15 @@ export function NotificationsReportPage() {
     type: type === "all" ? undefined : type as NotificationType,
     dateFrom: dateFrom || undefined, dateTo: dateTo || undefined,
   }
-  const messages = useNotificationsList(query), summary = useNotificationsSummary()
+  const messages = useNotificationsList(query), summary = useNotificationsSummary(), retry = useRetryMessage()
+  async function retryMessage(row: NotificationLog) {
+    try {
+      await retry.mutateAsync(row.id)
+      toast.success("El mensaje volvió a la cola de envío")
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    }
+  }
   const total = summary.data?.total ?? 0, sent = summary.data?.sent ?? 0, failed = summary.data?.failed ?? 0
   const activeFilters = selectedId ? ["Mensaje seleccionado"] : [table.search.trim() ? "Búsqueda: " + table.search.trim() : "", channel !== "all" ? "Canal: " + notificationChannelLabels[channel as keyof typeof notificationChannelLabels] : "", status !== "all" ? "Estado: " + statuses[status as keyof typeof statuses] : "", type !== "all" ? "Tipo: " + notificationTypeLabels[type as keyof typeof notificationTypeLabels] : "", dateFrom ? "Desde: " + dateFrom : "", dateTo ? "Hasta: " + dateTo : ""].filter(Boolean)
   function clearFilters() {
@@ -65,6 +76,10 @@ export function NotificationsReportPage() {
     { key: "channel", header: "Canal", cell: row => <MessageChannel channel={row.channel} /> },
     { key: "sentAt", header: "Fecha de envío", cell: row => <time dateTime={row.sentAt} title={formatDateTime(row.sentAt)}>{formatDateTime(row.sentAt, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time> },
     { key: "status", header: "Estado", cell: row => <MessageStatus status={row.status} /> },
+    // MSG-01 (C12): un fallido se puede volver a encolar; el servidor dice si ya no corresponde.
+    { key: "actions", header: "Acciones", cell: row => row.status === "fallida"
+      ? <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => void retryMessage(row)}><RotateCcw aria-hidden="true" />Reintentar</Button>
+      : null },
   ]
   return <div className="messaging-module space-y-4">
     <PageHeader title="Mensajería" description="Gestiona los mensajes, recordatorios y comunicaciones con tus pacientes" />
@@ -74,7 +89,7 @@ export function NotificationsReportPage() {
       <KpiCard label="Mensajes fallidos" value={failed} icon={MailWarning} iconTone={failed > 0 ? "destructive" : "neutral"} isLoading={summary.isPending} />
       <KpiCard label="Tasa de envío exitoso" value={total ? formatPercent(sent / total) : "—"} icon={ChartNoAxesColumnIncreasing} isLoading={summary.isPending} />
     </div>}
-    <p className="messaging-hint">Todos los registros disponibles. Enviado no significa entregado o leído.</p>
+    <p className="messaging-hint">Todos los registros disponibles. Enviado no significa entregado o leído. Los mensajes descartados (la cita se canceló o se reprogramó antes del envío) solo aparecen si se filtran por su estado.</p>
     <SectionNavigationTabs label="Secciones de Mensajería" value={activeTab} onValueChange={setActiveTab} items={sections}>
       <TabsContent value="history" keepMounted className="pt-4 space-y-3">
         {!selectedId && <div className="messaging-toolbar"><SearchInput value={table.search} onChange={table.setSearch} ariaLabel="Buscar mensajes por paciente o identificación" placeholder="Buscar por nombre o identificación…" />
@@ -98,6 +113,7 @@ export function NotificationsReportPage() {
         {!messages.isError && messages.data && <PaginationBar page={messages.data.page} pageSize={messages.data.pageSize} totalItems={messages.data.totalItems} totalPages={messages.data.totalPages} onPageChange={table.setPage} />}
       </TabsContent>
       <SectionNavigationPanel value="template" className="pt-4"><NotificationTemplateEditor /></SectionNavigationPanel>
+      <SectionNavigationPanel value="status" className="pt-4"><MessagingServiceStatus /></SectionNavigationPanel>
     </SectionNavigationTabs>
   </div>
 }

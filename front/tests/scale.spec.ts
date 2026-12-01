@@ -72,15 +72,15 @@ test("el historial de mensajes pagina y filtra en el servidor, con los indicador
   const calls = apiCalls(page)
   await login(page, "recepcion")
   await page.goto("/notificaciones")
-  await expect.poll(() => calls.some((call) => call === "/api/notifications/summary")).toBe(true)
-  await expect.poll(() => calls.some((call) => call.startsWith("/api/notifications?") && call.includes("pageSize=10"))).toBe(true)
+  await expect.poll(() => calls.some((call) => call === "/api/messaging/messages/summary")).toBe(true)
+  await expect.poll(() => calls.some((call) => call.startsWith("/api/messaging/messages?") && call.includes("pageSize=10"))).toBe(true)
   // Sin leer el historial completo (antes: páginas de 100 hasta el final).
-  expect(calls.some((call) => call.startsWith("/api/notifications?") && call.includes("pageSize=100"))).toBe(false)
+  expect(calls.some((call) => call.startsWith("/api/messaging/messages?") && call.includes("pageSize=100"))).toBe(false)
 
   await page.getByRole("button", { name: /^Filtros/ }).click()
   await page.locator("#message-filter-Estado").click()
   await page.getByRole("option", { name: "Fallido", exact: true }).click()
-  await expect.poll(() => calls.some((call) => call.startsWith("/api/notifications?") && call.includes("status=fallida"))).toBe(true)
+  await expect.poll(() => calls.some((call) => call.startsWith("/api/messaging/messages?") && call.includes("status=fallida"))).toBe(true)
 })
 
 test("los selectores de insumos usan el listado liviano", async ({ page }) => {

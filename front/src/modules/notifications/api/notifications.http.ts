@@ -1,13 +1,13 @@
 import type { components } from "@/shared/api/schema"
-import { apiGet, apiPut } from "@/shared/lib/http"
+import { apiGet, apiPost, apiPut } from "@/shared/lib/http"
 import type { Paginated } from "@/shared/types/common"
 
-import type { AlertsSnapshot, NotificationsApi } from "./notifications.contract"
+import type { AlertsSnapshot, MessagingStatus, NotificationsApi } from "./notifications.contract"
 import type { NotificationLog, NotificationTemplate } from "../types/notification.types"
 
 /**
- * `GET /notifications` responde con `IActionResult`, así que el OpenAPI no trae su forma: se declara aquí
- * (`NotificationLogDto` del back). Pendiente del back: tiparla con `ProducesResponseType`.
+ * `GET /messaging/messages` responde con `IActionResult`, así que el OpenAPI no trae su forma: se declara aquí
+ * (`MessageDto` del back). Pendiente del back: tiparla con `ProducesResponseType`.
  */
 interface NotificationLogDto {
   id: string
@@ -36,15 +36,27 @@ const toLog = (dto: NotificationLogDto): NotificationLog => ({
 })
 
 export const httpNotificationsApi: NotificationsApi = {
+  // Servicio de mensajería (MSG-01): el historial vive en /messaging/messages. La plantilla sigue en
+  // /notifications/template hasta MSG-02.
   async list(query, signal) {
-    const page = await apiGet<Paginated<NotificationLogDto>>("/notifications", { params: query, signal })
+    const page = await apiGet<Paginated<NotificationLogDto>>("/messaging/messages", { params: query, signal })
     return { ...page, items: page.items.map(toLog) }
   },
   async getSummary(signal) {
-    return apiGet<components["schemas"]["NotificationSummaryDto"]>("/notifications/summary", { signal })
+    return apiGet<components["schemas"]["MessageSummaryDto"]>("/messaging/messages/summary", { signal })
   },
   async listByAppointment(appointmentId, signal) {
-    return (await apiGet<NotificationLogDto[]>("/notifications", { params: { appointmentId }, signal })).map(toLog)
+    return (await apiGet<NotificationLogDto[]>("/messaging/messages", { params: { appointmentId }, signal })).map(toLog)
+  },
+  async retry(id) {
+    return toLog(await apiPost<NotificationLogDto>(`/messaging/messages/${id}/retry`))
+  },
+  async getStatus(signal) {
+    return apiGet<components["schemas"]["MessagingStatusDto"]>("/messaging/status", { signal }) as Promise<MessagingStatus>
+  },
+  async sendTest(channel, to) {
+    const result = await apiPost<components["schemas"]["MessagingTestResultDto"]>("/messaging/test", { channel, to })
+    return { providerMessageId: result.providerMessageId ?? null }
   },
   async getTemplate(signal) {
     return apiGet<components["schemas"]["NotificationTemplateDto"]>("/notifications/template", { signal }) as Promise<NotificationTemplate>

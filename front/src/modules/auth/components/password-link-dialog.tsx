@@ -11,14 +11,17 @@ import { formatDateTime } from "@/shared/lib/date"
 import type { PasswordLink } from "../types/user-admin.types"
 
 interface PasswordLinkDialogProps {
-  /** El enlace y para quién es; `null` cierra el diálogo. */
-  value: { name: string; link: PasswordLink } | null
+  /**
+   * El enlace y para quién es; `null` cierra el diálogo. `email` y `emailRequested`: a qué correo se pidió
+   * enviarlo (MSG-01), para decir si salió o si hay que copiarlo.
+   */
+  value: { name: string; link: PasswordLink; email?: string; emailRequested?: boolean } | null
   onClose: () => void
 }
 
 /**
- * Muestra una sola vez el enlace para elegir la contraseña. Mientras no haya proveedor de correo, el admin se lo
- * pasa a la persona por su cuenta.
+ * Muestra una sola vez el enlace para elegir la contraseña. Si se pidió enviarlo por correo y el servidor lo encoló,
+ * lo dice; si el correo no está configurado, el admin se lo pasa a la persona por su cuenta.
  */
 export function PasswordLinkDialog({ value, onClose }: PasswordLinkDialogProps) {
   const [copied, setCopied] = useState(false)
@@ -41,6 +44,9 @@ export function PasswordLinkDialog({ value, onClose }: PasswordLinkDialogProps) 
           No se vuelve a mostrar: si se pierde, genera uno nuevo desde su cuenta.
         </DialogDescription>
       </DialogHeader>
+      {value?.link.emailQueued
+        ? <p role="status" className="text-sm">Se envió por correo a {value.email || value.name}. También puedes copiarlo aquí.</p>
+        : value?.emailRequested && <p role="status" className="text-sm text-muted-foreground">El correo no está configurado en el servidor: copia el enlace y envíaselo.</p>}
       <div className="grid gap-2">
         <Label htmlFor="passwordLinkUrl">Enlace</Label>
         <div className="flex gap-2">

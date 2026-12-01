@@ -113,13 +113,14 @@ Content-Type: application/json
   "accessRoleIds": ["{{crearRol.response.body.id}}"]
 }
 
-### Restablecer acceso: enlace nuevo y cierre de sesiones
+### Restablecer acceso: enlace nuevo y cierre de sesiones (sendEmail: también por correo; emailQueued dice si salió)
 POST {{api}}/users/{{crearCuenta.response.body.user.id}}/password-link
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "revokeSessions": true
+  "revokeSessions": true,
+  "sendEmail": true
 }
 
 ### Usuario de la sesión
@@ -831,19 +832,39 @@ Content-Type: application/json
 
 { "active": false }
 
-### ───────────── Notificaciones (admin o recepción) ─────────────
+### ───────────── Servicio de mensajería y notificaciones (módulo mensajeria) ─────────────
 
 ### Alertas del día (los tres roles; stock crítico y envíos fallidos solo admin y recepción)
 GET {{api}}/alerts
 Authorization: Bearer {{token}}
 
-### Reporte de notificaciones enviadas (búsqueda por nombre o cédula; fechas de la clínica, inclusivas)
-GET {{api}}/notifications?page=1&pageSize=10&dateFrom=2026-11-01&dateTo=2026-11-30
+### Historial de mensajes a pacientes (búsqueda por nombre o cédula; fechas de la clínica, inclusivas; status=descartada para ver los descartados)
+# @name historial
+GET {{api}}/messaging/messages?page=1&pageSize=10&dateFrom=2026-11-01&dateTo=2026-11-30
 Authorization: Bearer {{token}}
 
-### Notificaciones de una cita (los tres roles)
-GET {{api}}/notifications?appointmentId={{cita.response.body.id}}
+### Indicadores del historial
+GET {{api}}/messaging/messages/summary
 Authorization: Bearer {{token}}
+
+### Mensajes de una cita (los tres roles)
+GET {{api}}/messaging/messages?appointmentId={{cita.response.body.id}}
+Authorization: Bearer {{token}}
+
+### Reenviar un mensaje fallido (409 si no está fallido o ya no corresponde)
+POST {{api}}/messaging/messages/{{historial.response.body.items[0].id}}/retry
+Authorization: Bearer {{token}}
+
+### Estado del servicio: canales, último envío, último error y pendientes
+GET {{api}}/messaging/status
+Authorization: Bearer {{token}}
+
+### Correo de prueba (módulo administracion; en desarrollo sale en el log de la API)
+POST {{api}}/messaging/test
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "channel": "email", "to": "prueba@clinica.com" }
 
 ### Plantilla del mensaje
 GET {{api}}/notifications/template

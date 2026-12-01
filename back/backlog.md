@@ -38,13 +38,13 @@ Implementado en `back/src/ClinicApp.Api/Modules/Auth/`. Sesión: el `accessToken
 - [x] `POST /auth/refresh` — renueva la sesión con la cookie y devuelve lo mismo que el login (`{ accessToken, expiresIn, user }`), rotando la cookie. Si llegan dos renovaciones con el mismo token en menos de 30 s (dos pestañas), ambas funcionan. Reusar un token ya reemplazado después de ese margen se trata como robo: se cierran todas las sesiones del usuario y queda un aviso en el log.
 - [x] `PUT /auth/me/profile` — guarda el perfil (`UserProfile`) en una columna `jsonb` de `users` y devuelve el `AuthUser` actualizado. `/auth/login`, `/auth/refresh` y `/auth/me` lo devuelven en `user.profile` (`null` hasta completarlo). Validación: nombre obligatorio (máx. 120), cargo y especialidad (máx. 80), bio (máx. 1000), color `#RRGGBB`, foto como data URL PNG/JPG/WEBP/GIF de hasta ~300 KB.
 - [x] `POST /auth/password-recovery` (body: `{ email }`) — siempre `202`. Si la cuenta existe y está activa, genera un enlace de un solo uso válido 60 min (`{Auth:FrontendBaseUrl}/restablecer-contrasena?token=...`); solo vale el último enviado. `POST /auth/password-reset` (body: `{ token, password }`, mínimo 8 caracteres) fija la contraseña (`204`) y cierra todas las sesiones; `400` "El enlace no es válido o ya expiró".
-  - [ ] **Proveedor de correo:** hoy `LogEmailSender` escribe el correo en el log solo en desarrollo; en producción no se envía nada. Reemplazarlo por un proveedor real (ver `notifications`).
+  - [x] **Envío por correo** (MSG-01, 2026-11-30): sale por la cola del servicio de mensajería, por SMTP. Falta que la clínica elija el proveedor y se configure en el servidor (`EMAIL_PROVIDER=smtp`, ver `documentacion/proceso-despliegue-prod.md` § 3.3).
 - [x] `POST /auth/access-requests` (body: `{ email, fullName, institution, message }`) — guarda la solicitud en `access_requests` con estado `pendiente` (`202`).
   - [x] Revisión de solicitudes (2026-11-28): `GET /access-requests`, `PATCH /access-requests/:id/status` y `POST /access-requests/:id/link`, y crear la cuenta desde la solicitud con `POST /users` (`accessRequestId`). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 4.
   - [ ] **Avisar a los admins de una solicitud nueva:** depende del proveedor de correo, o de una alerta en el centro de notificaciones.
   - [ ] **Datos de las solicitudes rechazadas:** hoy se conservan. Decidir si se borran solas después de N días (protección de datos).
 - [x] **Gestión de usuarios** (2026-11-28 y 29): `/users` (con nombre de usuario y estados de cuenta), roles de acceso por módulos aplicados por el servidor (`/access-roles`) y la ficha del personal (`/staff`). `UserSeeder` sigue creando en desarrollo las tres cuentas del modo mock si la tabla está vacía, y en cualquier entorno un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
-  - [ ] **Enviar por correo el enlace de invitación** (`POST /users/:id/password-link`): depende del proveedor de correo. Hoy el admin copia el enlace.
+  - [x] **Enviar por correo el enlace de invitación** (MSG-01): `sendEmail` en `POST /users` y `POST /users/:id/password-link`; el enlace se sigue devolviendo al admin.
   - [ ] **Permisos por acción dentro de un módulo** (ver, crear, editar, exportar): el front tiene la idea (`PermissionAction`), pero el modo real no la usa. Las acciones finas siguen con el rol base.
   - [ ] **Roles distintos por sede:** va con la multi-clínica o la agenda por sede.
 - [ ] **Limpieza de tokens viejos:** borrar periódicamente los tokens de refresh y de recuperación vencidos (tarea programada o al iniciar sesión).
@@ -197,18 +197,19 @@ Implementado en `back/src/ClinicApp.Api/Modules/Reports/`. Query `from`/`to` en 
 - [ ] **Ingresos reales** (pagos o facturas) en lugar del ingreso estimado, cuando exista la facturación (finanzas, etapa B).
 - [ ] **Medir el rendimiento** con volumen real (miles de citas). Los filtros por fecha ya tienen índice (`appointments.start`, `patients.created_at`, `notification_logs.sent_at`, `stock_movements (type, created_at)`).
 
-## `notifications`
+## `notifications` y servicio de mensajería (`messaging`)
 
-Implementado en `back/src/ClinicApp.Api/Modules/Notifications/`. Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md).
+Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/Notifications/` (plantilla única y alertas). Planes en [`docs/servicio-mensajeria/`](./docs/servicio-mensajeria/MSG-00-indice.md). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 12.
 
-- [x] `GET /notifications` (query: `page`, `pageSize`, `search` — nombre o cédula del paciente —, `dateFrom`, `dateTo`) — reporte paginado, solo `admin` y `recepcion`. Fechas inclusivas en hora de la clínica.
-- [x] `GET /notifications?appointmentId=:id` — notificaciones de una cita, sin paginar. **Abierto a los tres roles**, porque el detalle de la cita lo ven todos.
+- [x] Historial: `GET /messaging/messages` (antes `/notifications`; `search`, fechas, canal, estado, tipo e `id`), con `?appointmentId=` abierto a los tres roles, y `GET /messaging/messages/summary`.
 - [x] `GET /notifications/template` y `PUT /notifications/template` (body: `{ message }`, 10 a 1000) — `admin` y `recepcion`. La migración crea la plantilla predeterminada del mock.
-- [x] **Disparo automático:** crear una cita guarda una `confirmacion_cita` pendiente y cancelarla, una `cancelacion_cita` (se descarta la confirmación si no salió). Es un efecto de `POST /appointments` y `PATCH /appointments/:id/status`, en la misma transacción (`IAppointmentEvents` → `AppointmentNotifications`), solo si `patient.notificationsEnabled`. El mensaje se arma con la plantilla y la hora de la clínica.
-- [x] **Recordatorios (`recordatorio_cita`):** `NotificationDispatcher` (tarea en segundo plano) crea uno por cita programada o confirmada que empieza en las próximas 24 h, y envía las pendientes cada 10 s con hasta 3 intentos.
+- [x] **Disparo automático** (`IAppointmentEvents` → `AppointmentMessages`, en la transacción de la cita): confirmación al crear, aviso de cambio de horario al cambiar la fecha, la hora o el profesional (MSG-01), cancelación al cancelar. Los pendientes que ya no corresponden quedan `descartada`, sin borrarse.
+- [x] **Recordatorios (`recordatorio_cita`):** `MessageDispatcher` crea uno por cita que empieza en las próximas 24 h, salvo que se haya agendado o reprogramado cuando faltaba menos. Envía en el momento y cada 10 s, con reintentos a 1 y 5 minutos.
+- [x] **Servicio de mensajería (MSG-01, 2026-11-30):** cola única `outbound_messages` (también los correos del personal), canal de correo por SMTP, contenido guardado siempre, reenviar un fallido, estado del servicio y envío de prueba.
 - [x] `GET /api/alerts` (citas y cumpleaños de hoy; stock crítico y envíos fallidos para admin y recepción) y `patientName` y `message` en el historial.
-- [ ] **Canal y proveedor de envío:** por definir con la clínica (solo el 4 % de los pacientes tiene correo y el 92 % tiene celular: SMS o WhatsApp). Al elegirlo, implementar `INotificationSender` y su valor en `Notifications:Provider`. **Hasta entonces, en producción no se registran notificaciones.**
-- [ ] **Frontend:** el editor de la plantilla debería avisar que un SMS admite 160 caracteres.
+- [ ] **Configurar el correo en el servidor:** la clínica elige el proveedor SMTP y el remitente, y se cargan `EMAIL_PROVIDER`, `SMTP_*` y los registros SPF, DKIM y DMARC. **Hasta entonces, en producción no se registran avisos a pacientes.**
+- [ ] **MSG-02:** plantillas por tipo de mensaje y canal (hoy la cancelación sale con el texto del recordatorio), con sus variables en la base.
+- [ ] **MSG-03:** WhatsApp (API Cloud de Meta) y la contingencia por correo. El 92 % de los pacientes tiene celular y solo el 4 % tiene correo: hasta MSG-03 casi nadie recibe avisos de citas.
 
 ## `finance`
 

@@ -1,5 +1,6 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Messaging;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +21,7 @@ public sealed class AuthController(
     TokenService tokens,
     AuthOptions options,
     IPasswordHasher<User> passwordHasher,
-    IEmailSender emailSender,
+    IMessagingService messaging,
     ILogger<AuthController> logger) : ControllerBase
 {
     public const string RefreshCookieName = "clinicapp_refresh";
@@ -262,13 +263,12 @@ public sealed class AuthController(
         if (user is { Active: true })
         {
             // Solo vale el último enlace enviado.
-            var link = (await db.CreatePasswordLinkAsync(
-                options, user.Id, TimeSpan.FromMinutes(options.PasswordResetMinutes), cancellationToken)).Url;
-            await emailSender.SendAsync(
-                user.Email,
-                "Restablecer tu contraseña de ClinicApp",
-                $"Hola, {user.Name}:\n\nPara elegir una contraseña nueva, abre este enlace (vale {options.PasswordResetMinutes} minutos):\n{link}\n\nSi no lo pediste, ignora este correo.",
-                cancellationToken);
+            var lifetime = TimeSpan.FromMinutes(options.PasswordResetMinutes);
+            var link = await db.CreatePasswordLinkAsync(options, user.Id, lifetime, cancellationToken);
+            // Sale por la cola del servicio de mensajería, en el momento (MSG-01, C5).
+            await messaging.EnqueueAsync(
+                new StaffEmailRequest(MessageTypes.RecuperacionContrasena, user.Id, link.Url, link.ExpiresAt, lifetime), cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         return Accepted();

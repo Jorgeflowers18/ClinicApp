@@ -8,21 +8,24 @@ export const notificationChannelLabels: Record<NotificationChannel, string> = {
   sms: "SMS",
 }
 
-export const notificationTypes = ["recordatorio_cita", "confirmacion_cita", "cancelacion_cita"] as const
+export const notificationTypes = ["confirmacion_cita", "recordatorio_cita", "reprogramacion_cita", "cancelacion_cita"] as const
 export type NotificationType = (typeof notificationTypes)[number]
 
 export const notificationTypeLabels: Record<NotificationType, string> = {
   recordatorio_cita: "Recordatorio de cita",
   confirmacion_cita: "Confirmación de cita",
+  reprogramacion_cita: "Cambio de horario",
   cancelacion_cita: "Cancelación de cita",
 }
 
-export const notificationStatuses = ["enviada", "fallida"] as const
+/** `descartada` (MSG-01): no salió porque la cita se canceló o se reprogramó; solo se lista si se filtra por él. */
+export const notificationStatuses = ["enviada", "fallida", "descartada"] as const
 export type NotificationStatus = (typeof notificationStatuses)[number]
 
 export const notificationStatusLabels: Record<NotificationStatus, string> = {
   enviada: "Enviada",
   fallida: "Fallida",
+  descartada: "Descartada",
 }
 
 export interface NotificationLog {

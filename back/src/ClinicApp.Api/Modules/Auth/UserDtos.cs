@@ -29,9 +29,11 @@ public record UsernameAvailabilityDto(bool Available, string? Message);
 
 /// <summary>
 /// Enlace de un solo uso para elegir la contraseña (<c>/restablecer-contrasena?token=…</c>). El token solo
-/// existe en esta respuesta: en la base se guarda su hash.
+/// existe en esta respuesta y, si se pidió enviarlo por correo, en ese correo (MSG-01, C11).
+/// <c>EmailQueued</c>: el correo quedó en la cola; <c>false</c> si no se pidió, si el correo no está configurado o si
+/// la cuenta no tiene correo (el admin copia el enlace).
 /// </summary>
-public record PasswordLinkDto(string Url, DateTime ExpiresAt);
+public record PasswordLinkDto(string Url, DateTime ExpiresAt, bool EmailQueued = false);
 
 /// <summary>Respuesta de crear una cuenta: el usuario y el enlace para que elija su contraseña.</summary>
 public record UserCreatedDto(UserDto User, PasswordLinkDto PasswordLink);
@@ -85,6 +87,9 @@ public class UserCreateRequest
 
     [MaxLength(80, ErrorMessage = "Máximo 80 caracteres")]
     public string? LastName { get; set; }
+
+    /// <summary>Solo al crear (MSG-01, C11): además de devolver el enlace, lo envía por correo. Se ignora al editar.</summary>
+    public bool SendEmail { get; set; }
 }
 
 public class UserUpdateRequest : UserCreateRequest
@@ -105,9 +110,11 @@ public class UserUpdateRequest : UserCreateRequest
 
 /// <summary>
 /// Body opcional de <c>POST /api/users/{id}/password-link</c>. <c>RevokeSessions</c> ("Restablecer acceso") cierra
-/// además las sesiones abiertas de la cuenta.
+/// además las sesiones abiertas de la cuenta. <c>SendEmail</c> envía además el enlace por correo (MSG-01, C11).
 /// </summary>
 public class PasswordLinkRequest
 {
     public bool RevokeSessions { get; set; }
+
+    public bool SendEmail { get; set; }
 }

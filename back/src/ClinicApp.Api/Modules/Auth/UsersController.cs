@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
+using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Staff;
 
 namespace ClinicApp.Api.Modules.Auth;
@@ -22,7 +23,8 @@ namespace ClinicApp.Api.Modules.Auth;
 /// </summary>
 [ApiController]
 [Route("api/users")]
-public sealed class UsersController(AppDbContext db, AuthOptions options, IPasswordHasher<User> passwordHasher) : ControllerBase
+public sealed class UsersController(
+    AppDbContext db, AuthOptions options, IPasswordHasher<User> passwordHasher, IMessagingService messaging) : ControllerBase
 {
     private const string DuplicateEmail = "Ya existe una cuenta con ese correo";
     private const string LastAdmin = "Debe quedar al menos un administrador activo";
@@ -121,7 +123,9 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        var link = await db.CreatePasswordLinkAsync(options, user.Id, TimeSpan.FromHours(options.InvitationHours), cancellationToken);
+        var lifetime = TimeSpan.FromHours(options.InvitationHours);
+        var link = await db.CreatePasswordLinkAsync(options, user.Id, lifetime, cancellationToken);
+        if (request.SendEmail) link = await SendLinkAsync(user.Id, MessageTypes.Invitacion, link, lifetime, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return StatusCode(StatusCodes.Status201Created, new UserCreatedDto(await GetDtoAsync(user.Id, cancellationToken), link));
@@ -230,9 +234,25 @@ public sealed class UsersController(AppDbContext db, AuthOptions options, IPassw
         if (user.Status == AccountStatuses.Blocked) return this.FieldConflict("active", "La cuenta está bloqueada: desbloquéala antes de generar un enlace");
         if (user.Status != AccountStatuses.Active) return this.FieldConflict("active", "La cuenta está desactivada: actívala antes de generar un enlace");
 
-        var link = await db.CreatePasswordLinkAsync(options, id, TimeSpan.FromHours(options.InvitationHours), cancellationToken);
+        var lifetime = TimeSpan.FromHours(options.InvitationHours);
+        var link = await db.CreatePasswordLinkAsync(options, id, lifetime, cancellationToken);
         if (request?.RevokeSessions == true) await db.RevokeAllSessionsAsync(id, cancellationToken);
+        // Quien nunca eligió su contraseña recibe la invitación; quien ya la tenía, el correo de recuperación.
+        if (request?.SendEmail == true)
+        {
+            var type = user.PasswordSetAt is null ? MessageTypes.Invitacion : MessageTypes.RecuperacionContrasena;
+            link = await SendLinkAsync(id, type, link, lifetime, cancellationToken);
+        }
         return link;
+    }
+
+    /// <summary>Encola el correo con el enlace (MSG-01, C11) y lo guarda. Devuelve el enlace con <c>EmailQueued</c>.</summary>
+    private async Task<PasswordLinkDto> SendLinkAsync(Guid userId, string type, PasswordLinkDto link, TimeSpan lifetime, CancellationToken cancellationToken)
+    {
+        var queued = await messaging.EnqueueAsync(new StaffEmailRequest(type, userId, link.Url, link.ExpiresAt, lifetime), cancellationToken);
+        if (queued is null) return link;
+        await db.SaveChangesAsync(cancellationToken);
+        return link with { EmailQueued = true };
     }
 
     /// <summary>

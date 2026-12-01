@@ -124,8 +124,12 @@ public class AppointmentsController(
         if (moved && await Staff.Absences.AgendaConflictAsync(db, values.ProfessionalId, clock.LocalDate(values.Start), cancellationToken) is { } absent)
             return this.FieldConflict("professionalId", absent);
 
+        var (previousStart, previousProfessionalId) = (appointment.Start, appointment.ProfessionalId);
         values.ApplyTo(appointment);
         appointment.UpdatedAt = clock.UtcNow;
+        // MSG-01 (C7): el paciente recibe un aviso si cambió la fecha, la hora o el profesional (el consultorio no).
+        if (appointment.Start != previousStart || appointment.ProfessionalId != previousProfessionalId)
+            await events.AppointmentRescheduledAsync(appointment, previousStart, previousProfessionalId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 

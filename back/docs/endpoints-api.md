@@ -1,6 +1,6 @@
 # Endpoints de la API — ClinicApp
 
-Estado al **2026-11-29**: **122 endpoints implementados**:
+Estado al **2026-11-30**: **125 endpoints implementados**:
 - 1 de salud;
 - 22 de `auth`: 10 de la sesión y "Mi perfil", 5 de gestión de usuarios (`users`), 3 de revisión de solicitudes de acceso (`access-requests`) y 4 de roles de acceso (`access-roles`);
 - 8 de `treatments` (catálogo y tratamientos realizados);
@@ -10,11 +10,12 @@ Estado al **2026-11-29**: **122 endpoints implementados**:
 - 8 de `appointments` y `schedule-blocks`;
 - 17 de `clinical-history` (8 de la historia y 9 del archivo clínico);
 - 4 de `institution`;
-- 5 de `notifications` (con el resumen y las alertas del día);
+- 3 de `notifications` (la plantilla de los avisos y las alertas del día);
+- 5 de `messaging`, el servicio de mensajería (historial, resumen, reenviar, estado y prueba);
 - 5 de `finance`;
 - 5 de `reports`.
 
-Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
+Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Las etiquetas MSG-NN son los planes del servicio de mensajería, en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md) mientras estén en curso. Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
 
 **Documento OpenAPI** (`/openapi/v1.json`, solo en desarrollo): de él salen los tipos del frontend (`npm run api:types` en `front/`). Los números se documentan solo como `integer`/`number` (`Common/NumericSchemaTransformer.cs`), aunque la API también acepte un número escrito como texto al leer una petición.
 
@@ -44,7 +45,7 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 
 | Endpoints | Módulo | Además, rol base |
 |---|---|---|
-| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /alerts`, `GET /notifications?appointmentId=`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
+| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /alerts`, `GET /messaging/messages?appointmentId=`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
 | `GET /patients`, `GET /patients/:id` | varios: `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | |
 | `POST /patients` | `pacientes` | |
 | `PUT /patients/:id` | varios: `pacientes`, `historia_clinica` (la historia edita los datos del paciente) | |
@@ -60,7 +61,8 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `GET /inventory/items/options` | varios: `inventario`, `tratamientos`, `historia_clinica` | |
 | Lecturas de movimientos, lotes, proveedores, órdenes de compra y ciclos de esterilización | `inventario` | |
 | Escrituras de `inventory/*` | `inventario` | `admin` o `recepcion` |
-| El reporte de `GET /notifications` (sin `appointmentId`), `notifications/summary` y `template` | `mensajeria` | |
+| El historial de `GET /messaging/messages` (sin `appointmentId`), `messaging/messages/summary`, `messaging/messages/:id/retry`, `messaging/status` y `notifications/template` | `mensajeria` | |
+| `POST /messaging/test` | `administracion` | |
 | `finance/*` | `finanzas` | |
 | `GET /reports/summary`, `GET /reports/agenda` | varios: `panel`, `reportes` | |
 | Los demás `reports` | `reportes` | |
@@ -233,11 +235,14 @@ La respuesta tiene esta forma:
 | `GET` | `/api/institution/profile` | con sesión | `200` |
 | `PUT` | `/api/institution/profile` | `perfil_institucional`, `administracion` | `200` |
 | `PATCH` | `/api/institution/branches/:id/status` | `administracion` | `200` sede |
-| `GET` | `/api/notifications` | con sesión | `200` paginado o lista |
-| `GET` | `/api/notifications/summary` | `mensajeria` | `200` |
+| `GET` | `/api/messaging/messages` | con sesión | `200` paginado o lista |
+| `GET` | `/api/messaging/messages/summary` | `mensajeria` | `200` |
+| `POST` | `/api/messaging/messages/:id/retry` | `mensajeria` | `200` mensaje |
+| `GET` | `/api/messaging/status` | `mensajeria` | `200` |
+| `POST` | `/api/messaging/test` | `administracion` | `200` |
 | `GET` | `/api/notifications/template` | `mensajeria` | `200` |
-| `GET` | `/api/alerts` | con sesión | `200` |
 | `PUT` | `/api/notifications/template` | `mensajeria` | `200` |
+| `GET` | `/api/alerts` | con sesión | `200` |
 | `GET` | `/api/finance/portfolio` | `finanzas` | `200` lista |
 | `GET` | `/api/finance/treatments/:treatmentId/summary` | `finanzas` | `200` |
 | `GET` | `/api/finance/patients/:patientId/summary` | `finanzas` | `200` |
@@ -357,7 +362,7 @@ Cambia el propio nombre de usuario desde "Mi perfil" y devuelve `200` con el `Au
 Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 - Se genera un enlace de un solo uso, válido 60 minutos: `{Auth:FrontendBaseUrl}/restablecer-contrasena?token=...`.
 - Pedir uno nuevo invalida los anteriores.
-- **Envío:** hoy solo se escribe en el log, y solo en desarrollo. Falta un proveedor de correo real.
+- **Envío:** por el servicio de mensajería (§ 12): el correo `recuperacion_contrasena` entra a la cola y sale en el momento. Si el correo no está configurado (`Messaging:Email:Provider` vacío), no se envía y queda un aviso en el log; con `log` (desarrollo) el correo completo se escribe en el log.
 
 ### `POST /api/auth/password-reset` — público
 
@@ -463,9 +468,9 @@ Módulo `accesos`; sin él, `403` (salvo la disponibilidad del nombre de usuario
 |---|---|
 | `GET /api/users` | `200` todas las cuentas, también las inactivas, sin paginar, por nombre |
 | `GET /api/users/username-availability?username=…&excludeUserId=…` | `200` `{ available, message }` |
-| `POST /api/users` | `201` `{ user, passwordLink: { url, expiresAt } }` |
+| `POST /api/users` | `201` `{ user, passwordLink: { url, expiresAt, emailQueued } }` |
 | `PUT /api/users/:id` | `200` usuario |
-| `POST /api/users/:id/password-link` | `200` `{ url, expiresAt }` |
+| `POST /api/users/:id/password-link` | `200` `{ url, expiresAt, emailQueued }` |
 
 **Disponibilidad del nombre de usuario:** para cualquier sesión (la usan "Gestionar acceso" y "Mi perfil"). `available: false` con `message` si el formato no es válido (el mensaje del formato), si está vacío o si otra cuenta lo usa ("Este nombre de usuario ya está en uso"); `available: true` con `message: null` si está libre. `excludeUserId` es la cuenta que se está editando (su propio usuario no cuenta como ocupado). Para quien no es admin, la cuenta excluida es siempre la suya.
 
@@ -477,12 +482,13 @@ Módulo `accesos`; sin él, `403` (salvo la disponibilidad del nombre de usuario
 - `professionalId`: opcional. Inexistente: `400` `errors.professionalId`. Ya vinculado a otra cuenta: `409` `errors.professionalId` "Ese profesional ya tiene una cuenta". `null` desvincula.
 - `firstName` y `lastName` (solo `POST`, ADM-05): nombres y apellidos de la persona de la cuenta, hasta 80. Si la cuenta se vincula con un profesional, se usa la persona del profesional y estos se ignoran. Sin ellos, se separa `name` (primera palabra como nombres).
 - `accessRequestId` (solo `POST`): la solicitud de acceso de la que sale la cuenta. Tiene que estar `approved`: si no, o si ya tiene cuenta, `409` `errors.accessRequestId`, y no se crea la cuenta. Inexistente: `404`. En la misma transacción la cuenta se crea y la solicitud queda en `created`, vinculada. Si la cuenta falla (por ejemplo, correo repetido), la solicitud no cambia. Dos altas simultáneas para la misma solicitud crean una sola cuenta.
+- `sendEmail` (solo `POST`, MSG-01): además de devolver el enlace, lo envía por correo (la invitación). `passwordLink.emailQueued` dice si quedó en la cola: `false` si no se pidió, si el correo no está configurado o si la cuenta no tiene correo.
 - `accessRoleIds`: los roles de acceso, al menos uno (`[]`: `400`). Sin enviarlos: al crear, el rol de sistema de su rol base; al editar, se conservan. Inexistente: `400`. Un rol nuevo para la cuenta tiene que estar activo (`409`); los que ya tenía se conservan aunque se hayan desactivado.
 - `status` (solo `PUT`): `active`, `inactive` o `blocked`. Otro (también `pending`): `400` `errors.status`. Si no llega, se usa `active` (`true` → `active`, `false` → `inactive`), como antes.
 
-**Contraseña:** una cuenta nueva no tiene contraseña usable y queda `pending`. El `url` (`<FrontendBaseUrl>/restablecer-contrasena?token=…`) es de un solo uso, vale `Auth:InvitationHours` (72 horas) y se usa con `POST /api/auth/password-reset`. El admin se lo pasa a la persona mientras no haya proveedor de correo. Generar un enlace nuevo invalida el anterior. Una cuenta desactivada o bloqueada: `409` `errors.active`, y tampoco puede usar un enlace que ya tenía.
+**Contraseña:** una cuenta nueva no tiene contraseña usable y queda `pending`. El `url` (`<FrontendBaseUrl>/restablecer-contrasena?token=…`) es de un solo uso, vale `Auth:InvitationHours` (72 horas) y se usa con `POST /api/auth/password-reset`. Con `sendEmail` también le llega por correo; si no, el admin se lo pasa a la persona. Generar un enlace nuevo invalida el anterior. Una cuenta desactivada o bloqueada: `409` `errors.active`, y tampoco puede usar un enlace que ya tenía.
 
-**Body opcional de `password-link`:** `{ "revokeSessions": true }` además cierra las sesiones abiertas de la cuenta. Es "Restablecer acceso" en el frontend; "Reenviar invitación" y "Solicitar cambio de contraseña" lo mandan sin body (o con `false`).
+**Body opcional de `password-link`:** `{ "revokeSessions": true }` además cierra las sesiones abiertas de la cuenta. Es "Restablecer acceso" en el frontend; "Reenviar invitación" y "Solicitar cambio de contraseña" lo mandan sin body (o con `false`). `{ "sendEmail": true }` (MSG-01) además lo envía por correo: la invitación si la persona nunca eligió su contraseña, o el correo de recuperación si ya la tenía; `emailQueued` dice si quedó en la cola.
 
 **Escalada de privilegios (ADM-03), en `POST` y `PUT`:**
 - Solo se asignan roles cuyos módulos tiene quien hace el cambio: `409` `errors.accessRoleIds` "Solo puedes dar acceso a módulos que tú tienes".
@@ -969,7 +975,7 @@ Cuenta como ocupado toda cita **no cancelada** y todo bloqueo. Dos citas pegadas
 | `GET /api/appointments?from&to&patientId&professionalId` | `200` lista sin paginar, por inicio. `from`/`to` son fechas de la clínica, inclusivas (las dos o ninguna); **sin rango devuelve todas**. Con `patientId`, de la más reciente a la más antigua. `400` si `from > to`. |
 | `GET /api/appointments/:id` | `200`; `404` "Cita no encontrada" |
 | `POST /api/appointments` | `201` (`programada`); `400`; `409` choque |
-| `PUT /api/appointments/:id` | `200`; `400`; `404`; `409` choque (sin contar la propia cita) o "Solo se pueden editar citas programadas o confirmadas" |
+| `PUT /api/appointments/:id` | `200`; `400`; `404`; `409` choque (sin contar la propia cita) o "Solo se pueden editar citas programadas o confirmadas". Si cambia la fecha, la hora o el profesional, el paciente recibe un aviso de cambio de horario (§ 12). |
 | `PATCH /api/appointments/:id/status` | Body `{ status }`. `200`; `400` estado desconocido; `404`; `409` cambio no permitido. Repetir el mismo estado responde `200` sin cambios. |
 
 **Cambios de estado permitidos** (los botones del detalle de la cita): `programada → confirmada`; `programada` o `confirmada` → `completada`, `no_asistio` o `cancelada`. `cancelada`, `completada` y `no_asistio` son finales.
@@ -1153,29 +1159,39 @@ Perfil de la clínica (una sola fila por ahora). Contrato: `front/src/modules/in
 
 El perfil existe desde el primer arranque: `InstitutionSeeder` lo crea con los valores iniciales del frontend (nombre configurable con `Seed__InstitutionName`).
 
-## 12. `notifications`
+## 12. `messaging` (servicio de mensajería) y `notifications`
 
-**Notificación (`NotificationLog`):** `{ id, patientId, patientName, appointmentId, type, channel, status, sentAt, message }`.
-- `patientName`: nombre del paciente, para el historial sin pedir cada paciente. `message`: el texto que se le envió, ya armado. El destinatario (teléfono o correo) no se expone.
-- `type`: `confirmacion_cita`, `cancelacion_cita` o `recordatorio_cita`.
-- `channel`: `sms` o `email`.
-- `status`: `enviada` o `fallida`.
+Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modules/Messaging`, planes en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md)). Todo lo del servicio está bajo `/api/messaging/`, para poder separarlo en otro contenedor sin cambiar las rutas. El resto de la app solo lo usa por `IMessagingService`: nadie más lee sus tablas (las alertas y los reportes le piden los datos).
+
+**Mensaje (`MessageDto`):** `{ id, patientId, patientName, appointmentId, type, channel, status, sentAt, message }`. Es la forma de `NotificationLog` del frontend.
+- `patientName`: nombre del paciente, para el historial sin pedir cada paciente. `message`: el texto completo que se le envió. El destinatario (teléfono o correo) no se expone.
+- `type`: `confirmacion_cita`, `recordatorio_cita`, `reprogramacion_cita` (cambio de horario) o `cancelacion_cita`.
+- `channel`: `email` (por ahora el único que envía), `sms` (solo en el historial viejo) o `whatsapp` (MSG-03).
+- `status`: `enviada`, `fallida` o `descartada` (no salió porque la cita se canceló o se reprogramó antes). `sentAt`: cuándo terminó.
+- **Solo mensajes a pacientes.** Los correos del personal (recuperación de contraseña, invitación) se guardan completos en la base, pero ningún endpoint los muestra: llevan el enlace para elegir la contraseña.
 
 | Endpoint | Módulo | Detalle |
 |---|---|---|
-| `GET /api/notifications?appointmentId=` | con sesión | `200` lista sin paginar de las notificaciones de una cita ("cliente notificado" en el detalle de la cita, que ven todos los roles) |
-| `GET /api/notifications?page&pageSize&search&dateFrom&dateTo&channel&status&type&id` | `mensajeria` | `200` paginado, del envío más reciente al más antiguo. `search`: nombre o cédula del paciente, sin tildes. Fechas `YYYY-MM-DD` inclusivas, en hora de la clínica. `channel` (`email`, `sms`), `status` (`enviada`, `fallida`), `type` (`recordatorio_cita`, `confirmacion_cita`, `cancelacion_cita`). `id`: solo esa notificación (el enlace de una alerta de envío fallido). `400` en su campo con una fecha, canal, estado o tipo inválido. |
-| `GET /api/notifications/summary` | `mensajeria` | `200` `{ total, sent, failed }` de todo el historial (sin las pendientes): los indicadores de la página sin leer el historial completo. |
-| `GET /api/notifications/template` | `mensajeria` | `200` `{ id, message, updatedAt }` |
+| `GET /api/messaging/messages?appointmentId=` | con sesión | `200` lista sin paginar de los mensajes enviados o fallidos de una cita ("cliente notificado" en el detalle de la cita, que ven todos los roles). Antes `GET /api/notifications`. |
+| `GET /api/messaging/messages?page&pageSize&search&dateFrom&dateTo&channel&status&type&id` | `mensajeria` | `200` paginado, del más reciente al más antiguo. `search`: nombre o cédula del paciente, sin tildes. Fechas `YYYY-MM-DD` inclusivas, en hora de la clínica. `channel` (`email`, `sms`, `whatsapp`), `status` (`enviada`, `fallida`, `descartada`; sin él, solo enviados y fallidos), `type` (los cuatro de citas). `id`: solo ese mensaje (el enlace de una alerta de envío fallido). `400` en su campo con una fecha, canal, estado o tipo inválido (también `pendiente` o un tipo del personal). |
+| `GET /api/messaging/messages/summary` | `mensajeria` | `200` `{ total, sent, failed }` de los mensajes a pacientes, sin pendientes ni descartados. Antes `GET /api/notifications/summary`. |
+| `POST /api/messaging/messages/:id/retry` | `mensajeria` | `200` el mensaje, otra vez `pendiente` con los intentos en cero (sale en la siguiente vuelta). `404` si no existe o es del personal. `409` "Solo se puede reenviar un mensaje fallido."; "La cita se canceló: este aviso ya no corresponde."; "La cita cambió de horario: este aviso tiene la hora anterior."; "La cita ya empezó: el recordatorio ya no corresponde." |
+| `GET /api/messaging/status` | `mensajeria` | `200` `{ email, whatsApp }`, cada uno `{ enabled, provider, from, lastSentAt, lastError, lastErrorAt, pending }`: si el canal está configurado, el remitente, el último envío, el último error y cuántos esperan. Sin datos secretos. `whatsApp` va apagado hasta MSG-03. |
+| `POST /api/messaging/test` | `administracion` | Body `{ channel: "email", to }`. Envía **en ese momento** "Prueba de ClinicApp" a `to`, sin pasar por la cola ni quedar en el historial. `200` `{ providerMessageId }`; `502` "El proveedor de correo rechazó el envío", con el error del proveedor en `detail`; `409` `errors.channel` si el canal no está configurado (WhatsApp, por ahora); `400` `errors.to` si no es un correo. 5 por minuto por cuenta. |
+| `GET /api/notifications/template` | `mensajeria` | `200` `{ id, message, updatedAt }`: la plantilla única de confirmación, recordatorio y cancelación. MSG-02 la reemplaza por plantillas por tipo y canal. |
 | `PUT /api/notifications/template` | `mensajeria` | Body `{ message }` (10 a 1000). `200`; `400`. |
 
 **Envío automático** (no hay endpoint para dispararlo):
-- **Al crear una cita** se guarda una `confirmacion_cita` pendiente, en la misma transacción de la cita. **Al cancelarla**, una `cancelacion_cita`, y se descarta la confirmación si todavía no salió.
-- **Recordatorio:** una tarea en segundo plano crea un `recordatorio_cita` para cada cita programada o confirmada que empieza dentro de 24 h (`Notifications:ReminderHoursBefore`). Uno solo por cita.
-- **Solo si** el paciente tiene `notificationsEnabled`. Canal: el celular si lo tiene; si no, el correo; sin ninguno, no se notifica.
-- **La misma tarea envía las pendientes** cada 10 s (`Notifications:DispatchIntervalSeconds`). La cita nunca espera al proveedor. Si el envío falla, se reintenta; al tercer intento queda `fallida`. Las pendientes no salen en la API.
-- **Mensaje:** la plantilla con sus variables reemplazadas (`[nombre del cliente]`, `[nombre de la clínica]`, `[fecha de la cita]` como "12 de septiembre", `[hora de la cita]` como "10:00 am", `[profesional]`). Se guarda ya armado.
-- **Proveedor (`Notifications:Provider`):** por elegir con la clínica. `log` (en desarrollo) solo escribe el mensaje en el log. **Vacío (producción, por ahora): no se registra ninguna notificación**, para no mostrar "cliente notificado" cuando nadie le envió nada.
+- **Avisos de citas**, en la misma transacción de la cita (la cita nunca espera al proveedor):
+  - al **crearla**, `confirmacion_cita`;
+  - al **cambiar la fecha, la hora o el profesional** (`PUT /appointments/:id`; el consultorio, el tratamiento y las notas no avisan), los avisos que no salieron quedan `descartada` y el paciente recibe **uno solo**: una confirmación nueva si nunca recibió la anterior, o un `reprogramacion_cita` con la hora que conocía (la del último aviso enviado) y la nueva. Nada, si la cita volvió a la hora y al profesional que ya conocía;
+  - al **cancelarla**, los avisos que no salieron quedan `descartada` (no se borran) y sale `cancelacion_cita`.
+- **Recordatorio:** la tarea en segundo plano crea un `recordatorio_cita` para cada cita programada o confirmada que empieza dentro de 24 h (`Messaging:ReminderHoursBefore`), uno solo por cita y hora. **No** se crea si la cita se agendó o se reprogramó cuando ya faltaban menos de 24 h: basta con la confirmación o el aviso de cambio.
+- **Solo si** el paciente tiene `notificationsEnabled` y un canal: por ahora, el **correo**. El SMS ya no se usa; los pacientes con solo celular no reciben nada hasta WhatsApp (MSG-03).
+- **Envío:** la tarea envía las pendientes cada 10 s (`Messaging:DispatchIntervalSeconds`), y **en el momento** en que se guarda un mensaje nuevo. Las toma de a una con `FOR UPDATE SKIP LOCKED`, así dos procesos nunca envían el mismo (`Messaging:RunDispatcher` = `false` la apaga en un proceso). Un error que puede pasar (servidor caído, `4xx` de SMTP) se reintenta a 1 y 5 minutos (`Messaging:RetryDelaysMinutes`); al tercer intento, o con un error definitivo (`5xx` de SMTP, dirección inválida), queda `fallida`, con el error y el código del proveedor guardados en la base. Un correo con enlace que vence sin enviarse queda `fallida` ("El enlace venció antes de enviarse").
+- **Contenido:** el texto completo se guarda **siempre**, también el de los correos con enlace, y ninguna fila se borra.
+- **Mensaje:** la plantilla con sus variables reemplazadas en una sola pasada (`[nombre del cliente]`, `[nombre de la clínica]`, `[fecha de la cita]` como "12 de septiembre", `[hora de la cita]` como "10:00 am", `[profesional]`; en el aviso de cambio, también `[fecha anterior]` y `[hora anterior]`). Asunto por tipo: "Tu cita en …", "Recordatorio de tu cita", "Tu cita cambió de horario", "Tu cita fue cancelada". El correo sale en texto y en HTML simple, con el nombre de la clínica arriba y el pie "Este es un mensaje automático; no respondas a este correo".
+- **Configuración (`Messaging:Email:*`):** `Provider` vacío (apagado: **no se registran avisos a pacientes**, para no mostrar "cliente notificado" cuando nadie le envió nada, y los correos del personal no salen), `log` (desarrollo: el correo se escribe en el log) o `smtp` (MailKit; puerto 465 con TLS, cualquier otro con STARTTLS). Con `smtp`, la API no arranca si falta `Host`, `FromAddress`, `Username` o `Password`, y dice cuál. Variables del servidor en [`proceso-despliegue-prod.md`](../../documentacion/proceso-despliegue-prod.md).
 
 **Alertas del día (`GET /api/alerts`)**, para el centro de alertas del encabezado (reemplaza leer todos los pacientes, citas, insumos y notificaciones cada 5 minutos). "Hoy" es el día de la clínica.
 
@@ -1185,13 +1201,13 @@ El perfil existe desde el primer arranque: `InstitutionSeeder` lo crea con los v
   "appointmentsToday": [ { "id": "0199…", "start": "2026-11-20T14:00:00Z", "end": "2026-11-20T14:30:00Z", "status": "programada", "patientId": "0199…", "patientName": "María Pérez", "professionalId": "0199…", "professionalName": "Dra. Carla Ríos" } ],
   "birthdaysToday": [ { "patientId": "0199…", "patientName": "Luis Vera", "birthDate": "1990-11-20" } ],
   "criticalItems": [ { "itemId": "0199…", "name": "Guantes de nitrilo", "stock": 2, "minStock": 5, "unit": "caja" } ],
-  "failedDeliveries": [ { "id": "0199…", "patientId": "0199…", "patientName": "María Pérez", "appointmentId": "0199…", "channel": "sms", "type": "recordatorio_cita", "sentAt": "2026-11-19T15:00:00Z" } ]
+  "failedDeliveries": [ { "id": "0199…", "patientId": "0199…", "patientName": "María Pérez", "appointmentId": "0199…", "channel": "email", "type": "recordatorio_cita", "sentAt": "2026-11-19T15:00:00Z" } ]
 }
 ```
 
 - `appointmentsToday`: citas programadas o confirmadas que empiezan hoy, por hora.
 - `birthdaysToday`: pacientes activos que cumplen años hoy (los del 29 de febrero, el 28 en los años no bisiestos).
-- `criticalItems` (stock ≤ mínimo): solo con el módulo `inventario`; `failedDeliveries` (envíos `fallida` de los últimos 7 días): solo con `mensajeria`. Sin el módulo van vacíos.
+- `criticalItems` (stock ≤ mínimo): solo con el módulo `inventario`; `failedDeliveries` (envíos `fallida` a pacientes de los últimos 7 días, que da el servicio de mensajería): solo con `mensajeria`. Sin el módulo van vacíos.
 
 ## 13. `finance`
 
@@ -1240,7 +1256,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | | `noShowRate` | `noShow / (completadas + noShow)`; 0 si no hay |
 | | `treatmentsPerformed` | Tratamientos realizados `completado` con fecha en el periodo (como "Realizados" del reporte de tratamientos). Reemplazó a `activeTreatments` el 2026-11-23 |
 | | `criticalStockItems` | Insumos con `stock <= minStock` |
-| | `notificationsSent` | Notificaciones `enviada` en el periodo |
+| | `notificationsSent` | Mensajes a pacientes `enviada` en el periodo (los correos del personal no cuentan). Lo da el servicio de mensajería |
 | Agenda | `byDay` | Todos los días del periodo, también los vacíos, con `label` como el mock ("lun 12"). Agrupa por el **día de la clínica**: una cita a las 23:30 en Ecuador cuenta en ese día, aunque en UTC ya sea el siguiente. |
 | | `byStatus` | Los 5 estados, también los que están en cero |
 | | `occupancyByRoom` | Por consultorio activo (o con datos en el periodo): citas no canceladas, minutos reservados y minutos bloqueados recortados al periodo. Una fila "Sin consultorio" (`roomId: ""`) si hay citas sin consultorio. |
@@ -1264,7 +1280,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | `appointments`: profesionales y consultorios | Jorge Flores | ✅ Los 7 endpoints. Estado del profesional, vacaciones y permisos (ADM-06), con 5 endpoints más. |
 | `appointments`: citas y bloqueos | Jorge Flores | ✅ Los 8 endpoints, con choques, candados y hora de la clínica |
 | `institution` | Jorge Flores | ✅ Los 4 endpoints, con sedes activas e inactivas (ADM-07) |
-| `notifications` | Jorge Flores | ✅ Los 4 endpoints (con `GET /alerts`) y el envío automático. ⏳ Falta elegir el proveedor de envío. |
+| `messaging` y `notifications` | Jorge Flores | ✅ Servicio de mensajería (MSG-01): cola única, correo por SMTP, cambio de horario, correos del personal, historial, estado y prueba. La plantilla única y `GET /alerts`. ⏳ MSG-02 (plantillas por tipo y canal) y MSG-03 (WhatsApp). |
 | `finance` | Jorge Flores | ✅ Etapa A: cartera, resúmenes y pagos. ⏳ Etapa B (cuotas, seguros y factura) espera el ítem 8. |
 | `reports` | Jorge Flores | ✅ Los 5 reportes, agregados en la base |
 

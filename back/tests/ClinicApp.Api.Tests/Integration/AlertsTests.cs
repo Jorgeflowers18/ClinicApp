@@ -1,5 +1,5 @@
 using System.Net;
-using ClinicApp.Api.Modules.Notifications;
+using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Tests.Infrastructure;
 
 namespace ClinicApp.Api.Tests.Integration;
@@ -36,11 +36,11 @@ public class AlertsTests(ApiFactory api)
         var failedId = Guid.CreateVersion7();
         await using (var scope = api.Db())
         {
-            scope.Context.NotificationLogs.Add(new NotificationLog
+            scope.Context.OutboundMessages.Add(new OutboundMessage
             {
-                Id = failedId, PatientId = patient.Id(), AppointmentId = null, Type = NotificationTypes.Recordatorio,
-                Channel = NotificationChannels.Sms, Status = NotificationStatuses.Fallida, Recipient = "0991234567", Message = "Hola",
-                Attempts = 3, CreatedAt = DateTime.UtcNow, SentAt = DateTime.UtcNow,
+                Id = failedId, PatientId = patient.Id(), AppointmentId = null, Type = MessageTypes.Recordatorio,
+                Channel = MessageChannels.Email, Status = MessageStatuses.Fallida, Recipient = "lucia@correo.com", Message = "Hola",
+                Attempts = 3, CreatedAt = DateTime.UtcNow, NextAttemptAt = DateTime.UtcNow, SentAt = DateTime.UtcNow,
             });
             await scope.Context.SaveChangesAsync();
         }

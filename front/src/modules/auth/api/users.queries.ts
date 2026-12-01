@@ -52,7 +52,7 @@ export function useUpdateUser() {
 
 export function useCreatePasswordLink() {
   return useMutation({
-    mutationFn: ({ id, revokeSessions = false }: { id: string; revokeSessions?: boolean }) =>
-      usersApi.createPasswordLink(id, { revokeSessions }),
+    mutationFn: ({ id, revokeSessions = false, sendEmail = false }: { id: string; revokeSessions?: boolean; sendEmail?: boolean }) =>
+      usersApi.createPasswordLink(id, { revokeSessions, sendEmail }),
   })
 }

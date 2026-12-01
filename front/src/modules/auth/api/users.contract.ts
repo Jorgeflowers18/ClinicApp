@@ -10,14 +10,15 @@ import type { ManagedUser, PasswordLink, UserFormValues, UsernameAvailability } 
 export interface UsersApi {
   /** Todas, también las inactivas, por nombre. */
   list(signal?: AbortSignal): Promise<ManagedUser[]>
-  /** La cuenta nueva no tiene contraseña: el enlace es para que la persona la elija. */
+  /** La cuenta nueva no tiene contraseña: el enlace es para que la persona la elija. Con `sendEmail` también le llega por correo. */
   create(values: UserFormValues): Promise<{ user: ManagedUser; passwordLink: PasswordLink }>
   update(id: string, values: UserFormValues): Promise<ManagedUser>
   /**
    * Un enlace nuevo para elegir la contraseña; el anterior deja de valer. Con `revokeSessions` ("Restablecer
-   * acceso") además se cierran las sesiones abiertas de la cuenta.
+   * acceso") además se cierran las sesiones abiertas de la cuenta. Con `sendEmail` (MSG-01) también se envía por
+   * correo: la invitación si nunca eligió su contraseña, o el correo de recuperación si ya la tenía.
    */
-  createPasswordLink(id: string, options?: { revokeSessions?: boolean }): Promise<PasswordLink>
+  createPasswordLink(id: string, options?: { revokeSessions?: boolean; sendEmail?: boolean }): Promise<PasswordLink>
   /** ¿El nombre de usuario tiene un formato válido y está libre? `excludeUserId`: la cuenta que se edita. */
   usernameAvailability(username: string, excludeUserId?: string, signal?: AbortSignal): Promise<UsernameAvailability>
 }

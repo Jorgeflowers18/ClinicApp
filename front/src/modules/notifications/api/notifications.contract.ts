@@ -21,11 +21,28 @@ export interface NotificationLogQuery extends PageQuery {
   id?: string
 }
 
-/** Indicadores de todo el historial (`GET /notifications/summary`), sin leerlo completo. */
+/** Indicadores de todo el historial (`GET /messaging/messages/summary`), sin leerlo completo. */
 export interface NotificationSummary {
   total: number
   sent: number
   failed: number
+}
+
+/** Estado de un canal del servicio de mensajería (`GET /messaging/status`). Sin datos secretos. */
+export interface MessagingChannelStatus {
+  enabled: boolean
+  /** `""` (apagado), `log` (desarrollo) o `smtp`. */
+  provider: string
+  from: string | null
+  lastSentAt: string | null
+  lastError: string | null
+  lastErrorAt: string | null
+  pending: number
+}
+
+export interface MessagingStatus {
+  email: MessagingChannelStatus
+  whatsApp: MessagingChannelStatus
 }
 
 /** Lo del día para el centro de alertas, en una sola petición (`GET /alerts`). */
@@ -49,6 +66,12 @@ export interface NotificationsApi {
   list(query: NotificationLogQuery, signal?: AbortSignal): Promise<Paginated<NotificationLog>>
   listByAppointment(appointmentId: string, signal?: AbortSignal): Promise<NotificationLog[]>
   getSummary(signal?: AbortSignal): Promise<NotificationSummary>
+  /** Vuelve a encolar un mensaje fallido (`409` si ya no corresponde: cita cancelada, cambió de horario o ya empezó). */
+  retry(id: string): Promise<NotificationLog>
+  /** Estado de los canales: configurado, último envío, último error y pendientes. */
+  getStatus(signal?: AbortSignal): Promise<MessagingStatus>
+  /** Envía en el momento un mensaje de prueba (módulo `administracion`). `502` con el error del proveedor. */
+  sendTest(channel: "email", to: string): Promise<{ providerMessageId: string | null }>
   getTemplate(signal?: AbortSignal): Promise<NotificationTemplate>
   updateTemplate(values: NotificationTemplateFormValues): Promise<NotificationTemplate>
   getAlerts(signal?: AbortSignal): Promise<AlertsSnapshot>

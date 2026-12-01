@@ -5,6 +5,7 @@ using ClinicApp.Api.Modules.ClinicalHistory;
 using ClinicApp.Api.Modules.Finance;
 using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Inventory;
+using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Notifications;
 using ClinicApp.Api.Modules.Patients;
 using ClinicApp.Api.Modules.Staff;
@@ -74,7 +75,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     // notifications
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
-    public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
+
+    // messaging (back/docs/servicio-mensajeria)
+    public DbSet<MessageChannel> MessageChannels => Set<MessageChannel>();
+    public DbSet<OutboundMessage> OutboundMessages => Set<OutboundMessage>();
 
     // finance
     public DbSet<FinancialPayment> FinancialPayments => Set<FinancialPayment>();

@@ -1,10 +1,12 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Messaging.Channels;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ClinicApp.Api.Tests.Infrastructure;
 
@@ -26,6 +28,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Carpeta temporal para los adjuntos de las pruebas (se borra al terminar).</summary>
     public string AttachmentsRoot { get; } = Path.Combine(Path.GetTempPath(), "clinicapp-tests", Guid.NewGuid().ToString("N"));
 
+    /// <summary>El canal de correo de las pruebas: lo enviado y las fallas a pedido.</summary>
+    public FakeMessageChannel Messages { get; } = new();
+
     private readonly Dictionary<string, string> _tokens = [];
     private readonly SemaphoreSlim _loginLock = new(1, 1);
 
@@ -39,9 +44,15 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // construir la app, y solo estos valores ya están disponibles en ese momento.
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
         builder.UseSetting("Attachments:RootPath", AttachmentsRoot);
-        builder.UseSetting("Notifications:Provider", "log");
-        // El envío automático no corre solo durante las pruebas: cada prueba llama a RunOnceAsync cuando lo necesita.
-        builder.UseSetting("Notifications:DispatchIntervalSeconds", "3600");
+        // Mensajería con el canal de correo encendido, pero el despachador no corre solo: cada prueba llama a
+        // RunOnceAsync cuando lo necesita. El canal real se cambia por uno en memoria (FakeMessageChannel).
+        builder.UseSetting("Messaging:Email:Provider", "log");
+        builder.UseSetting("Messaging:RunDispatcher", "false");
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IMessageChannel>();
+            services.AddSingleton<IMessageChannel>(Messages);
+        });
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         // Las pruebas inician sesión decenas de veces por minuto desde la misma IP: sin esto chocarían con el
         // límite de 20 intentos por minuto (RateLimits.Auth) y fallarían con 429 según el orden de ejecución.

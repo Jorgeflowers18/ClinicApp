@@ -2000,7 +2000,66 @@ namespace ClinicApp.Api.Data.Migrations
                     b.ToTable("suppliers", (string)null);
                 });
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationLog", b =>
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageChannel", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("InUse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("in_use");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Code")
+                        .HasName("pk_message_channels");
+
+                    b.ToTable("message_channels", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "email",
+                            Description = "Correos a pacientes y al personal, por SMTP.",
+                            InUse = true,
+                            Name = "Correo",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Code = "whatsapp",
+                            Description = "Avisos de citas a pacientes, con plantillas aprobadas por Meta.",
+                            InUse = true,
+                            Name = "WhatsApp",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Code = "sms",
+                            Description = "Ya no se usa: solo por el historial.",
+                            InUse = false,
+                            Name = "SMS",
+                            SortOrder = 3
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.OutboundMessage", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -2010,6 +2069,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid?>("AppointmentId")
                         .HasColumnType("uuid")
                         .HasColumnName("appointment_id");
+
+                    b.Property<DateTime?>("AppointmentStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("appointment_start");
 
                     b.Property<int>("Attempts")
                         .HasColumnType("integer")
@@ -2030,15 +2093,33 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("error");
 
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasMaxLength(1200)
-                        .HasColumnType("character varying(1200)")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("message");
 
-                    b.Property<Guid>("PatientId")
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid?>("PatientId")
                         .HasColumnType("uuid")
                         .HasColumnName("patient_id");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("provider_message_id");
 
                     b.Property<string>("Recipient")
                         .IsRequired()
@@ -2056,36 +2137,56 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("status");
 
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(25)
                         .HasColumnType("character varying(25)")
                         .HasColumnName("type");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.HasKey("Id")
-                        .HasName("pk_notification_logs");
+                        .HasName("pk_outbound_messages");
+
+                    b.HasIndex("Channel")
+                        .HasDatabaseName("ix_outbound_messages_channel");
 
                     b.HasIndex("PatientId")
-                        .HasDatabaseName("ix_notification_logs_patient_id");
+                        .HasDatabaseName("ix_outbound_messages_patient_id");
+
+                    b.HasIndex("ProviderMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_outbound_messages_provider_message_id")
+                        .HasFilter("provider_message_id IS NOT NULL");
 
                     b.HasIndex("SentAt")
-                        .HasDatabaseName("ix_notification_logs_sent_at");
+                        .HasDatabaseName("ix_outbound_messages_sent_at");
 
-                    b.HasIndex("AppointmentId", "Type")
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_outbound_messages_user_id");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_outbound_messages_status_next_attempt_at");
+
+                    b.HasIndex("AppointmentId", "Type", "AppointmentStart")
                         .IsUnique()
-                        .HasDatabaseName("ix_notification_logs_appointment_id_type")
-                        .HasFilter("appointment_id IS NOT NULL");
+                        .HasDatabaseName("ix_outbound_messages_appointment_id_type_appointment_start")
+                        .HasFilter("appointment_id IS NOT NULL AND status <> 'descartada'");
 
-                    b.HasIndex("Status", "CreatedAt")
-                        .HasDatabaseName("ix_notification_logs_status_created_at");
-
-                    b.ToTable("notification_logs", null, t =>
+                    b.ToTable("outbound_messages", null, t =>
                         {
-                            t.HasCheckConstraint("ck_notification_logs_channel", "channel IN ('email', 'sms', 'whatsapp')");
+                            t.HasCheckConstraint("ck_outbound_messages_recipient", "(patient_id IS NULL) <> (user_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_notification_logs_status", "status IN ('pendiente', 'enviada', 'fallida')");
+                            t.HasCheckConstraint("ck_outbound_messages_status", "status IN ('pendiente', 'enviada', 'fallida', 'descartada')");
 
-                            t.HasCheckConstraint("ck_notification_logs_type", "type IN ('recordatorio_cita', 'confirmacion_cita', 'cancelacion_cita')");
+                            t.HasCheckConstraint("ck_outbound_messages_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
                         });
                 });
 
@@ -3299,20 +3400,32 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_stock_movements_treatment_assignments_treatment_assignment_");
                 });
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationLog", b =>
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.OutboundMessage", b =>
                 {
                     b.HasOne("ClinicApp.Api.Modules.Appointments.Appointment", null)
                         .WithMany()
                         .HasForeignKey("AppointmentId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_notification_logs_appointments_appointment_id");
+                        .HasConstraintName("fk_outbound_messages_appointments_appointment_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("Channel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbound_messages_message_channels_channel");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_notification_logs_patients_patient_id");
+                        .HasConstraintName("fk_outbound_messages_patients_patient_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_users_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationTemplate", b =>

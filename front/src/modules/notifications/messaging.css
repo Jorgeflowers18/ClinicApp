@@ -81,3 +81,16 @@
 @container messaging-content (max-width:18rem) { .messaging-metrics { grid-template-columns: minmax(0,1fr); } }
 @media (max-width:1023px),(pointer:coarse) { .messaging-filter-popup :is([data-slot="button"],[data-slot="select-trigger"],[data-slot="input"]),.messaging-variables button,.messaging-discard-actions button { min-height: 44px; } }
 @media (max-width:1023px),(pointer:coarse) { .messaging-module .messaging-template .messaging-template-actions button[data-slot="button"] { min-height: 44px; } }
+.messaging-status[data-status="descartada"] [data-slot="badge"] { background: var(--secondary); color: var(--muted-foreground); }
+.messaging-history-table [data-column="actions"] { width: 1%; white-space: nowrap; }
+.messaging-service-status { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); gap: 16px; align-items: start; }
+.messaging-channel-card [data-slot="card-title"] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 16px; }
+.messaging-channel-card [data-slot="card-title"] svg { width: 17px; height: 17px; color: var(--primary); }
+.messaging-status-list { display: grid; gap: 8px; font-size: 13px; }
+.messaging-status-list > div { display: grid; grid-template-columns: minmax(0,120px) minmax(0,1fr); gap: 8px; }
+.messaging-status-list dt { color: var(--muted-foreground); }
+.messaging-status-list dd { min-width: 0; overflow-wrap: anywhere; }
+.messaging-status-list small { color: var(--muted-foreground); }
+.messaging-test-form { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+.messaging-test-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.messaging-test-form input { flex: 1 1 200px; min-width: 0; }

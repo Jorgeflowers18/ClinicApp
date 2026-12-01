@@ -2,7 +2,7 @@ using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Inventory;
-using ClinicApp.Api.Modules.Notifications;
+using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Treatments;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +12,7 @@ namespace ClinicApp.Api.Modules.Reports;
 /// Los cinco reportes. Cada número se cuenta o se suma en PostgreSQL (GROUP BY, COUNT, SUM): la API no trae
 /// las filas a memoria. Las fórmulas son las del mock del frontend (reports.api.ts) y de backlog.md § reports.
 /// </summary>
-public class ReportQueries(AppDbContext db, ClinicClock clock)
+public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService messaging)
 {
     private static readonly Dictionary<string, string> StatusLabels = new()
     {
@@ -54,8 +54,8 @@ public class ReportQueries(AppDbContext db, ClinicClock clock)
             TreatmentsPerformed: await db.TreatmentAssignments.CountAsync(assignment =>
                 assignment.Status == AssignmentStatuses.Completado && assignment.StartDate >= period.From && assignment.StartDate <= period.To, cancellationToken),
             CriticalStockItems: await db.InventoryItems.CountAsync(item => item.Stock <= item.MinStock, cancellationToken),
-            NotificationsSent: await db.NotificationLogs.CountAsync(log =>
-                log.Status == NotificationStatuses.Enviada && log.SentAt >= period.StartUtc && log.SentAt < period.EndUtc, cancellationToken));
+            // El servicio de mensajería da el conteo: fuera de él nadie lee sus tablas (MSG-01, C17).
+            NotificationsSent: await messaging.CountSentAsync(period.StartUtc, period.EndUtc, cancellationToken));
     }
 
     public async Task<AgendaReport> AgendaAsync(ReportPeriod period, CancellationToken cancellationToken)

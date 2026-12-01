@@ -186,7 +186,9 @@ Conectadas a la API con el plan 9 (2026-11-21; etapa A: saldos y pagos, sin cuot
 **Conectadas a la API con el plan 8 (2026-11-21).** Recurso con el estándar: `notifications.contract.ts`, `.http.ts` y `.api.ts`. `logAppointmentEvent` salió del contrato: el servidor crea las notificaciones de las citas.
 
 - **Centro de alertas:** con la API, **una sola petición** cada 5 minutos, `GET /alerts` (`alertsFromSnapshot` en `use-global-alerts.ts`), con los mismos ids de alerta para conservar las leídas.
-- **Historial:** cada fila trae `patientName` y `message`; con la API no se leen los pacientes. El servidor pagina y filtra (nombre o cédula, canal, estado, tipo y días de la clínica); los cuatro indicadores salen de `GET /notifications/summary` (todo el historial, sin leerlo). El enlace de una alerta de envío fallido (`?envio=`) pide solo esa notificación (`?id=`).
+- **Historial:** cada fila trae `patientName` y `message`; con la API no se leen los pacientes. El servidor pagina y filtra (nombre o cédula, canal, estado, tipo y días de la clínica); los cuatro indicadores salen de `GET /messaging/messages/summary` (todo el historial, sin leerlo). El enlace de una alerta de envío fallido (`?envio=`) pide solo esa notificación (`?id=`).
+- **Servicio de mensajería (MSG-01, 2026-11-30):** el historial pasó de `/notifications` a `/messaging/messages` (`notifications.http.ts`); la plantilla sigue en `/notifications/template` hasta MSG-02. Tipo nuevo `reprogramacion_cita` ("Cambio de horario") y estado `descartada` ("Descartado": la cita se canceló o se reprogramó antes del envío; solo aparece si se filtra por él). En el historial, un mensaje fallido tiene el botón **Reintentar** (`useRetryMessage`, `POST /messaging/messages/:id/retry`; el `409` del servidor sale en un aviso). Pestaña nueva **Estado del servicio** (`messaging-service-status.tsx`, `useMessagingStatus`): por canal, si está activo, el proveedor, el remitente, el último envío, el último error y los pendientes; con el módulo `administracion` (y fuera de la demostración), **Enviar prueba** (`useSendTestMessage`, `POST /messaging/test`). En la demostración el estado sale apagado (`demoNotificationsApi.getStatus`).
+- **Enlace para elegir la contraseña por correo (MSG-01):** "Gestionar acceso" (`account-access-dialog.tsx`) tiene la casilla **Enviar también por correo** (marcada por defecto), al crear la cuenta y en las acciones de contraseña: manda `sendEmail` en `POST /users` y `POST /users/:id/password-link`. `PasswordLink` trae `emailQueued`, y `PasswordLinkDialog` dice "Se envió por correo a …" o, si se pidió y el correo no está configurado, que hay que copiar el enlace.
 - **Vista previa de mensajería:** con la agenda en la API, pide solo las citas de hoy a 30 días.
 
 - **Preferencia por paciente:** `Patient` tiene un campo `notificationsEnabled: boolean`, editable como switch en `modules/patients/pages/patient-form-page.tsx` (crear y editar). El backend debe crear los pacientes con `notificationsEnabled: true` por defecto.
@@ -436,10 +438,11 @@ Extraídos de los comentarios `TODO` en cada `*.api.ts`:
 - `GET /inventory/sterilization-cycles`
 - `POST /inventory/sterilization-cycles`
 
-**Notificaciones**
-- ✅ Conectado (plan 8): `GET /notifications` (historial y `?appointmentId=`), `GET` y `PUT /notifications/template`, y `GET /alerts`.
-- `GET /notifications` (query: `page`, `pageSize`, `search` — nombre o identificación del paciente —, `dateFrom`, `dateTo`) — reporte de notificaciones enviadas
-- `GET /notifications?appointmentId=:id` — notificaciones asociadas a una cita puntual, usado para mostrar si el paciente ya fue notificado
+**Notificaciones y servicio de mensajería**
+- ✅ Conectado (plan 8): `GET` y `PUT /notifications/template`, y `GET /alerts`.
+- ✅ Conectado (MSG-01, 2026-11-30): `GET /messaging/messages` (historial y `?appointmentId=`, antes `GET /notifications`), `GET /messaging/messages/summary`, `POST /messaging/messages/:id/retry`, `GET /messaging/status` y `POST /messaging/test`.
+- `GET /messaging/messages` (query: `page`, `pageSize`, `search` — nombre o identificación del paciente —, `dateFrom`, `dateTo`, `channel`, `status`, `type`, `id`) — historial de mensajes a pacientes
+- `GET /messaging/messages?appointmentId=:id` — mensajes de una cita puntual, usado para mostrar si el paciente ya fue notificado
 - `GET /notifications/template` — plantilla predeterminada de notificación (mensaje con variables sin reemplazar, ej. `[nombre del cliente]`)
 - `PUT /notifications/template` — actualiza el mensaje de la plantilla predeterminada (body: `{ message: string }`)
 

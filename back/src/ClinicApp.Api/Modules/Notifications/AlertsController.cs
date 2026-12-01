@@ -2,6 +2,8 @@ using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
+using ClinicApp.Api.Modules.Messaging;
+using ClinicApp.Api.Modules.Patients;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +35,7 @@ public record AlertsDto(
 [ApiController]
 [Route("api/alerts")]
 [AnyAuthenticated]
-public class AlertsController(AppDbContext db, ClinicClock clock) : ControllerBase
+public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingService messaging) : ControllerBase
 {
     /// <summary>Días hacia atrás en los que se muestran los envíos fallidos.</summary>
     public const int FailedDeliveryDays = 7;
@@ -93,14 +95,13 @@ public class AlertsController(AppDbContext db, ClinicClock clock) : ControllerBa
         if (modules.Contains(AccessModules.Mensajeria))
         {
             var since = clock.UtcNow.AddDays(-FailedDeliveryDays);
-            failed = await (
-                    from log in db.NotificationLogs.AsNoTracking()
-                    join patient in db.Patients on log.PatientId equals patient.Id
-                    where log.Status == NotificationStatuses.Fallida && log.SentAt >= since
-                    orderby log.SentAt descending
-                    select new AlertFailedDeliveryDto(
-                        log.Id, patient.Id, (patient.FirstName + " " + patient.LastName).Trim(), log.AppointmentId, log.Channel, log.Type, log.SentAt))
-                .ToListAsync(cancellationToken);
+            // El servicio de mensajería da los envíos fallidos: fuera de él nadie lee sus tablas (MSG-01, C17).
+            var failures = await messaging.RecentFailuresAsync(since, cancellationToken);
+            var names = await db.PatientNamesAsync(failures.Select(failure => failure.PatientId), cancellationToken);
+            failed = failures
+                .Select(failure => new AlertFailedDeliveryDto(
+                    failure.Id, failure.PatientId, names.GetValueOrDefault(failure.PatientId, ""), failure.AppointmentId, failure.Channel, failure.Type, failure.SentAt))
+                .ToList();
         }
 
         return new AlertsDto(today.ToString(IsoDateAttribute.Format), appointments, birthdays, critical, failed);

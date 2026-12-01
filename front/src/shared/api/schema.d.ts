@@ -1225,89 +1225,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/notifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    Page?: number;
-                    PageSize?: number;
-                    Search?: string;
-                    SafePage?: number;
-                    SafePageSize?: number;
-                    appointmentId?: string;
-                    dateFrom?: string;
-                    dateTo?: string;
-                    channel?: string;
-                    status?: string;
-                    type?: string;
-                    id?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/notifications/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["NotificationSummaryDto"];
-                        "application/json": components["schemas"]["NotificationSummaryDto"];
-                        "text/json": components["schemas"]["NotificationSummaryDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/notifications/template": {
         parameters: {
             query?: never;
@@ -1366,6 +1283,208 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    Page?: number;
+                    PageSize?: number;
+                    Search?: string;
+                    SafePage?: number;
+                    SafePageSize?: number;
+                    appointmentId?: string;
+                    dateFrom?: string;
+                    dateTo?: string;
+                    channel?: string;
+                    status?: string;
+                    type?: string;
+                    id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/messages/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessageSummaryDto"];
+                        "application/json": components["schemas"]["MessageSummaryDto"];
+                        "text/json": components["schemas"]["MessageSummaryDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/messages/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessageDto"];
+                        "application/json": components["schemas"]["MessageDto"];
+                        "text/json": components["schemas"]["MessageDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessagingStatusDto"];
+                        "application/json": components["schemas"]["MessagingStatusDto"];
+                        "text/json": components["schemas"]["MessagingStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MessagingTestRequest"];
+                    "text/json": components["schemas"]["MessagingTestRequest"];
+                    "application/*+json": components["schemas"]["MessagingTestRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessagingTestResultDto"];
+                        "application/json": components["schemas"]["MessagingTestResultDto"];
+                        "text/json": components["schemas"]["MessagingTestResultDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4787,6 +4906,18 @@ export interface components {
             pattern?: string;
             answer?: string;
         };
+        ChannelStatusDto: {
+            enabled: boolean;
+            provider: string;
+            from: null | string;
+            /** Format: date-time */
+            lastSentAt: null | string;
+            lastError: null | string;
+            /** Format: date-time */
+            lastErrorAt: null | string;
+            /** Format: int32 */
+            pending: number;
+        };
         ClinicalEncounterDto: {
             /** Format: uuid */
             id: string;
@@ -5261,20 +5392,46 @@ export interface components {
             dose?: string;
             indication?: string;
         };
-        MovementRequest: {
+        MessageDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            patientId: string;
+            patientName: string;
+            /** Format: uuid */
+            appointmentId: null | string;
             type: string;
-            /** Format: int32 */
-            quantity?: number;
-            reason: string;
-            expirationDate?: null | string;
+            channel: string;
+            status: string;
+            /** Format: date-time */
+            sentAt: null | string;
+            message: string;
         };
-        NotificationSummaryDto: {
+        MessageSummaryDto: {
             /** Format: int32 */
             total: number;
             /** Format: int32 */
             sent: number;
             /** Format: int32 */
             failed: number;
+        };
+        MessagingStatusDto: {
+            email: components["schemas"]["ChannelStatusDto"];
+            whatsApp: components["schemas"]["ChannelStatusDto"];
+        };
+        MessagingTestRequest: {
+            channel: string;
+            to: string;
+        };
+        MessagingTestResultDto: {
+            providerMessageId: null | string;
+        };
+        MovementRequest: {
+            type: string;
+            /** Format: int32 */
+            quantity?: number;
+            reason: string;
+            expirationDate?: null | string;
         };
         NotificationTemplateDto: {
             /** Format: uuid */
@@ -5329,9 +5486,12 @@ export interface components {
             url: string;
             /** Format: date-time */
             expiresAt: string;
+            /** @default false */
+            emailQueued: boolean;
         };
         PasswordLinkRequest: {
             revokeSessions?: boolean;
+            sendEmail?: boolean;
         };
         PasswordRecoveryRequest: {
             identifier?: null | string;
@@ -5950,6 +6110,7 @@ export interface components {
             accessRoleIds?: null | string[];
             firstName?: null | string;
             lastName?: null | string;
+            sendEmail?: boolean;
         };
         UserDto: {
             /** Format: uuid */
@@ -6009,6 +6170,7 @@ export interface components {
             accessRoleIds?: null | string[];
             firstName?: null | string;
             lastName?: null | string;
+            sendEmail?: boolean;
         };
         Vitals: {
             bloodPressure?: string;

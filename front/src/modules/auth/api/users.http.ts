@@ -45,6 +45,7 @@ export const httpUsersApi: UsersApi = {
     const extra = {
       ...(values.accessRequestId ? { accessRequestId: values.accessRequestId } : {}),
       ...(values.firstName?.trim() ? { firstName: values.firstName.trim(), lastName: values.lastName?.trim() ?? "" } : {}),
+      ...(values.sendEmail ? { sendEmail: true } : {}),
     }
     const dto = await apiPost<UserCreatedDto>("/users", { ...body, ...extra })
     return { user: toUser(dto.user), passwordLink: dto.passwordLink }
@@ -53,7 +54,8 @@ export const httpUsersApi: UsersApi = {
     return toUser(await apiPut<UserDto>(`/users/${id}`, toRequest(values)))
   },
   async createPasswordLink(id, options) {
-    return apiPost<PasswordLinkDto>(`/users/${id}/password-link`, options?.revokeSessions ? { revokeSessions: true } : undefined)
+    const body = { ...(options?.revokeSessions ? { revokeSessions: true } : {}), ...(options?.sendEmail ? { sendEmail: true } : {}) }
+    return apiPost<PasswordLinkDto>(`/users/${id}/password-link`, Object.keys(body).length ? body : undefined)
   },
   async usernameAvailability(username, excludeUserId, signal) {
     const query = new URLSearchParams({ username: username.trim() })

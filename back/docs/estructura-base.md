@@ -1,6 +1,6 @@
 # Estructura base del backend — ClinicApp
 
-Estado al **2026-11-29**: base del proyecto, `auth` (con roles de acceso por módulos), `staff` (ficha del personal, tipos y especialidades, vacaciones y permisos), catálogo de `treatments` (con sus insumos), `inventory`, `patients`, `appointments` (profesionales, consultorios, citas y bloqueos), `clinical-history`, `institution`, `notifications`, `finance` (etapa A) y `reports`: **todos los módulos del frontend**, incluida la administración nueva (Accesos y Administración). Este documento describe **cómo está armada la API y qué guarda la base de datos**. Los endpoints están en [`endpoints-api.md`](./endpoints-api.md), y lo pendiente por módulo en [`../backlog.md`](../backlog.md).
+Estado al **2026-11-30**: base del proyecto, `auth` (con roles de acceso por módulos), `staff` (ficha del personal, tipos y especialidades, vacaciones y permisos), catálogo de `treatments` (con sus insumos), `inventory`, `patients`, `appointments` (profesionales, consultorios, citas y bloqueos), `clinical-history`, `institution`, `notifications`, el servicio de mensajería (`messaging`, MSG-01), `finance` (etapa A) y `reports`: **todos los módulos del frontend**, incluida la administración nueva (Accesos y Administración). Este documento describe **cómo está armada la API y qué guarda la base de datos**. Los endpoints están en [`endpoints-api.md`](./endpoints-api.md), y lo pendiente por módulo en [`../backlog.md`](../backlog.md).
 
 ## 1. Tecnología
 
@@ -40,8 +40,7 @@ back/
     │   ├── ClinicClock.cs                   ← "hoy" y conversión de horas en la zona horaria de la clínica
     │   ├── TextSearch.cs                    ← búsqueda sin tildes (unaccent) y patrones ILIKE
     │   ├── JsonbConversion.cs               ← HasJsonbConversion(): una clase de C# en una columna jsonb
-    │   ├── RateLimits.cs                    ← límite de intentos de los endpoints públicos de auth
-    │   ├── Email.cs                         ← IEmailSender (hoy solo escribe en el log)
+    │   ├── RateLimits.cs                    ← límite de intentos de los endpoints públicos de auth y de la prueba de mensajería
     │   └── BearerSecuritySchemeTransformer.cs ← botón "Bearer" en Scalar
     ├── Data/
     │   ├── AppDbContext.cs                  ← un DbSet por tabla
@@ -55,7 +54,8 @@ back/
         ├── Appointments/ ← profesionales, consultorios, citas y bloqueos de horario
         ├── ClinicalHistory/ ← historia, versiones, atenciones, notas y adjuntos
         ├── Institution/  ← perfil de la clínica y sus sedes
-        ├── Notifications/ ← plantilla, registro y envío automático de avisos de citas
+        ├── Notifications/ ← plantilla única de los avisos de citas (hasta MSG-02) y alertas del día
+        ├── Messaging/    ← servicio de mensajería: cola única, despachador, canales (correo), historial, estado y prueba
         ├── Finance/      ← pagos de los pacientes, cartera y resúmenes
         └── Reports/      ← los 5 reportes por periodo (consultas agrupadas)
 ```
@@ -132,8 +132,10 @@ erDiagram
     clinical_encounters ||--o{ encounter_notes : "notas"
     patients ||--o{ clinical_attachments : "adjuntos"
     institutions ||--o{ institution_branches : "sedes"
-    patients ||--o{ notification_logs : "notificaciones"
-    appointments ||--o{ notification_logs : ""
+    patients ||--o{ outbound_messages : "mensajes"
+    appointments ||--o{ outbound_messages : ""
+    users ||--o{ outbound_messages : "correos del personal"
+    message_channels ||--o{ outbound_messages : "canal"
     patients ||--o{ financial_payments : "pagos"
     treatments ||--o{ financial_payments : ""
     users ||--o{ user_access_roles : "roles"
@@ -713,7 +715,7 @@ Si se aprueba la multi-clínica (`plan-multiclinica.md`, M1), esta misma tabla t
 
 Una sede con personal asignado no se borra (`staff_branch_assignments`, restrict): la API responde `409` y pide desactivarla.
 
-## 13. Módulo `notifications`
+## 13. Módulos `notifications` y `messaging` (servicio de mensajería)
 
 ### `notification_templates` (una fila)
 
@@ -724,24 +726,47 @@ Una sede con personal asignado no se borra (`staff_branch_assignments`, restrict
 | `updated_at` | `timestamptz` | | |
 | `updated_by_user_id` | `uuid` FK → `users` (set null) | sí | |
 
-### `notification_logs`
+**Sale con MSG-02**, que la reemplaza por plantillas por tipo y canal.
+
+**Servicio de mensajería (`messaging`).** Un solo servicio envía todos los mensajes de la aplicación (planes en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md)). **Fuera de `Modules/Messaging` nadie lee ni escribe estas tablas**: las alertas y los reportes le piden los datos a `IMessagingService`, así el servicio se puede separar después.
+
+### `message_channels` (catálogo, sin CRUD)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `code` | `varchar(10)` PK | | `email`, `whatsapp`, `sms` |
+| `name` | `varchar(40)` | | "Correo", "WhatsApp", "SMS" |
+| `description` | `varchar(200)` | | Para qué se usa |
+| `in_use` | `boolean` | | `false` en `sms`: ya no se usa, solo existe por el historial |
+| `sort_order` | `integer` | | Orden en el front |
+
+La llena la migración. Que un canal esté configurado lo dice `Messaging:*`, no esta tabla.
+
+### `outbound_messages` (cola e historial; antes `notification_logs`)
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
 | `id` | `uuid` PK | | |
-| `patient_id` | `uuid` FK → `patients` (restrict) | | |
-| `appointment_id` | `uuid` FK → `appointments` (restrict) | sí | Único `(appointment_id, type)`: el mismo aviso no se repite para una cita |
-| `type` | `varchar(25)` | | `recordatorio_cita`, `confirmacion_cita`, `cancelacion_cita` (`CHECK`) |
-| `channel` | `varchar(10)` | | `email`, `sms`, `whatsapp` (`CHECK`) |
-| `status` | `varchar(10)` | | `pendiente` (interno), `enviada`, `fallida` (`CHECK`). Índice `(status, created_at)`. |
-| `recipient` | `varchar(254)` | | Teléfono o correo usado. No se expone. |
-| `message` | `varchar(1200)` | | Mensaje ya armado. No se expone. |
-| `error` | `varchar(500)` | sí | Motivo de la última falla |
-| `attempts` | `integer` | | Al tercer intento fallido, `fallida` |
+| `patient_id` | `uuid` FK → `patients` (restrict) | sí | Mensaje a un paciente. Check `ck_outbound_messages_recipient`: exactamente uno de `patient_id` y `user_id`. Índice. |
+| `user_id` | `uuid` FK → `users` (restrict) | sí | Correo al personal (recuperación, invitación). Índice. |
+| `appointment_id` | `uuid` FK → `appointments` (restrict) | sí | |
+| `appointment_start` | `timestamptz` | sí | Hora de la cita cuando se armó el mensaje. Único `(appointment_id, type, appointment_start)` sin contar los `descartada`: el mismo aviso no se repite para la misma hora, y una cita reprogramada puede recibir otro recordatorio. |
+| `type` | `varchar(25)` | | `confirmacion_cita`, `recordatorio_cita`, `reprogramacion_cita`, `cancelacion_cita`, `recuperacion_contrasena`, `invitacion` (`CHECK`) |
+| `channel` | `varchar(10)` FK → `message_channels` (restrict) | | Índice |
+| `status` | `varchar(10)` | | `pendiente` (en la cola), `enviada`, `fallida`, `descartada` (la cita se canceló o se reprogramó antes del envío) (`CHECK`). Índice `(status, next_attempt_at)`: la cola. |
+| `recipient` | `varchar(254)` | | Correo o teléfono usado. No se expone. |
+| `subject` | `varchar(200)` | sí | Asunto (correo) |
+| `message` | `varchar(2000)` | | El texto completo, tal como salió. **Se guarda siempre**, también en los correos con enlace. |
+| `expires_at` | `timestamptz` | sí | Solo en los correos con enlace: si vence sin enviarse, queda `fallida` |
+| `attempts` | `integer` | | Intentos hechos. Al tercero fallido, `fallida`. |
+| `next_attempt_at` | `timestamptz` | | Cuándo se puede intentar: ahora al crearse, +1 y +5 minutos en los reintentos |
+| `provider_message_id` | `varchar(128)` | sí | Id del proveedor (Message-ID del correo). Único cuando no es null. |
+| `error_code` | `varchar(20)` | sí | Código del proveedor (por ejemplo `550` de SMTP) |
+| `error` | `varchar(500)` | sí | Motivo de la falla, o por qué se descartó |
 | `created_at` | `timestamptz` | | |
-| `sent_at` | `timestamptz` | sí | Índice (orden y filtro del reporte) |
+| `sent_at` | `timestamptz` | sí | Cuándo terminó (enviado, fallido o descartado). Índice (orden y filtro del historial). |
 
-**Envío:** la notificación se guarda `pendiente` junto con la cita (patrón *outbox*) y la envía la tarea `NotificationDispatcher` a través de `INotificationSender`. El proveedor real todavía no está elegido.
+**Envío:** el mensaje se guarda `pendiente` en la transacción de quien lo pide (patrón *outbox*) y lo envía la tarea `MessageDispatcher`, en el momento (la despiertan `SavedChanges` y el interceptor de transacciones) o cada 10 s. Toma las pendientes de a una con `FOR UPDATE SKIP LOCKED` y las entrega al canal (`IMessageChannel`: `EmailChannel` por SMTP con MailKit, o `LogEmailChannel` en desarrollo). **Ninguna fila se borra.**
 
 ## 14. Módulo `finance`
 
@@ -794,6 +819,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `20261129061543_FichaPersonal` | `staff_members` y `staff_branch_assignments`. Una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos; documento `otro`, vacío. |
 | `20261129143608_AusenciasProfesionales` | `professionals.status` (llenado desde `active`, que pasa a columna generada: se borra y se vuelve a crear, porque PostgreSQL no la convierte con `ALTER`) y `professional_absences` |
 | `20261129183828_SedesActivas` | `institution_branches.active` (las sedes existentes quedan activas) y el check de la principal |
+| `20261201013436_ColaMensajes` | MSG-01: `message_channels` (con sus 3 canales) y `outbound_messages`, que reemplaza a `notification_logs` **copiando sus filas** (`appointment_start` sale de la cita y `next_attempt_at` de `created_at`). `Down` devuelve a `notification_logs` las filas que caben en ella. |
 
 Para crear o actualizar la base local: `dotnet ef database update --project src/ClinicApp.Api` (desde `back/`). Antes de aplicar una migración nueva, se revisa su SQL con `dotnet ef migrations script <anterior> <nueva> --project src/ClinicApp.Api`.
 
@@ -827,7 +853,10 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 | `Attachments:RootPath` | `appsettings.json` (vacío = `App_Data/attachments`); en producción, `Attachments__RootPath=/var/lib/clinicapp/attachments` | Carpeta de los adjuntos. **Debe estar en los respaldos.** |
 | `Attachments:OrphanHours`, `Attachments:CleanupIntervalMinutes` | `appsettings.json` | 24 y 60: los adjuntos nunca guardados se borran a las 24 h; la tarea corre cada hora |
 | `Attachments:Retention:RemovedDays`, `Attachments:Retention:DryRun` | `appsettings.json` | Vacío y `true`: el protocolo de conservación está apagado. Ver `backlog.md` § `clinical-history`. |
-| `Notifications:Provider` | Desarrollo: `log`. Producción: vacío hasta elegir proveedor (`Notifications__Provider`). | `log` escribe el mensaje en el log; vacío no registra notificaciones. Un valor desconocido detiene el arranque. |
-| `Notifications:ReminderHoursBefore`, `Notifications:DispatchIntervalSeconds` | `appsettings.json` | 24 y 10 |
+| `Messaging:Email:Provider` | Desarrollo: `log`. Producción: `EMAIL_PROVIDER` del `.env` (vacío o `smtp`). | Vacío: canal de correo apagado (no se registran avisos a pacientes y los correos del personal no salen). `log` escribe el correo en el log (solo su contenido en desarrollo). `smtp` envía. Un valor desconocido detiene el arranque. |
+| `Messaging:Email:Host`, `Port`, `FromAddress`, `FromName` | Producción: `SMTP_HOST`, `SMTP_PORT` (587), `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | Servidor SMTP y remitente. Sin `FromName`, el nombre de la clínica. |
+| `Messaging:Email:Username`, `Messaging:Email:Password` | Producción: `SMTP_USERNAME`, `SMTP_PASSWORD` (secretos) | Con `smtp`, la API no arranca si falta alguno de estos, el host o el remitente. |
+| `Messaging:ReminderHoursBefore`, `Messaging:DispatchIntervalSeconds`, `Messaging:RetryDelaysMinutes` | `appsettings.json` | 24, 10 y `[1, 5]` (3 intentos) |
+| `Messaging:RunDispatcher` | `appsettings.json` | `true`. `false` apaga el despachador en ese proceso, para correrlo en otro contenedor contra la misma base. |
 
 Los logs de consola incluyen el `TraceId` de cada petición (formato `simple` con scopes), el mismo que devuelven las respuestas de error.

@@ -188,11 +188,11 @@ public class AccessRolesTests(ApiFactory api)
         var (receptionWithInventory, _) = await AccountAsync(admin, "recepcion", inventory);
 
         // Un médico con "Mensajería" ve el reporte de envíos; una recepción sin el módulo, no.
-        await medicoWithMessaging.GetJson("/api/notifications?page=1&pageSize=5", HttpStatusCode.OK);
-        await receptionWithInventory.GetJson("/api/notifications?page=1&pageSize=5", HttpStatusCode.Forbidden);
+        await medicoWithMessaging.GetJson("/api/messaging/messages?page=1&pageSize=5", HttpStatusCode.OK);
+        await receptionWithInventory.GetJson("/api/messaging/messages?page=1&pageSize=5", HttpStatusCode.Forbidden);
 
         // Las notificaciones de una cita siguen siendo para cualquier sesión.
-        await receptionWithInventory.GetJson($"/api/notifications?appointmentId={Guid.NewGuid()}", HttpStatusCode.OK);
+        await receptionWithInventory.GetJson($"/api/messaging/messages?appointmentId={Guid.NewGuid()}", HttpStatusCode.OK);
 
         // Alertas: el stock crítico con "Inventario" y los envíos fallidos con "Mensajería".
         await using (var scope = api.Db())

@@ -88,14 +88,17 @@ public class AvailabilityService(AppDbContext db)
 }
 
 /// <summary>
-/// Lo que pasa después de crear o cancelar una cita. Se llama dentro de la misma transacción, antes de
-/// guardar, así lo que agregue (por ejemplo, la notificación pendiente) se guarda junto con la cita.
-/// Lo implementa el módulo de notificaciones (AppointmentNotifications).
+/// Lo que pasa después de crear, reprogramar o cancelar una cita. Se llama dentro de la misma transacción, antes de
+/// guardar, así lo que agregue (por ejemplo, el aviso pendiente) se guarda junto con la cita.
+/// Lo implementa el servicio de mensajería (Messaging/AppointmentMessages).
 /// </summary>
 public interface IAppointmentEvents
 {
     Task AppointmentCreatedAsync(Appointment appointment, CancellationToken cancellationToken);
 
     Task AppointmentCancelledAsync(Appointment appointment, CancellationToken cancellationToken);
+
+    /// <summary>Cambió la fecha, la hora o el profesional (PUT /appointments/{id}). <c>appointment</c> ya tiene lo nuevo.</summary>
+    Task AppointmentRescheduledAsync(Appointment appointment, DateTime previousStart, Guid previousProfessionalId, CancellationToken cancellationToken);
 }
 
