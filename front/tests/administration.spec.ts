@@ -104,7 +104,7 @@ test("el admin crea una cuenta, la persona elige su contraseña con el enlace y 
   await expect(tab).toHaveURL(/\/login/)
   await tab.locator("#email").fill(email)
   await tab.locator("#password").fill(password)
-  await tab.getByRole("button", { name: "Ingresar", exact: true }).click()
+  await tab.getByRole("button", { name: "Iniciar sesión", exact: true }).click()
   // Primer ingreso: completa su perfil, con el nombre que le puso el admin.
   await expect(tab.getByRole("heading", { name: "Completa tu perfil" })).toBeVisible()
   await expect(tab.getByText(name).first()).toBeVisible()
@@ -124,7 +124,7 @@ test("el admin crea una cuenta, la persona elige su contraseña con el enlace y 
   await retry.goto("/login")
   await retry.locator("#email").fill(email)
   await retry.locator("#password").fill(password)
-  await retry.getByRole("button", { name: "Ingresar", exact: true }).click()
+  await retry.getByRole("button", { name: "Iniciar sesión", exact: true }).click()
   // El 403 de la cuenta desactivada: el login muestra el detalle del servidor.
   await expect(retry.getByRole("alert").filter({ hasText: "Comunícate con el administrador de la clínica." })).toBeVisible()
   await expect(retry).toHaveURL(/\/login/)

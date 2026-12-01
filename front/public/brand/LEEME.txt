@@ -1,0 +1,19 @@
+VALO — Kit de recursos para ClinicApp (solo frontend)
+
+Logo fiel a la captura original del usuario: no se redibujó, cambió ni reinterpretó el símbolo o la tipografía. Los PNG se ampliaron con re-muestreo de alta calidad, conservando proporciones y márgenes para evitar cortes. A partir de una captura rasterizada no es posible recuperar detalle vectorial auténtico; si existe SVG/AI original, será mejor usarlo como fuente maestra.
+
+USO (colocar en public/brand/):
+- valo-logo-claro.png / valo-logo-oscuro.png: marca vertical completa en fondo transparente, según fondo.
+- valo-horizontal-claro.png / valo-horizontal-oscuro.png: logotipo horizontal para cabeceras y login.
+- valo-simbolo.png: icono original aislado, transparente.
+- valo-nombre-claro.png / valo-nombre-oscuro.png: nombre y subtítulo.
+- favicon-claro-32.png y favicon-oscuro-32.png: pestaña del navegador por tema.
+- favicon-claro.ico y favicon-oscuro.ico: alternativa multi-resolución.
+- favicon.ico: respaldo universal en tema oscuro.
+- apple-touch-icon-claro.png y apple-touch-icon-oscuro.png: acceso directo en iOS.
+- pwa-icon-192.png y pwa-icon-512.png, manifest.webmanifest: soporte opcional de app instalable.
+
+TÍTULO SUGERIDO: VALO | Gestión Odontológica
+TÍTULO PARA LOGIN (opcional): Iniciar sesión | VALO
+
+Importante: nombre/logo de VALO identifican al producto; logo/nombre institucionales son del cliente y deben seguir siendo configurables.

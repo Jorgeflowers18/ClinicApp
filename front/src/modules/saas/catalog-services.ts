@@ -34,7 +34,7 @@ export const catalogService = {
     const current = accessRoles(before, scope).find(item => item.id === role.id)
     if (!role.name.trim()) throw new ApiError("Revisa el rol.", 422, [{ field: "name", message: "Ingresa el nombre del rol." }])
     if (accessRoles(before, scope).some(item => item.id !== role.id && normalized(item.name) === normalized(role.name))) throw new ApiError("Nombre duplicado.", 409, [{ field: "name", message: "Ya existe un rol con ese nombre." }])
-    if (role.sections.some(id => !navigationSections.some(item => item.id === id))) throw new ApiError("Revisa los módulos.", 422, [{ field: "sections", message: "Selecciona secciones existentes de ClinicApp." }])
+    if (role.sections.some(id => !navigationSections.some(item => item.id === id))) throw new ApiError("Revisa los módulos.", 422, [{ field: "sections", message: "Selecciona secciones existentes de VALO." }])
     const saved = { ...role, name: role.name.trim(), builtin: current?.builtin }
     if (current?.builtin === "admin" && (!saved.active || saved.name !== current.name || !["Administración", "Personal y accesos"].every(id => saved.sections.includes(id)))) throw new ApiError("El rol Administrador está protegido.", 409, [{ field: "sections", message: "El administrador debe conservar acceso a usuarios y administración y permanecer activo." }])
     updateDemoData(next => {

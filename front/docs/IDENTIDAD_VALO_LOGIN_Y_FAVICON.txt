@@ -1,0 +1,162 @@
+VALO — IDENTIDAD VISUAL, LOGIN Y FAVICON
+Fecha: 30 de noviembre de 2026
+Base: main, 0348c8b5e4576749cd151ef460ce5091cbe40e06
+
+1. RECURSOS OFICIALES
+
+Se incorporaron los 28 archivos originales de VALO.zip en public/brand/:
+- valo-logo-claro.png y valo-logo-oscuro.png.
+- valo-horizontal-claro.png y valo-horizontal-oscuro.png.
+- valo-nombre-claro.png y valo-nombre-oscuro.png.
+- valo-icono-claro-512.png y valo-icono-oscuro-512.png.
+- valo-simbolo.png.
+- favicon-claro-{16,32,48,64,192}.png.
+- favicon-oscuro-{16,32,48,64,192}.png.
+- favicon-claro.ico, favicon-oscuro.ico y favicon.ico.
+- apple-touch-icon-claro.png y apple-touch-icon-oscuro.png.
+- pwa-icon-192.png, pwa-icon-512.png y manifest.webmanifest.
+- LEEME.txt.
+
+Se compararon las sumas SHA-256 de los 28 archivos instalados con las
+entradas del ZIP: ninguna diferencia. No se redibujaron ni recodificaron.
+public/favicon.ico es una copia idéntica del original entregado.
+Se retiró el favicon.svg anterior.
+
+2. COMPONENTES Y ARCHIVOS MODIFICADOS
+
+Identidad y metadatos:
+- src/shared/lib/product-brand.ts: nombre, subtítulo y eslogan del producto.
+- src/shared/components/brand-logo.tsx y brand-logo.module.css:
+  imágenes originales, variantes horizontal, vertical e isotipo; identidad
+  institucional independiente, incluida la generación existente de iniciales.
+- src/shared/components/product-metadata.tsx: favicon, Apple Touch Icon
+  y color de navegador según el tema efectivo existente.
+- src/app/providers.tsx: montaje del componente de metadatos.
+- index.html: título, iconos, manifest y selección inicial del recurso por tema.
+
+Acceso y primer ingreso:
+- src/modules/auth/components/auth-layout.tsx.
+- src/modules/auth/auth.css.
+- src/modules/auth/pages/login-page.tsx.
+- src/modules/auth/pages/user-profile-page.tsx.
+- src/modules/auth/pages/user-profile-page.module.css.
+
+Dos textos de interfaz que nombraban al producto:
+- src/modules/saas/lib/access-catalogs.ts.
+- src/modules/saas/catalog-services.ts.
+Solo cambió la denominación visible; no sus reglas ni contratos.
+
+Selectores de pruebas existentes adaptados al botón «Iniciar sesión»:
+- tests/auth.spec.ts.
+- tests/access-roles.spec.ts.
+- tests/administration.spec.ts.
+- tests/helpers/api.ts.
+
+3. PANTALLAS DE AUTENTICACIÓN
+
+VALO se muestra mediante el componente compartido en inicio de sesión,
+recuperación, restablecimiento, solicitud de acceso, activación y cambio
+obligatorio de contraseña. El primer perfil utiliza el logo horizontal.
+Los formularios conservan sus campos, validaciones, mensajes y operaciones.
+La clínica conserva su nombre y su logo configurable como identidad secundaria.
+
+4. COMPOSICIÓN DEL LOGIN
+
+Composición actualizada siguiendo la última referencia visual del usuario:
+en escritorio, presentación de VALO a la izquierda y formulario en una
+tarjeta a la derecha, dentro de un panel de bordes redondeados.
+La presentación utiliza el logo vertical original, «Luz que transforma
+sonrisas.», el título «Gestiona tu clínica con claridad, orden y una experiencia
+moderna.» y tres filas compactas de beneficios con iconos.
+El fondo incorpora curvas SVG decorativas independientes del logo:
+suaves en modo claro y con un borde de luz cian/violeta en modo oscuro.
+La tarjeta usa una superficie translúcida, iconos de usuario y candado dentro
+de los campos, y conserva el ojo funcional de PasswordInput.
+Los enlaces y la casilla Recordarme siguen el acento violeta o Acid Lime.
+El botón utiliza «Iniciar sesión» y una flecha decorativa accesible.
+Se conservan usuario o correo, PasswordInput, visibilidad de contraseña,
+Recordarme, recuperación, solicitud de acceso y acceso a la demostración.
+
+5. LOGO SEGÚN EL TEMA
+
+Las variantes claro y oscuro siguen la clase de tema existente, sin otro
+almacén de preferencias. Comparten geometría para evitar saltos al alternar.
+Se declaran dimensiones intrínsecas y object-fit: contain. No se usan filtros
+de color, recortes ni deformaciones. El degradado original permanece intacto.
+
+6. FAVICON E ICONOS DE APLICACIÓN
+
+Un único enlace rel=icon pasa a favicon-claro-32.png o favicon-oscuro-32.png
+sin recargar. El arranque utiliza la preferencia existente y, si no hay
+preferencia, modo claro. favicon.ico permanece como respaldo inicial.
+Apple Touch Icon también utiliza la variante correspondiente.
+Se enlazó el manifest entregado con sus iconos originales 192 y 512.
+No se agregó service worker ni se afirma que exista instalación PWA completa.
+
+7. TÍTULOS DEL NAVEGADOR
+
+General: VALO | Gestión Odontológica.
+Acceso: título de la pantalla | VALO.
+Al salir del acceso se recupera el título general. El nombre del cliente
+no sustituye la denominación comercial del producto en la pestaña.
+
+8. TEMAS Y TOKENS
+
+Se reutilizan los tokens actuales de superficies, bordes, texto, foco y acción.
+Botón principal claro: violeta institucional existente.
+Botón principal oscuro: Acid Lime #E4F222 con texto oscuro.
+No se modificaron las hojas globales del tema ni su persistencia.
+
+9. RESPONSIVE Y ACCESIBILIDAD
+
+Se verificaron 320, 360, 390, 430, 768, 1024, 1280, 1440 y 1920 px en ambos
+temas. La presentación a la izquierda aparece desde 1024 px; en móvil se
+priorizan el logo horizontal y el formulario, ocultando las curvas decorativas.
+También se comprobaron alturas reducidas y paisaje.
+Sin desplazamiento horizontal; controles y botón alcanzables mediante scroll.
+Logo proporcionado, etiquetas conservadas, foco visible y ojo dentro del input.
+Se corrigió el ajuste de una nota larga de Solicitar acceso a 320 px mediante
+una regla limitada a los párrafos de ayuda de autenticación.
+
+10. PRUEBAS EJECUTADAS
+
+- Type checking: tsc -b, satisfactorio; también forma parte de npm run build.
+- npm run lint (oxlint, linter disponible): código de salida 0.
+- npm run test:unit: 57 pruebas satisfactorias, 0 fallidas.
+- Chrome con Playwright: 16 grupos principales y 7 adicionales satisfactorios.
+  Reejecutados después del ajuste a la última imagen de referencia, incluida
+  la posición de marca/beneficios a la izquierda y tarjeta de acceso a la derecha.
+  Incluyen las nueve anchuras, dos temas, geometría, foco, contraseña,
+  carga y bloqueo de envíos duplicados, acceso por usuario/correo, Recordarme,
+  errores, recuperación, solicitud, activación, primer cambio de contraseña,
+  avatar, identidad institucional, navegación, títulos e iconos.
+- Los 28 recursos, el favicon de respaldo y los iconos del manifest
+  respondieron correctamente; sin recursos faltantes ni errores de ejecución.
+- HTTP local /login: 200.
+- git diff --check: satisfactorio.
+- Comparación SHA-256 con 806 archivos rastreados antes de implementar:
+  ningún cambio en backend, APIs, autenticación del servidor, dependencias,
+  temas globales, Sidebar, Header, odontograma ni periodontograma.
+
+Las comprobaciones de navegación y contratos frontend interceptan respuestas
+de API en el navegador; no acreditan funcionamiento del servidor ni cookies
+reales. Los guiones de QA y las capturas se guardaron fuera del repositorio,
+en TEMP/valo-reference-qa y TEMP/valo-reference-extra-qa.
+
+11. BUILD
+
+npm run build: satisfactorio (TypeScript y Vite), código de salida 0.
+El linter informa 4 advertencias previas en api-problem.ts, badge.tsx,
+button.tsx y tabs.tsx, archivos no modificados en esta implementación.
+Vite advierte sobre algunos fragmentos de JavaScript mayores de 500 kB;
+la compilación termina correctamente.
+
+12. ESTADO Y LÍMITES DE LA VALIDACIÓN
+
+Implementación frontend terminada y disponible en http://localhost:5173/login.
+Queda fuera de esta validación ejecutar la suite E2E de integración con API
+y base de datos reales: su guion prepara PostgreSQL y el servidor.
+No se modificaron datos, rutas de autenticación, modelos ni endpoints.
+Se conserva la personalización de la clínica en el menú lateral, incluso
+colapsado, y en Perfil institucional. Los cambios de identidad afectan
+exclusivamente al frontend.

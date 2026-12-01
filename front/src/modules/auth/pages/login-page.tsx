@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller } from "react-hook-form"
 import { useValidatedForm as useForm } from "@/shared/hooks/use-validated-form"
 import { Link, Navigate, useLocation } from "react-router-dom"
-import { LoaderCircle } from "lucide-react"
+import { ArrowRight, LoaderCircle, LockKeyhole, UserRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -60,26 +60,31 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout title="Iniciar sesión" description="Accede a tu cuenta para continuar.">
+    <AuthLayout title="Iniciar sesión" description="Accede con tu usuario o correo para continuar." split>
       <form className="auth-form" noValidate onSubmit={(event) => { void handleSubmit(onSubmit)(event) }} aria-describedby="auth-description" aria-busy={login.isPending}>
         <FieldGroup>
           <Field data-invalid={!!errors.email}>
             <FieldLabel htmlFor="email">Usuario o correo electrónico</FieldLabel>
-            <Input
-              id="email"
-              type="text"
-              autoComplete="username"
-              placeholder="Ingresa tu usuario o correo electrónico"
-              required
-              aria-invalid={!!errors.email}
-              aria-describedby={errors.email ? "email-error" : undefined}
-              {...register("email")}
-            />
+            <div className="auth-input-with-icon">
+              <UserRound size={19} strokeWidth={1.6} aria-hidden="true" />
+              <Input
+                id="email"
+                type="text"
+                autoComplete="username"
+                placeholder="nombre@clinica.com"
+                required
+                aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? "email-error" : undefined}
+                {...register("email")}
+              />
+            </div>
             <FieldError id="email-error" errors={errors.email ? [errors.email] : undefined} />
           </Field>
 
           <Field data-invalid={!!errors.password}>
             <FieldLabel htmlFor="password">Contraseña</FieldLabel>
+            <div className="auth-input-with-icon">
+              <LockKeyhole size={19} strokeWidth={1.6} aria-hidden="true" />
               <PasswordInput
                 id="password"
                 autoComplete="current-password"
@@ -89,6 +94,7 @@ export function LoginPage() {
                 aria-describedby={errors.password ? "password-error" : undefined}
                 {...register("password")}
               />
+            </div>
             <FieldError id="password-error" errors={errors.password ? [errors.password] : undefined} />
           </Field>
         </FieldGroup>
@@ -113,14 +119,15 @@ export function LoginPage() {
 
         <Button type="submit" className="auth-submit" disabled={login.isPending}>
           {login.isPending && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
-          {login.isPending ? "Ingresando..." : "Ingresar"}
+          {login.isPending ? "Ingresando..." : "Iniciar sesión"}
+          {!login.isPending && <ArrowRight className="auth-submit-arrow" size={18} aria-hidden="true" />}
         </Button>
 
         <p className="auth-navigation">
           ¿No tienes acceso?{" "}
           <Link className="auth-link" to={`/solicitar-acceso${demo?"?demo=1":""}`} state={location.state}>Solicitar acceso</Link>
         </p>
-        {demo?<AuthNotice>Demostración frontend sin servidor. Usuarios: amorales, avega o ltorres. Clave pública: Demo12345!<br/><Link className="auth-link" to="/login">Usar autenticación real</Link></AuthNotice>:<p className="auth-navigation"><Link className="auth-link" to="/login?demo=1">Explorar funciones SaaS en demostración</Link></p>}
+        {demo?<AuthNotice>Demostración frontend sin servidor. Usuarios: amorales, avega o ltorres. Clave pública: Demo12345!<br/><Link className="auth-link" to="/login">Usar autenticación real</Link></AuthNotice>:<p className="auth-navigation auth-demo-navigation"><Link className="auth-link" to="/login?demo=1">Explorar funciones SaaS en demostración</Link></p>}
       </form>
     </AuthLayout>
   )

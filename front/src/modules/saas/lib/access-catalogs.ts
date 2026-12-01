@@ -13,7 +13,7 @@ export const builtinRoleId = (organizationId: string, role: Role) => organizatio
 export function accessRoles(data: SaasData, organizationId: string): AccessRole[] {
   const saved = data.accessRoles?.filter(item => item.organizationId === organizationId) ?? []
   return [...(["admin", "recepcion", "medico"] as const).filter(role => !saved.some(item => item.builtin === role)).map(role => ({
-    id: builtinRoleId(organizationId, role), organizationId, name: roleLabels[role], description: "Rol existente de ClinicApp", active: true, builtin: role,
+    id: builtinRoleId(organizationId, role), organizationId, name: roleLabels[role], description: "Rol existente de VALO", active: true, builtin: role,
     sections: navigationSections.filter(section => defaultGrant(role, section.id, "view")).map(item => item.id),
   })), ...saved]
 }

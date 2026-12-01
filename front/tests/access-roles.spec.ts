@@ -20,7 +20,7 @@ test("un rol solo con Inventario limita el menú, las rutas y la API", async ({ 
   await page.goto("/login")
   await page.locator("#email").fill(created.user.email)
   await page.locator("#password").fill(password)
-  await page.getByRole("button", { name: "Ingresar", exact: true }).click()
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click()
   // Sin "Panel", el inicio lleva a la primera pantalla permitida (pasando antes por "Completa tu perfil").
   await expect(page).not.toHaveURL(/\/login/)
   await expect(page.getByRole("heading", { name: "Completa tu perfil" })).toBeVisible()

@@ -71,8 +71,7 @@ export function UserProfilePage() {
         {isInitialSetup ? (
           <>
             <div className={styles.brandHeader}>
-              <BrandLogo className="size-11" />
-              <span>ClinicApp Odontología</span>
+              <BrandLogo variant="horizontal" className={styles.productLogo} />
               <Button
                 variant="outline"
                 size="icon"

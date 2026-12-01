@@ -1,13 +1,18 @@
 import { cn } from "@/lib/utils"
 import { institutionInitials } from "@/modules/institution/lib/institution-initials"
+import { productBrand } from "@/shared/lib/product-brand"
 
 import styles from "./brand-logo.module.css"
 
-/** ClinicApp's mark inherits the same theme tokens as primary actions. */
-export function BrandLogo({ className }: { className?: string }) {
+/** Original VALO assets; CSS follows the existing root theme without recoloring images. */
+export function BrandLogo({ className, variant = "symbol" }: { className?: string; variant?: "symbol" | "horizontal" | "stacked" }) {
+  const dimensions = variant === "horizontal" ? { width: 2268, height: 518 } : variant === "stacked" ? { width: 1582, height: 1626 } : { width: 1390, height: 1048 }
+  const file = variant === "horizontal" ? "valo-horizontal" : "valo-logo"
   return (
-    <span data-slot="brand-logo" className={cn("clinic-brand-mark size-9 text-sm", styles.mark, className)} aria-hidden="true">
-      CA
+    <span data-slot="brand-logo" data-variant={variant} className={cn(styles.product, className)} role="img" aria-label={`${productBrand.name} — ${productBrand.subtitle}`}>
+      {variant === "symbol"
+        ? <img src="/brand/valo-simbolo.png" {...dimensions} alt="" aria-hidden="true" className={styles.productImage} decoding="async" />
+        : <>{(["claro", "oscuro"] as const).map(theme => <img key={theme} src={`/brand/${file}-${theme}.png`} {...dimensions} alt="" aria-hidden="true" data-logo-theme={theme} className={styles.productImage} decoding="async" />)}</>}
     </span>
   )
 }
@@ -23,6 +28,5 @@ export function InstitutionLogo({ image, name, className, imageClassName }: {
     return <img src={image} alt="Logo de la clínica" className={imageClassName ?? className} />
   }
   const text = institutionInitials(name)
-  if (text === "CA") return <BrandLogo className={className} />
   return <span className={cn("clinic-institution-mark", styles.institutionMark, className)} aria-hidden="true">{text}</span>
 }

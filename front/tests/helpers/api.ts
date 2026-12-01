@@ -69,7 +69,7 @@ export async function login(page: Page, role: Role) {
   await page.goto("/login")
   await page.locator("#email").fill(accounts[role].email)
   await page.locator("#password").fill(accounts[role].password)
-  await page.getByRole("button", { name: "Ingresar", exact: true }).click()
+  await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click()
   await expect(page).not.toHaveURL(/\/login/)
   await expect(page.locator(".clinic-app-header")).toBeVisible()
 }

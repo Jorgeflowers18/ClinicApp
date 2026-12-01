@@ -1,4 +1,4 @@
-.mark, .institutionMark {
+.institutionMark {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -7,11 +7,14 @@
   font-weight: 590;
   letter-spacing: -0.04em;
 }
-.mark {
-  background: var(--brand-logo-background);
-  color: var(--brand-logo-foreground);
-}
 .institutionMark {
   background: var(--brand-logo-background);
   color: var(--brand-logo-foreground);
 }
+.product { display: inline-grid; flex-shrink: 0; width: 44px; max-width: 100%; vertical-align: middle; }
+.product[data-variant="horizontal"] { width: 232px; }
+.product[data-variant="stacked"] { width: 200px; }
+.productImage { display: block; grid-area: 1 / 1; width: 100%; height: auto; object-fit: contain; }
+.productImage[data-logo-theme="oscuro"] { visibility: hidden; }
+:global(.dark) .productImage[data-logo-theme="claro"] { visibility: hidden; }
+:global(.dark) .productImage[data-logo-theme="oscuro"] { visibility: visible; }

@@ -2,21 +2,28 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link id="valo-favicon" rel="icon" type="image/x-icon" href="/brand/favicon.ico" />
+    <link id="valo-touch-icon" rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon-claro.png" />
+    <link rel="manifest" href="/brand/manifest.webmanifest" />
+    <meta name="application-name" content="VALO" />
+    <meta name="description" content="VALO — Gestión Odontológica. Luz que transforma sonrisas." />
+    <meta name="theme-color" content="#f7f7f8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
       // Bootstrap the existing next-themes preference before React loads.
       // ThemeProvider handles all theme changes and persistence.
-      try {
-        const theme = localStorage.getItem("theme") === "dark" ? "dark" : "light";
-        document.documentElement.classList.add(theme);
-        document.documentElement.style.colorScheme = theme;
-      } catch {
-        document.documentElement.classList.add("light");
-        document.documentElement.style.colorScheme = "light";
-      }
+      let theme = "light";
+      try { theme = localStorage.getItem("theme") === "dark" ? "dark" : "light"; } catch {}
+      document.documentElement.classList.add(theme);
+      document.documentElement.style.colorScheme = theme;
+      const variant = theme === "dark" ? "oscuro" : "claro";
+      const icon = document.getElementById("valo-favicon");
+      icon.href = "/brand/favicon-" + variant + "-32.png";
+      icon.type = "image/png";
+      icon.sizes = "32x32";
+      document.getElementById("valo-touch-icon").href = "/brand/apple-touch-icon-" + variant + ".png";
     </script>
-    <title>ClinicApp</title>
+    <title>VALO | Gestión Odontológica</title>
   </head>
   <body>
     <div id="root"></div>
