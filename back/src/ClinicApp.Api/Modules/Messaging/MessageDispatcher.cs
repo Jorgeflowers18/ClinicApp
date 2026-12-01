@@ -15,7 +15,10 @@ namespace ClinicApp.Api.Modules.Messaging;
 /// (MSG-01, C8: basta con la confirmación o el aviso de cambio).</item>
 /// <item><b>Envío:</b> toma las pendientes de a una con <c>FOR UPDATE SKIP LOCKED</c> (dos procesos nunca envían la
 /// misma, C15). Un error reintentable se reintenta a 1 y 5 minutos; al tercer intento, o con un error definitivo,
-/// queda <c>fallida</c>. Un correo con enlace vencido no se envía.</item>
+/// queda <c>fallida</c>. Un correo con enlace vencido no se envía. Un WhatsApp fallido pasa a correo si hay regla
+/// (MSG-03, <c>fallo_envio</c>), en la misma transacción.</item>
+/// <item><b>Plantillas de WhatsApp</b> (solo con <c>cloud</c>, fuera de <see cref="RunOnceAsync"/>): se sincronizan con
+/// Meta una vez al día (MSG-03, W3).</item>
 /// </list>
 /// <see cref="RunOnceAsync"/> es una vuelta; las pruebas la llaman directamente.
 /// </summary>
@@ -32,6 +35,8 @@ public class MessageDispatcher(
     private readonly SemaphoreSlim _running = new(1, 1);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private long _wakeSignals;
+    private DateTime _lastTemplateSync = DateTime.MinValue;
+    private static readonly TimeSpan TemplateSyncInterval = TimeSpan.FromHours(24);
 
     /// <summary>Cuántas veces se pidió una vuelta inmediata (para las pruebas).</summary>
     public long WakeSignals => Interlocked.Read(ref _wakeSignals);
@@ -61,6 +66,7 @@ public class MessageDispatcher(
             try
             {
                 await _wake.WaitAsync(interval, stoppingToken);
+                await SyncTemplatesIfDueAsync(stoppingToken);
                 await RunOnceAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -87,11 +93,27 @@ public class MessageDispatcher(
             {
                 await CreateRemindersAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
             }
-            return await SendPendingAsync(db, cancellationToken);
+            return await SendPendingAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
         }
         finally
         {
             _running.Release();
+        }
+    }
+
+    /// <summary>W3: una vez al día trae de Meta el estado y el texto de las plantillas de WhatsApp.</summary>
+    private async Task SyncTemplatesIfDueAsync(CancellationToken cancellationToken)
+    {
+        if (settings.WhatsApp.Provider != WhatsAppSettings.Cloud || clock.UtcNow - _lastTemplateSync < TemplateSyncInterval) return;
+        _lastTemplateSync = clock.UtcNow;
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<WhatsAppTemplateSync>().SyncAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "No se pudieron sincronizar las plantillas de WhatsApp; se reintenta mañana o con el botón.");
         }
     }
 
@@ -135,7 +157,7 @@ public class MessageDispatcher(
         }
     }
 
-    private async Task<int> SendPendingAsync(AppDbContext db, CancellationToken cancellationToken)
+    private async Task<int> SendPendingAsync(AppDbContext db, IMessagingService messaging, CancellationToken cancellationToken)
     {
         var context = new SendContext(
             await db.Institutions.AsNoTracking().Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken)
@@ -159,6 +181,9 @@ public class MessageDispatcher(
             if (message is null) break;
 
             if (await SendAsync(message, context, now, cancellationToken)) sent++;
+            // MSG-03, W7: un WhatsApp que falló del todo sale por correo, si hay regla (la copia queda pendiente y se
+            // envía en esta misma vuelta).
+            if (message.Status == MessageStatuses.Fallida) await messaging.EnqueueFallbackAsync(message, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             db.ChangeTracker.Clear();

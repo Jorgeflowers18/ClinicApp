@@ -106,6 +106,16 @@ services:
       Messaging__Email__Password: ${SMTP_PASSWORD:-}
       Messaging__Email__FromAddress: ${EMAIL_FROM_ADDRESS:-}
       Messaging__Email__FromName: ${EMAIL_FROM_NAME:-}
+      # Canal de WhatsApp (API Cloud de Meta, MSG-03). WHATSAPP_PROVIDER vacío = apagado: los avisos a pacientes salen
+      # por correo. Con "cloud", la API no arranca si falta la versión, los ids, el token, el secreto de la app o el
+      # token de verificación del webhook.
+      Messaging__WhatsApp__Provider: ${WHATSAPP_PROVIDER:-}
+      Messaging__WhatsApp__ApiVersion: ${WHATSAPP_API_VERSION:-v23.0}
+      Messaging__WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      Messaging__WhatsApp__BusinessAccountId: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      Messaging__WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}
+      Messaging__WhatsApp__AppSecret: ${WHATSAPP_APP_SECRET:-}
+      Messaging__WhatsApp__VerifyToken: ${WHATSAPP_VERIFY_TOKEN:-}
       # nginx llega por el puerto publicado y la API lo ve como la puerta de enlace de esta red: se confía en su
       # X-Forwarded-For para conocer la IP real de cada usuario (límite de intentos de inicio de sesión, logs).
       ForwardedHeaders__KnownNetworks__0: ${DOCKER_SUBNET:-172.30.0.0/24}

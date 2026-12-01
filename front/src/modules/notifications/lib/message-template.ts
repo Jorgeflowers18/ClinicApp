@@ -1,6 +1,6 @@
 import type { Appointment, Professional } from "@/modules/appointments/types/appointment.types"
 import type { Patient } from "@/modules/patients/types/patient.types"
-import type { MessageTemplateType, MessageVariable, MessageVariableScope } from "../types/notification.types"
+import type { MessageTemplateType, MessageVariable, MessageVariableScope, ProviderTemplateStatus } from "../types/notification.types"
 
 /**
  * Variables de las plantillas (MSG-02). Las mismas reglas que el servidor (`TemplateVariables` y `TemplateRenderer`),
@@ -147,3 +147,16 @@ export function whatsappUrl(phone: string | undefined, message: string) {
   if (!/^[1-9]\d{9,14}$/.test(digits)) return null
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
 }
+
+const whatsAppPlaceholder = /\{\{(\d+)\}\}/g
+
+/** Cuántos {{n}} distintos tiene un texto de WhatsApp (el mismo cálculo que la sincronización del servidor). */
+export const whatsAppPlaceholderCount = (body: string) => new Set([...body.matchAll(whatsAppPlaceholder)].map(match => match[1])).size
+
+/** El texto de WhatsApp con cada {{n}} cambiado por la variable de la app que va ahí (para la vista previa). */
+export const whatsAppTextWithVariables = (body: string, tokens: string[]) =>
+  body.replace(whatsAppPlaceholder, (match, position: string) => tokens[Number(position) - 1] || match)
+
+/** La insignia del estado en Meta: aprobada en gris, rechazada, pausada o que no coincide en rojo, el resto con borde. */
+export const providerStatusVariant = (status: ProviderTemplateStatus) =>
+  status === "aprobada" ? "secondary" as const : status === "rechazada" || status === "pausada" || status === "no_coincide" ? "destructive" as const : "outline" as const

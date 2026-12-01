@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Messaging.Channels;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -31,6 +32,12 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>El canal de correo de las pruebas: lo enviado y las fallas a pedido.</summary>
     public FakeMessageChannel Messages { get; } = new();
 
+    /// <summary>La API de Meta de las pruebas (MSG-03): el canal de WhatsApp es el real, contra este manejador.</summary>
+    public FakeMetaHandler Meta { get; } = new();
+
+    public const string WhatsAppAppSecret = "test-app-secret";
+    public const string WhatsAppVerifyToken = "test-verify-token";
+
     private readonly Dictionary<string, string> _tokens = [];
     private readonly SemaphoreSlim _loginLock = new(1, 1);
 
@@ -44,19 +51,33 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // construir la app, y solo estos valores ya están disponibles en ese momento.
         builder.UseSetting("ConnectionStrings:Default", ConnectionString);
         builder.UseSetting("Attachments:RootPath", AttachmentsRoot);
-        // Mensajería con el canal de correo encendido, pero el despachador no corre solo: cada prueba llama a
-        // RunOnceAsync cuando lo necesita. El canal real se cambia por uno en memoria (FakeMessageChannel).
+        // Mensajería con correo y WhatsApp encendidos, pero el despachador no corre solo: cada prueba llama a
+        // RunOnceAsync cuando lo necesita. El correo se cambia por un canal en memoria (FakeMessageChannel); WhatsApp
+        // es el canal real (cloud) contra una API de Meta en memoria (FakeMetaHandler).
         builder.UseSetting("Messaging:Email:Provider", "log");
+        builder.UseSetting("Messaging:WhatsApp:Provider", "cloud");
+        builder.UseSetting("Messaging:WhatsApp:ApiVersion", "v23.0");
+        builder.UseSetting("Messaging:WhatsApp:PhoneNumberId", "111");
+        builder.UseSetting("Messaging:WhatsApp:BusinessAccountId", "222");
+        builder.UseSetting("Messaging:WhatsApp:AccessToken", "test-token");
+        builder.UseSetting("Messaging:WhatsApp:AppSecret", WhatsAppAppSecret);
+        builder.UseSetting("Messaging:WhatsApp:VerifyToken", WhatsAppVerifyToken);
         builder.UseSetting("Messaging:RunDispatcher", "false");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IMessageChannel>();
             services.AddSingleton<IMessageChannel>(Messages);
+            services.AddSingleton<IMessageChannel, WhatsAppChannel>();
+            // Sin rotar el manejador: es el mismo durante toda la ejecución.
+            services.AddHttpClient(WhatsAppClient.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => Meta)
+                .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
         });
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
         // Las pruebas inician sesión decenas de veces por minuto desde la misma IP: sin esto chocarían con el
         // límite de 20 intentos por minuto (RateLimits.Auth) y fallarían con 429 según el orden de ejecución.
         builder.UseSetting("RateLimits:AuthPerMinute", "1000");
+        builder.UseSetting("RateLimits:MessagingTestPerMinute", "1000");
     }
 
     public async Task InitializeAsync()

@@ -120,6 +120,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
             CreatedByUserId = User.GetUserId(),
         };
         request.ApplyTo(patient);
+        patient.RecordNotificationsConsent(wasEnabled: false, clock.UtcNow);
 
         db.Patients.Add(patient);
         await db.SaveChangesAsync(cancellationToken); // aquí PostgreSQL asigna record_number
@@ -152,7 +153,9 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
             return this.FieldConflict("documentId", DuplicateDocument);
         }
 
+        var wasEnabled = patient.NotificationsEnabled;
         request.ApplyTo(patient);
+        patient.RecordNotificationsConsent(wasEnabled, clock.UtcNow);
         patient.UpdatedAt = clock.UtcNow;
         patient.UpdatedByUserId = User.GetUserId();
 

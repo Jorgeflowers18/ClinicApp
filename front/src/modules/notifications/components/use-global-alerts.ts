@@ -6,11 +6,11 @@ import { inventoryUnit } from "@/modules/inventory/lib/inventory-display"
 import { notificationsApi } from "../api/notifications.api"
 import type { AlertsSnapshot } from "../api/notifications.contract"
 import { notificationsKeys } from "../api/notifications.queries"
-import { notificationTypeLabels } from "../types/notification.types"
+import { messageTemplateTypeLabels, notificationChannelLabels, notificationTypeLabels, providerStatusLabels, type MessageTemplateType, type NotificationChannel, type ProviderTemplateStatus } from "../types/notification.types"
 
 // Presentation data only: API models and delivery status remain untouched.
 export type GlobalAlert = {
-  id: string; kind: "inventory" | "appointment" | "birthday" | "delivery"
+  id: string; kind: "inventory" | "appointment" | "birthday" | "delivery" | "template"
   title: string; detail: string; meta?: string; to: string; important: boolean
 }
 
@@ -33,9 +33,17 @@ export function alertsFromSnapshot(snapshot: AlertsSnapshot, now: Date): GlobalA
   for (const log of snapshot.failedDeliveries) alerts.push({
     id: `delivery:${log.id}:${log.sentAt ?? ""}`, kind: "delivery", important: true,
     title: "Mensaje no enviado",
-    detail: `${log.patientName || "Paciente no disponible"} · ${log.channel === "sms" ? "SMS" : "Correo"}`,
+    detail: `${log.patientName || "Paciente no disponible"} · ${notificationChannelLabels[log.channel as NotificationChannel] ?? log.channel}`,
     meta: notificationTypeLabels[log.type as keyof typeof notificationTypeLabels],
     to: `/notificaciones?envio=${encodeURIComponent(log.id)}`,
+  })
+  // MSG-03 (W15): una plantilla de WhatsApp rechazada o pausada deja ese aviso sin WhatsApp (sale por correo).
+  for (const problem of snapshot.templateProblems ?? []) alerts.push({
+    id: `template:${problem.id}:${problem.status}:${problem.syncedAt ?? ""}`, kind: "template", important: true,
+    title: `Plantilla de WhatsApp ${(providerStatusLabels[problem.status as ProviderTemplateStatus] ?? problem.status).toLowerCase()}`,
+    detail: messageTemplateTypeLabels[problem.type as MessageTemplateType] ?? problem.name,
+    meta: problem.reason ?? "Revísala en Meta y vuelve a sincronizar.",
+    to: "/notificaciones?seccion=template",
   })
   for (const appointment of [...snapshot.appointmentsToday].sort((a, b) => a.start.localeCompare(b.start))) {
     const start = parseISO(appointment.start)

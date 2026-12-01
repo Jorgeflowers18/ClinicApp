@@ -1280,7 +1280,10 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    dateFrom?: string;
+                    dateTo?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1429,6 +1432,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/templates/whatsapp/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessageTemplatesDto"];
+                        "application/json": components["schemas"]["MessageTemplatesDto"];
+                        "text/json": components["schemas"]["MessageTemplatesDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messaging/status": {
         parameters: {
             query?: never;
@@ -1500,6 +1540,60 @@ export interface paths {
                         "application/json": components["schemas"]["MessagingTestResultDto"];
                         "text/json": components["schemas"]["MessagingTestResultDto"];
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/webhooks/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    "hub.mode"?: string;
+                    "hub.verify_token"?: string;
+                    "hub.challenge"?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -4802,6 +4896,17 @@ export interface components {
             birthdaysToday: components["schemas"]["AlertBirthdayDto"][];
             criticalItems: components["schemas"]["AlertCriticalItemDto"][];
             failedDeliveries: components["schemas"]["AlertFailedDeliveryDto"][];
+            templateProblems: components["schemas"]["AlertTemplateProblemDto"][];
+        };
+        AlertTemplateProblemDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            type: string;
+            status: string;
+            reason: null | string;
+            /** Format: date-time */
+            syncedAt: null | string;
         };
         AllergiesAndMedication: {
             allergies?: components["schemas"]["Allergy"][];
@@ -5415,6 +5520,18 @@ export interface components {
             name: string;
             inUse: boolean;
         };
+        MessageChannelSummaryDto: {
+            channel: string;
+            /** Format: int32 */
+            sent: number;
+            /** Format: int32 */
+            failed: number;
+        };
+        MessageContingencySummaryDto: {
+            trigger: string;
+            /** Format: int32 */
+            count: number;
+        };
         MessageDto: {
             /** Format: uuid */
             id: string;
@@ -5429,6 +5546,13 @@ export interface components {
             /** Format: date-time */
             sentAt: null | string;
             message: string;
+            /** Format: date-time */
+            deliveredAt: null | string;
+            /** Format: date-time */
+            readAt: null | string;
+            /** Format: uuid */
+            fallbackOfId: null | string;
+            contingency: null | string;
         };
         MessageSummaryDto: {
             /** Format: int32 */
@@ -5436,7 +5560,13 @@ export interface components {
             /** Format: int32 */
             sent: number;
             /** Format: int32 */
+            delivered: number;
+            /** Format: int32 */
+            read: number;
+            /** Format: int32 */
             failed: number;
+            byChannel: components["schemas"]["MessageChannelSummaryDto"][];
+            byContingency: components["schemas"]["MessageContingencySummaryDto"][];
         };
         MessageTemplateDto: {
             /** Format: uuid */
@@ -5451,11 +5581,23 @@ export interface components {
             variables: components["schemas"]["MessageTemplateVariableDto"][];
             /** Format: date-time */
             updatedAt: string;
+            provider: null | components["schemas"]["MessageTemplateProviderDto"];
+        };
+        MessageTemplateProviderDto: {
+            templateName: null | string;
+            language: null | string;
+            status: string;
+            statusReason: null | string;
+            /** Format: date-time */
+            syncedAt: null | string;
         };
         MessageTemplateRequest: {
             subject?: null | string;
             body?: null | string;
             active?: boolean;
+            templateName?: null | string;
+            language?: null | string;
+            variables?: null | string[];
         };
         MessageTemplatesDto: {
             channels: components["schemas"]["MessageChannelDto"][];
@@ -5477,7 +5619,7 @@ export interface components {
         };
         MessagingStatusDto: {
             email: components["schemas"]["ChannelStatusDto"];
-            whatsApp: components["schemas"]["ChannelStatusDto"];
+            whatsApp: components["schemas"]["WhatsAppStatusDto"];
         };
         MessagingTestRequest: {
             channel: string;
@@ -5578,6 +5720,8 @@ export interface components {
             city: string;
             notes: string;
             notificationsEnabled: boolean;
+            /** Format: date-time */
+            notificationsConsentAt: null | string;
             emergencyContactName: string;
             emergencyContactRelationship: string;
             emergencyContactPhone: string;
@@ -6239,6 +6383,22 @@ export interface components {
         };
         VoidPaymentRequest: {
             reason: string;
+        };
+        WhatsAppStatusDto: {
+            enabled: boolean;
+            provider: string;
+            displayPhoneNumber: null | string;
+            verifiedName: null | string;
+            qualityRating: null | string;
+            /** Format: date-time */
+            lastSentAt: null | string;
+            lastError: null | string;
+            /** Format: date-time */
+            lastErrorAt: null | string;
+            /** Format: date-time */
+            lastWebhookAt: null | string;
+            /** Format: int32 */
+            pending: number;
         };
     };
     responses: never;

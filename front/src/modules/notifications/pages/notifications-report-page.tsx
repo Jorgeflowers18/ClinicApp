@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useSearchParams } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { Activity, CheckCheck, FileText, Filter, History, MailWarning, MessagesSquare, ChartNoAxesColumnIncreasing, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import { ResetFiltersButton } from "@/shared/components/reset-filters-button"
@@ -29,10 +29,23 @@ import { useNotificationsList, useNotificationsSummary, useRetryMessage } from "
 import { MessageChannel, MessageStatus } from "../components/message-status"
 import { NotificationTemplateEditor } from "../components/notification-template-editor"
 import { MessagingServiceStatus } from "../components/messaging-service-status"
-import { notificationChannelLabels, notificationTypeLabels, type NotificationChannel, type NotificationLog, type NotificationStatus, type NotificationType } from "../types/notification.types"
+import { contingencyLabels, notificationChannelLabels, notificationStatusLabels, notificationTypeLabels, type NotificationChannel, type NotificationLog, type NotificationStatus, type NotificationType } from "../types/notification.types"
 import "../messaging.css"
 
-const statuses = { enviada: "Enviado", fallida: "Fallido", descartada: "Descartado" }
+const statuses = notificationStatusLabels
+const shortDate = (value: string) => formatDateTime(value, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+
+/**
+ * Debajo del estado (MSG-03): cuándo se entregó y se leyó un WhatsApp, y por qué un aviso salió por correo, con el
+ * enlace al WhatsApp que falló.
+ */
+function DeliveryDetail({ row }: { row: NotificationLog }) {
+  return <>
+    {row.deliveredAt && <span className="messaging-delivery">Entregado: {shortDate(row.deliveredAt)}{row.readAt ? ` · Leído: ${shortDate(row.readAt)}` : ""}</span>}
+    {row.contingency && <span className="messaging-delivery">Enviado por correo porque {contingencyLabels[row.contingency] ?? row.contingency}.</span>}
+    {row.fallbackOfId && <span className="messaging-delivery"><Link to={`/notificaciones?envio=${encodeURIComponent(row.fallbackOfId)}`}>Ver el WhatsApp que falló</Link></span>}
+  </>
+}
 const sections = [
   { value: "history", title: "Historial de envíos", description: "Mensajes y estados de envío", icon: History },
   { value: "template", title: "Plantillas de mensajes", description: "Contenido y vista previa", icon: FileText },
@@ -75,7 +88,7 @@ export function NotificationsReportPage() {
     { key: "type", header: "Tipo", cell: row => notificationTypeLabels[row.type] },
     { key: "channel", header: "Canal", cell: row => <MessageChannel channel={row.channel} /> },
     { key: "sentAt", header: "Fecha de envío", cell: row => <time dateTime={row.sentAt} title={formatDateTime(row.sentAt)}>{formatDateTime(row.sentAt, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" })}</time> },
-    { key: "status", header: "Estado", cell: row => <MessageStatus status={row.status} /> },
+    { key: "status", header: "Estado", cell: row => <><MessageStatus status={row.status} /><DeliveryDetail row={row} /></> },
     // MSG-01 (C12): un fallido se puede volver a encolar; el servidor dice si ya no corresponde.
     { key: "actions", header: "Acciones", cell: row => row.status === "fallida"
       ? <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => void retryMessage(row)}><RotateCcw aria-hidden="true" />Reintentar</Button>
@@ -89,7 +102,12 @@ export function NotificationsReportPage() {
       <KpiCard label="Mensajes fallidos" value={failed} icon={MailWarning} iconTone={failed > 0 ? "destructive" : "neutral"} isLoading={summary.isPending} />
       <KpiCard label="Tasa de envío exitoso" value={total ? formatPercent(sent / total) : "—"} icon={ChartNoAxesColumnIncreasing} isLoading={summary.isPending} />
     </div>}
-    <p className="messaging-hint">Todos los registros disponibles. Enviado no significa entregado o leído. Los mensajes descartados (la cita se canceló o se reprogramó antes del envío) solo aparecen si se filtran por su estado.</p>
+    {summary.data && summary.data.byChannel.length > 0 && <p className="messaging-channel-summary" aria-label="Mensajes por canal">
+      {summary.data.byChannel.map(entry => <span key={entry.channel}><strong>{notificationChannelLabels[entry.channel as NotificationChannel] ?? entry.channel}:</strong> {entry.sent} enviados · {entry.failed} fallidos</span>)}
+      {summary.data.delivered > 0 && <span><strong>WhatsApp:</strong> {summary.data.delivered} entregados · {summary.data.read} leídos</span>}
+      {summary.data.byContingency.length > 0 && <span><strong>Por correo en vez de WhatsApp:</strong> {summary.data.byContingency.reduce((sum, entry) => sum + entry.count, 0)}</span>}
+    </p>}
+    <p className="messaging-hint">Todos los registros disponibles. En correo, enviado no significa entregado o leído; en WhatsApp, Meta avisa cuándo se entregó y se leyó. Los mensajes descartados (la cita se canceló o se reprogramó antes del envío) solo aparecen si se filtran por su estado.</p>
     <SectionNavigationTabs label="Secciones de Mensajería" value={activeTab} onValueChange={setActiveTab} items={sections}>
       <TabsContent value="history" keepMounted className="pt-4 space-y-3">
         {!selectedId && <div className="messaging-toolbar"><SearchInput value={table.search} onChange={table.setSearch} ariaLabel="Buscar mensajes por paciente o identificación" placeholder="Buscar por nombre o identificación…" />

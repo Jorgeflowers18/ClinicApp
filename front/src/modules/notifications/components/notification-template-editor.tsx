@@ -18,11 +18,12 @@ import { useValidatedForm as useForm } from "@/shared/hooks/use-validated-form"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { applyServerFieldErrors } from "@/shared/lib/field-issues"
 import { NotificationMessagePreview } from "./notification-message-preview"
+import { WhatsAppTemplateForm } from "./whatsapp-template-form"
 import { useMessageTemplates, useSaveMessageTemplate } from "../api/notifications.queries"
 import { useTemplateNavigationGuard } from "../hooks/use-template-navigation-guard"
-import { isAppointmentTemplate, templateVariableIssue, usedVariables, variableAllowed } from "../lib/message-template"
+import { isAppointmentTemplate, providerStatusVariant, templateVariableIssue, usedVariables, variableAllowed } from "../lib/message-template"
 import {
-  messageTemplateLimits, messageTemplateSchema, messageTemplateTypeHints, messageTemplateTypeLabels,
+  messageTemplateLimits, messageTemplateSchema, messageTemplateTypeHints, messageTemplateTypeLabels, providerStatusLabels,
   type MessageTemplate, type MessageTemplateFormValues, type MessageTemplatesCatalog,
 } from "../types/notification.types"
 
@@ -49,7 +50,7 @@ export function NotificationTemplateEditor() {
   const choose = (id: string) => { if (id !== selected.id) { if (dirty) setRequestedId(id); else setSelectedId(id) } }
 
   return <Card className="clinic-notification-template messaging-template">
-    <CardHeader><CardTitle><FileText aria-hidden="true" />Plantillas de mensajes</CardTitle><CardDescription>Cada tipo de mensaje tiene su plantilla por canal. Las del personal se pueden ver, pero no editar.</CardDescription></CardHeader>
+    <CardHeader><CardTitle><FileText aria-hidden="true" />Plantillas de mensajes</CardTitle><CardDescription>Cada tipo de mensaje tiene su plantilla por canal. Las de WhatsApp las aprueba Meta; las del personal se pueden ver, pero no editar.</CardDescription></CardHeader>
     <CardContent className="messaging-templates">
       {query.isError && <Alert variant="destructive"><AlertDescription>No se pudieron actualizar las plantillas desde el servidor. Tu borrador se conserva.</AlertDescription><Button variant="outline" onClick={() => void query.refetch()}>Reintentar carga de plantillas</Button></Alert>}
       <nav className="messaging-template-list" aria-label="Plantillas">
@@ -61,13 +62,16 @@ export function NotificationTemplateEditor() {
               <span className="messaging-template-badges">
                 <Badge variant="outline">{channelName(template.channel)}</Badge>
                 {!template.editable && <Badge variant="secondary"><Lock aria-hidden="true" />Solo lectura</Badge>}
-                {!template.active && <Badge variant="destructive">Inactiva</Badge>}
+                {template.provider && <Badge variant={providerStatusVariant(template.provider.status)}>{providerStatusLabels[template.provider.status]}</Badge>}
+                {!template.active && (!template.provider || template.provider.status === "aprobada") && <Badge variant="destructive">Inactiva</Badge>}
               </span>
             </Button>
           </li>)}</ul>
         </div>)}
       </nav>
-      <TemplateForm key={selected.id} template={selected} catalog={catalog} channelName={channelName(selected.channel)} onDirtyChange={setDirty} />
+      {selected.channel === "whatsapp"
+        ? <WhatsAppTemplateForm key={`${selected.id}:${selected.provider?.status}:${selected.body}`} template={selected} catalog={catalog} channelName={channelName(selected.channel)} onDirtyChange={setDirty} />
+        : <TemplateForm key={selected.id} template={selected} catalog={catalog} channelName={channelName(selected.channel)} onDirtyChange={setDirty} />}
     </CardContent>
     <AlertDialog open={requestedId !== null} onOpenChange={open => { if (!open) setRequestedId(null) }}>
       <AlertDialogContent className="messaging-discard" initialFocus={cancelRef}>

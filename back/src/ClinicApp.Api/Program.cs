@@ -111,8 +111,9 @@ builder.Services.AddScoped<AvailabilityService>();
 builder.Services.AddScoped<IAppointmentEvents, AppointmentMessages>();
 
 // Servicio de mensajería (back/docs/servicio-mensajeria): una sola cola para todos los mensajes, y un canal por
-// proveedor configurado (Messaging:Email:Provider: vacío, "log" o "smtp"). Sin canal no se registran los avisos a
-// pacientes. La tarea en segundo plano envía las pendientes y crea los recordatorios.
+// proveedor configurado (Messaging:Email:Provider: vacío, "log" o "smtp"; Messaging:WhatsApp:Provider: vacío, "log"
+// o "cloud"). Sin canal no se registran los avisos a pacientes. La tarea en segundo plano envía las pendientes, crea
+// los recordatorios y sincroniza las plantillas de WhatsApp una vez al día.
 var messagingSettings = new MessagingSettings(builder.Configuration);
 messagingSettings.Validate();
 builder.Services.AddSingleton(messagingSettings);
@@ -125,7 +126,27 @@ switch (messagingSettings.Email.Provider)
         builder.Services.AddSingleton<IMessageChannel, LogEmailChannel>();
         break;
 }
-builder.Services.AddScoped<IMessagingService, MessagingService>();
+switch (messagingSettings.WhatsApp.Provider)
+{
+    case WhatsAppSettings.Cloud:
+        builder.Services.AddSingleton<IMessageChannel, WhatsAppChannel>();
+        break;
+    case WhatsAppSettings.Log:
+        builder.Services.AddSingleton<IMessageChannel, LogWhatsAppChannel>();
+        break;
+}
+// API Cloud de Meta: tiempo máximo 15 s por petición (MSG-03).
+builder.Services.AddHttpClient(WhatsAppClient.HttpClientName, client =>
+{
+    client.BaseAddress = new Uri(messagingSettings.WhatsApp.GraphUrl);
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddSingleton<WhatsAppClient>();
+builder.Services.AddSingleton<WhatsAppWebhookState>();
+builder.Services.AddScoped<WhatsAppTemplateSync>();
+builder.Services.AddScoped<WhatsAppWebhookHandler>();
+builder.Services.AddScoped<MessagingService>();
+builder.Services.AddScoped<IMessagingService>(services => services.GetRequiredService<MessagingService>());
 builder.Services.AddSingleton<MessageDispatcher>();
 builder.Services.AddSingleton<MessagingCommitInterceptor>();
 builder.Services.AddHostedService(services => services.GetRequiredService<MessageDispatcher>());

@@ -78,6 +78,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<MessageTemplate> MessageTemplates => Set<MessageTemplate>();
     public DbSet<MessageVariable> MessageVariables => Set<MessageVariable>();
     public DbSet<MessageTemplateVariable> MessageTemplateVariables => Set<MessageTemplateVariable>();
+    public DbSet<MessageContingencyRule> MessageContingencyRules => Set<MessageContingencyRule>();
 
     // finance
     public DbSet<FinancialPayment> FinancialPayments => Set<FinancialPayment>();

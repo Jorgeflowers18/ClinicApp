@@ -25,6 +25,8 @@ public static class RateLimits
     public static IServiceCollection AddClinicRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
         var authPerMinute = configuration.GetValue("RateLimits:AuthPerMinute", 20);
+        // Envíos de prueba por minuto por cuenta: 5, o RateLimits:MessagingTestPerMinute (solo las pruebas lo suben).
+        var messagingTestPerMinute = configuration.GetValue("RateLimits:MessagingTestPerMinute", 5);
         return services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -56,7 +58,7 @@ public static class RateLimits
                 partitionKey: context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "",
                 factory: _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = messagingTestPerMinute,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                 }));

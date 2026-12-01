@@ -137,6 +137,23 @@ Después de completar `EMAIL_PROVIDER=smtp` y las variables `SMTP_*` y `EMAIL_FR
 
 Si la API no arranca después del cambio, `docker compose logs api` dice qué variable falta.
 
+### 3.4 WhatsApp (API Cloud de Meta)
+
+Los avisos de citas a pacientes con celular salen por WhatsApp; si no se puede (sin celular, plantilla sin aprobar o falla de envío), salen por correo. Hace falta la cuenta de la clínica en Meta, a nombre de la clínica:
+
+1. **Meta Business** (business.facebook.com) verificado con los datos de la clínica, y una **app** de tipo *Empresa* en developers.facebook.com con el producto **WhatsApp**.
+2. **Número:** uno que no tenga WhatsApp instalado (o se pierde). Se agrega en *WhatsApp → Configuración de la API*, con el nombre visible de la clínica. De ahí salen el **Phone number ID** (`WHATSAPP_PHONE_NUMBER_ID`) y el **WhatsApp Business Account ID** (`WHATSAPP_BUSINESS_ACCOUNT_ID`).
+3. **Token permanente:** en *Configuración del negocio → Usuarios del sistema*, crear un usuario del sistema (administrador), asignarle la app y la cuenta de WhatsApp, y generar un token **sin vencimiento** con los permisos `whatsapp_business_messaging` y `whatsapp_business_management` → `WHATSAPP_ACCESS_TOKEN`. El token temporal de la pantalla de prueba vence en 24 h: no sirve.
+4. **Secreto de la app:** *Configuración de la app → Básica → Clave secreta de la app* → `WHATSAPP_APP_SECRET` (valida la firma del webhook).
+5. **Token de verificación:** lo inventamos (`openssl rand -hex 24`) → `WHATSAPP_VERIFY_TOKEN`.
+6. Completar en `back/.env` `WHATSAPP_PROVIDER=cloud`, `WHATSAPP_API_VERSION` (la versión vigente de la Graph API; la app trae `v23.0`), los dos ids y los tres secretos, y reiniciar la API (`docker compose up -d`). Si falta algo, `docker compose logs api` dice qué.
+7. **Webhook:** en *WhatsApp → Configuración*, URL de devolución `https://<dominio>/api/messaging/webhooks/whatsapp` y el token de verificación del paso 5; después, suscribir el campo **messages**. nginx no cambia: ya redirige `/api/`.
+8. **Plantillas:** en *WhatsApp Manager → Plantillas de mensajes*, crear las 4 (categoría **Utilidad**, idioma **Español** `es`) con el nombre y el texto que muestra **Mensajería → Plantillas de mensajes** en cada plantilla de WhatsApp ("Copiar texto"). Meta las revisa (minutos a un día).
+9. En la app, **Sincronizar con Meta** (módulo Administración): las aprobadas quedan "Aprobada". Revisar en cada una que la variable de cada `{{n}}` sea la correcta y activar **Enviar este mensaje**. La app vuelve a sincronizar sola una vez al día; si Meta rechaza o pausa una, aparece en el centro de alertas.
+10. **Mensajería → Estado del servicio:** WhatsApp "Activo", con el número y el nombre verificado. **Enviar prueba** a un celular propio (envía el recordatorio aprobado con datos de ejemplo) y comprobar que el "Último evento de Meta" se actualiza cuando llega.
+
+Cada mensaje entregado se cobra (tarifa de Meta por país, categoría Utilidad). El indicador por canal de Mensajería sirve para comparar con la factura.
+
 ## 4. Levantar la base y la API
 
 ```bash
@@ -304,3 +321,4 @@ ls -lh /var/backups/clinicapp | tail -4                     # respaldos de los �
 - [ ] HTTPS con redirección desde http (certbot `--redirect`).
 - [ ] Respaldos diarios funcionando **y copiados fuera del Droplet**. Probar una restauración al menos una vez.
 - [ ] SSH solo con llave: `PasswordAuthentication no` en `/etc/ssh/sshd_config`.
+- [ ] WhatsApp: token de un **usuario del sistema** (no el temporal), y `WHATSAPP_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` solo en `back/.env`.

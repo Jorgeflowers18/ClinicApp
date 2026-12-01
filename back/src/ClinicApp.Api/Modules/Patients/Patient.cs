@@ -42,6 +42,22 @@ public class Patient
     public string City { get; set; } = "";
     public string Notes { get; set; } = "";
     public bool NotificationsEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Cuándo se marcó "Recibir notificaciones" (consentimiento para WhatsApp y correo, MSG-03 W6). Null en los
+    /// pacientes anteriores a MSG-03 (se les envía igual) y cuando la casilla está desmarcada.
+    /// </summary>
+    public DateTime? NotificationsConsentAt { get; set; }
+
+    /// <summary>
+    /// W6: al marcar la casilla se guarda la fecha; al desmarcarla se borra. Si ya estaba marcada, no cambia.
+    /// <paramref name="wasEnabled"/>: el valor antes de esta operación (<c>false</c> al crear).
+    /// </summary>
+    public void RecordNotificationsConsent(bool wasEnabled, DateTime now)
+    {
+        if (!NotificationsEnabled) NotificationsConsentAt = null;
+        else if (!wasEnabled) NotificationsConsentAt = now;
+    }
     public string EmergencyContactName { get; set; } = "";
     public string EmergencyContactRelationship { get; set; } = "";
     public string EmergencyContactPhone { get; set; } = "";

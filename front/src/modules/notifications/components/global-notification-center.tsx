@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useLocation, Link } from "react-router-dom"
-import { Bell, BellCheck, CalendarClock, Cake, Check, CheckCheck, MailWarning, MessagesSquare, Package, RefreshCw } from "lucide-react"
+import { Bell, BellCheck, CalendarClock, Cake, Check, CheckCheck, FileWarning, MailWarning, MessagesSquare, Package, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
@@ -11,8 +11,8 @@ import { useAlertReads } from "./use-alert-reads"
 import { useGlobalAlerts, type GlobalAlert } from "./use-global-alerts"
 import styles from "./global-notification-center.module.css"
 
-const icons = { inventory: Package, appointment: CalendarClock, birthday: Cake, delivery: MailWarning }
-const kindLabels = { inventory: "Inventario", appointment: "Citas", birthday: "Cumpleaños", delivery: "Mensajería" }
+const icons = { inventory: Package, appointment: CalendarClock, birthday: Cake, delivery: MailWarning, template: FileWarning }
+const kindLabels = { inventory: "Inventario", appointment: "Citas", birthday: "Cumpleaños", delivery: "Mensajería", template: "Mensajería" }
 
 export function GlobalNotificationCenter({ userId, role }: { userId: string; role: Role }) {
   const { pathname, search } = useLocation(), path = pathname + search

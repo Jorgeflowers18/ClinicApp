@@ -67,9 +67,10 @@ public class MessageTemplatesTests(ApiFactory api)
     {
         var result = await (await api.As("recepcion")).GetJson(Route);
 
-        var templates = result!["templates"]!.AsArray();
+        var all = result!["templates"]!.AsArray();
+        Assert.Equal(10, all.Count); // MSG-03: más las 4 de WhatsApp
+        var templates = all.Where(template => template.Str("channel") == "email").ToList();
         Assert.Equal(MessageTypes.All, templates.Select(template => template.Str("type")));
-        Assert.All(templates, template => Assert.Equal("email", template.Str("channel")));
         Assert.False(string.IsNullOrEmpty(templates[0].Str("subject")));
 
         var recovery = templates.Single(template => template.Str("type") == MessageTypes.RecuperacionContrasena)!;

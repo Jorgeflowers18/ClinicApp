@@ -4,7 +4,7 @@ import { queryClient } from "@/shared/lib/query-client"
 
 import { notificationsApi } from "./notifications.api"
 import type { NotificationLogQuery } from "./notifications.contract"
-import type { MessageTemplateFormValues, MessageTemplatesCatalog } from "../types/notification.types"
+import type { MessageTemplateFormValues, MessageTemplatesCatalog, WhatsAppTemplateFormValues } from "../types/notification.types"
 
 export const notificationsKeys = {
   all: ["notifications"] as const,
@@ -52,7 +52,7 @@ export function useMessagingStatus() {
 
 export function useSendTestMessage() {
   return useMutation({
-    mutationFn: ({ to }: { to: string }) => notificationsApi.sendTest("email", to),
+    mutationFn: ({ channel, to }: { channel: "email" | "whatsapp"; to: string }) => notificationsApi.sendTest(channel, to),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: notificationsKeys.status() }),
   })
 }
@@ -74,10 +74,21 @@ export function useMessageTemplates() {
   })
 }
 
+/** Sincroniza las plantillas de WhatsApp con Meta y deja la lista nueva (MSG-03). */
+export function useSyncWhatsAppTemplates() {
+  return useMutation({
+    mutationFn: () => notificationsApi.syncWhatsAppTemplates(),
+    onSuccess: (catalog) => {
+      queryClient.setQueryData(notificationsKeys.templates(), catalog)
+      void queryClient.invalidateQueries({ queryKey: [...notificationsKeys.all, "alerts"] })
+    },
+  })
+}
+
 /** Guarda una plantilla y la reemplaza en la lista (con sus variables recalculadas por el servidor). */
 export function useSaveMessageTemplate() {
   return useMutation({
-    mutationFn: ({ id, values }: { id: string; values: MessageTemplateFormValues }) => notificationsApi.saveTemplate(id, values),
+    mutationFn: ({ id, values }: { id: string; values: MessageTemplateFormValues | WhatsAppTemplateFormValues }) => notificationsApi.saveTemplate(id, values),
     onSuccess: (template) => {
       queryClient.setQueryData<MessageTemplatesCatalog>(notificationsKeys.templates(), current =>
         current && { ...current, templates: current.templates.map(item => item.id === template.id ? template : item) })

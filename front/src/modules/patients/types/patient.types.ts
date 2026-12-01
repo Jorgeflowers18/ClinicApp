@@ -78,6 +78,11 @@ export interface Patient extends PatientFormValues {
   createdAt: string
   /** Fecha de la baja lógica, o `null` si está activo. */
   deletedAt?: string | null
+  /**
+   * Cuándo se marcó "Recibir avisos de citas" (consentimiento para WhatsApp y correo, MSG-03). Lo pone el servidor;
+   * `null` en los pacientes anteriores y cuando está desmarcado.
+   */
+  notificationsConsentAt?: string | null
 }
 
 export interface PatientsQuery extends PageQuery {

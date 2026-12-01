@@ -2059,6 +2059,104 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("FallbackChannel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("fallback_channel");
+
+                    b.Property<string>("MessageType")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("message_type");
+
+                    b.Property<string>("PrimaryChannel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("primary_channel");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_contingency_rules");
+
+                    b.HasIndex("FallbackChannel")
+                        .HasDatabaseName("ix_message_contingency_rules_fallback_channel");
+
+                    b.HasIndex("PrimaryChannel", "Trigger", "MessageType")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_contingency_rules_primary_channel_trigger_message_t");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("PrimaryChannel", "Trigger", "MessageType"), false);
+
+                    b.ToTable("message_contingency_rules", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_contingency_rules_channels", "primary_channel <> fallback_channel");
+
+                            t.HasCheckConstraint("ck_message_contingency_rules_trigger", "trigger IN ('fallo_envio', 'sin_destinatario', 'plantilla_no_disponible')");
+
+                            t.HasCheckConstraint("ck_message_contingency_rules_type", "message_type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000c1"),
+                            Active = true,
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Si WhatsApp no entrega el mensaje, se envía por correo.",
+                            FallbackChannel = "email",
+                            PrimaryChannel = "whatsapp",
+                            Trigger = "fallo_envio"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000c2"),
+                            Active = true,
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Si el paciente no tiene un celular válido, se envía por correo.",
+                            FallbackChannel = "email",
+                            PrimaryChannel = "whatsapp",
+                            Trigger = "sin_destinatario"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000c3"),
+                            Active = true,
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Si la plantilla de WhatsApp no está aprobada y activa, se envía por correo.",
+                            FallbackChannel = "email",
+                            PrimaryChannel = "whatsapp",
+                            Trigger = "plantilla_no_disponible"
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2091,6 +2189,30 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<string>("ProviderLanguage")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("provider_language");
+
+                    b.Property<string>("ProviderStatus")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("provider_status");
+
+                    b.Property<string>("ProviderStatusReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("provider_status_reason");
+
+                    b.Property<DateTime?>("ProviderSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("provider_synced_at");
+
+                    b.Property<string>("ProviderTemplateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_template_name");
 
                     b.Property<string>("Subject")
                         .HasMaxLength(150)
@@ -2128,9 +2250,13 @@ namespace ClinicApp.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_message_templates_active", "editable OR active");
 
+                            t.HasCheckConstraint("ck_message_templates_provider_status", "provider_status IN ('sin_configurar', 'pendiente', 'aprobada', 'rechazada', 'pausada', 'desactivada', 'no_coincide')");
+
                             t.HasCheckConstraint("ck_message_templates_subject", "channel <> 'email' OR subject IS NOT NULL");
 
                             t.HasCheckConstraint("ck_message_templates_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
+
+                            t.HasCheckConstraint("ck_message_templates_whatsapp_active", "channel <> 'whatsapp' OR NOT active OR provider_status = 'aprobada'");
                         });
 
                     b.HasData(
@@ -2205,6 +2331,62 @@ namespace ClinicApp.Api.Data.Migrations
                             Subject = "Tu acceso a ClinicApp",
                             Type = "invitacion",
                             UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000f1"),
+                            Active = false,
+                            Body = "Hola {{1}}, tu cita en {{2}} quedó agendada para el {{3}} a las {{4}} con {{5}}. Si necesitas reprogramar, contáctanos con anticipación.",
+                            Channel = "whatsapp",
+                            Editable = true,
+                            Name = "Confirmación de cita · WhatsApp",
+                            ProviderLanguage = "es",
+                            ProviderStatus = "sin_configurar",
+                            ProviderTemplateName = "clinicapp_confirmacion_cita",
+                            Type = "confirmacion_cita",
+                            UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000f2"),
+                            Active = false,
+                            Body = "Hola {{1}}, te recordamos tu cita en {{2}} el {{3}} a las {{4}} con {{5}}. ¡Te esperamos!",
+                            Channel = "whatsapp",
+                            Editable = true,
+                            Name = "Recordatorio de cita · WhatsApp",
+                            ProviderLanguage = "es",
+                            ProviderStatus = "sin_configurar",
+                            ProviderTemplateName = "clinicapp_recordatorio_cita",
+                            Type = "recordatorio_cita",
+                            UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Active = false,
+                            Body = "Hola {{1}}, tu cita en {{2}} cambió. Antes: {{3}} a las {{4}}. Ahora: {{5}} a las {{6}} con {{7}}.",
+                            Channel = "whatsapp",
+                            Editable = true,
+                            Name = "Cambio de horario · WhatsApp",
+                            ProviderLanguage = "es",
+                            ProviderStatus = "sin_configurar",
+                            ProviderTemplateName = "clinicapp_reprogramacion_cita",
+                            Type = "reprogramacion_cita",
+                            UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000f4"),
+                            Active = false,
+                            Body = "Hola {{1}}, te confirmamos que tu cita del {{2}} a las {{3}} con {{4}} en {{5}} fue cancelada.",
+                            Channel = "whatsapp",
+                            Editable = true,
+                            Name = "Cancelación de cita · WhatsApp",
+                            ProviderLanguage = "es",
+                            ProviderStatus = "sin_configurar",
+                            ProviderTemplateName = "clinicapp_cancelacion_cita",
+                            Type = "cancelacion_cita",
+                            UpdatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
 
@@ -2406,6 +2588,138 @@ namespace ClinicApp.Api.Data.Migrations
                             TemplateId = new Guid("00000000-0000-7000-8000-0000000000e6"),
                             Position = 4,
                             VariableToken = "[enlace]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f1"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f1"),
+                            Position = 2,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f1"),
+                            Position = 3,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f1"),
+                            Position = 4,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f1"),
+                            Position = 5,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f2"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f2"),
+                            Position = 2,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f2"),
+                            Position = 3,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f2"),
+                            Position = 4,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f2"),
+                            Position = 5,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 2,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 3,
+                            VariableToken = "[fecha anterior]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 4,
+                            VariableToken = "[hora anterior]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 5,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 6,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f3"),
+                            Position = 7,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f4"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f4"),
+                            Position = 2,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f4"),
+                            Position = 3,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f4"),
+                            Position = 4,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000f4"),
+                            Position = 5,
+                            VariableToken = "[nombre de la clínica]"
                         });
                 });
 
@@ -2606,9 +2920,17 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("channel");
 
+                    b.Property<Guid?>("ContingencyRuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contingency_rule_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
 
                     b.Property<string>("Error")
                         .HasMaxLength(500)
@@ -2624,6 +2946,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<Guid?>("FallbackOfId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fallback_of_id");
+
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -2634,6 +2960,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_attempt_at");
 
+                    b.Property<string>("Parameters")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
                     b.Property<Guid?>("PatientId")
                         .HasColumnType("uuid")
                         .HasColumnName("patient_id");
@@ -2642,6 +2972,20 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("provider_message_id");
+
+                    b.Property<string>("ProviderTemplateLanguage")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("provider_template_language");
+
+                    b.Property<string>("ProviderTemplateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_template_name");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
 
                     b.Property<string>("Recipient")
                         .IsRequired()
@@ -2684,6 +3028,12 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("Channel")
                         .HasDatabaseName("ix_outbound_messages_channel");
 
+                    b.HasIndex("ContingencyRuleId")
+                        .HasDatabaseName("ix_outbound_messages_contingency_rule_id");
+
+                    b.HasIndex("FallbackOfId")
+                        .HasDatabaseName("ix_outbound_messages_fallback_of_id");
+
                     b.HasIndex("PatientId")
                         .HasDatabaseName("ix_outbound_messages_patient_id");
 
@@ -2707,13 +3057,13 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("AppointmentId", "Type", "AppointmentStart")
                         .IsUnique()
                         .HasDatabaseName("ix_outbound_messages_appointment_id_type_appointment_start")
-                        .HasFilter("appointment_id IS NOT NULL AND status <> 'descartada'");
+                        .HasFilter("appointment_id IS NOT NULL AND status <> 'descartada' AND fallback_of_id IS NULL");
 
                     b.ToTable("outbound_messages", null, t =>
                         {
                             t.HasCheckConstraint("ck_outbound_messages_recipient", "(patient_id IS NULL) <> (user_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_outbound_messages_status", "status IN ('pendiente', 'enviada', 'fallida', 'descartada')");
+                            t.HasCheckConstraint("ck_outbound_messages_status", "status IN ('pendiente', 'enviada', 'entregada', 'leida', 'fallida', 'descartada')");
 
                             t.HasCheckConstraint("ck_outbound_messages_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
                         });
@@ -2855,6 +3205,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("notes");
+
+                    b.Property<DateTime?>("NotificationsConsentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notifications_consent_at");
 
                     b.Property<bool>("NotificationsEnabled")
                         .ValueGeneratedOnAdd()
@@ -3891,6 +4245,23 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_stock_movements_treatment_assignments_treatment_assignment_");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("FallbackChannel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_contingency_rules_message_channels_fallback_channel");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("PrimaryChannel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_contingency_rules_message_channels_primary_channel");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
                 {
                     b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
@@ -3938,6 +4309,18 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_outbound_messages_message_channels_channel");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", null)
+                        .WithMany()
+                        .HasForeignKey("ContingencyRuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_message_contingency_rules_contingency_rul");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.OutboundMessage", null)
+                        .WithMany()
+                        .HasForeignKey("FallbackOfId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_outbound_messages_fallback_of_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()

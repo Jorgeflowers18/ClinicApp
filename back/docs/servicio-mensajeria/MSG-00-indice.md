@@ -1,7 +1,7 @@
 # MSG-00 — Servicio de mensajería: arquitectura, endpoints y orden
 
 - **Responsable:** Jorge Flores
-- **Estado:** ✅ aprobado el 2026-11-30 (ajustado, § 8). MSG-01 implementado el 2026-11-30 y MSG-02 el 2026-12-01; MSG-03 pendiente.
+- **Estado:** ✅ aprobado el 2026-11-30 (ajustado, § 8). MSG-01 implementado el 2026-11-30, y MSG-02 y MSG-03 el 2026-12-01. Falta la cuenta de Meta de la clínica (§ 6).
 - **Alcance:** solo ClinicApp. Un único servicio envía **todos** los mensajes de la aplicación:
   - a los pacientes: confirmación, recordatorio, cambio de horario y cancelación de citas, por **WhatsApp** y **correo**;
   - al personal: recuperación de contraseña e invitación, **solo por correo** (por ahora).
@@ -11,7 +11,7 @@
 |---|---|---|
 | [MSG-01](./MSG-01-cola-y-correo.md) ✅ | Módulo `Messaging`: catálogo de canales, cola única, despachador, canal de correo (SMTP), aviso de cambio de horario. La recuperación de contraseña y la invitación salen por la cola. | Nada. Se puede hacer ya. |
 | [MSG-02](./MSG-02-plantillas.md) ✅ | Todas las plantillas en la base, por tipo de mensaje y canal, con las variables que usa cada una. | MSG-01 |
-| [MSG-03](./MSG-03-whatsapp.md) | Canal de WhatsApp (API Cloud de Meta): envío con plantillas aprobadas, webhook de estados (entregado, leído, fallido), teléfonos en formato internacional y tabla de contingencia (WhatsApp → correo). | MSG-02, y la cuenta de Meta de la clínica (§ 6) |
+| [MSG-03](./MSG-03-whatsapp.md) ✅ | Canal de WhatsApp (API Cloud de Meta): envío con plantillas aprobadas, webhook de estados (entregado, leído, fallido), teléfonos en formato internacional y tabla de contingencia (WhatsApp → correo). | MSG-02, y la cuenta de Meta de la clínica (§ 6) |
 
 Al terminar los tres, su contenido pasa a [`estructura-base.md`](../estructura-base.md) y [`endpoints-api.md`](../endpoints-api.md) y la carpeta se borra (un commit por plan, como los ADM).
 
@@ -35,7 +35,7 @@ Al terminar los tres, su contenido pasa a [`estructura-base.md`](../estructura-b
         │ IAppointmentEvents                   │
         ▼                                      ▼
  AppointmentMessages ──────────► IMessagingService.EnqueueAsync(MessageRequest)
-                                    │  · elige el canal (ChannelSelector + reglas de contingencia)
+                                    │  · elige el canal (MessagingService + reglas de contingencia)
                                     │  · arma el texto (TemplateRenderer + message_templates + message_variables)
                                     │  · guarda la fila "pendiente" en outbound_messages
                                     │    (en la transacción de quien llama)
@@ -69,7 +69,7 @@ Al terminar los tres, su contenido pasa a [`estructura-base.md`](../estructura-b
 |---|---|
 | `IMessagingService` / `MessagingService` | Única entrada del resto de la app. `EnqueueAsync(MessageRequest)` elige el canal, arma el texto y agrega la fila al `DbContext` de quien llama (no guarda: guarda quien llama, junto con su cambio). `RecentFailuresAsync` y `TemplateProblemsAsync` son para las alertas. |
 | `MessageRequest` | Qué se quiere enviar, sin canal: tipo, destinatario (paciente o usuario) y los datos para las variables. |
-| `ChannelSelector` | Decide el canal. Para los pacientes, WhatsApp si el canal está activo; si no se puede, aplica las reglas de contingencia (MSG-03). Al personal, siempre correo. |
+| `MessagingService` (elección del canal) | Decide el canal. Para los pacientes, WhatsApp si el canal está activo; si no se puede, aplica las reglas de contingencia (MSG-03). Al personal, siempre correo. |
 | `ContingencyRules` | Lee `message_contingency_rules` y dice a qué canal pasar y por qué (MSG-03). |
 | `TemplateRenderer` | Reemplaza las variables con el catálogo `message_variables` (ya existe; se mueve aquí y se amplía en MSG-02). |
 | `MessageDispatcher` | Tarea en segundo plano: recordatorios, envío, reintentos, contingencia y mensajes vencidos. `RunOnceAsync` lo llaman las pruebas. |

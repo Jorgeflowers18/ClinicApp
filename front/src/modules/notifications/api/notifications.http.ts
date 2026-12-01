@@ -20,6 +20,10 @@ interface NotificationLogDto {
   sentAt: string | null
   /** El texto enviado, ya armado con las variables. */
   message: string
+  deliveredAt: string | null
+  readAt: string | null
+  fallbackOfId: string | null
+  contingency: string | null
 }
 
 const toLog = (dto: NotificationLogDto): NotificationLog => ({
@@ -33,6 +37,10 @@ const toLog = (dto: NotificationLogDto): NotificationLog => ({
   // Las pendientes no salen en la API: toda notificación listada tiene fecha de envío.
   sentAt: dto.sentAt ?? "",
   message: dto.message,
+  deliveredAt: dto.deliveredAt,
+  readAt: dto.readAt,
+  fallbackOfId: dto.fallbackOfId,
+  contingency: dto.contingency as NotificationLog["contingency"],
 })
 
 export const httpNotificationsApi: NotificationsApi = {
@@ -63,6 +71,9 @@ export const httpNotificationsApi: NotificationsApi = {
   },
   async saveTemplate(id, values) {
     return apiPut<components["schemas"]["MessageTemplateDto"]>(`/messaging/templates/${id}`, values) as Promise<MessageTemplate>
+  },
+  async syncWhatsAppTemplates() {
+    return apiPost<components["schemas"]["MessageTemplatesDto"]>("/messaging/templates/whatsapp/sync") as Promise<MessageTemplatesCatalog>
   },
   async getAlerts(signal) {
     return apiGet<components["schemas"]["AlertsDto"]>("/alerts", { signal }) as Promise<AlertsSnapshot>

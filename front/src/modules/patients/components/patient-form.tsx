@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { formatDateOnly } from "@/shared/lib/date"
+import { toWhatsAppNumber } from "@/shared/lib/phone"
 import { ApiError } from "@/shared/types/common"
 import { useCreatePatient, usePatient, useUpdatePatient } from "../api/patients.queries"
 import { genderOptions, maritalStatusOptions, toPatientFormValues, treatmentStatusOptions, type Patient, type PatientFormValues } from "../types/patient.types"
@@ -148,6 +149,7 @@ export function PatientForm({ patientId: id, presentation = "page", initialSecti
       </PatientFormSection>
       <PatientFormSection id="patient-section-contact" title="Información de contacto" icon={Phone} status={hasInformation(sections.contact)} hasErrors={hasErrors(sections.contact)}>
         {text("phone", "Teléfono", "tel")}{text("email", "Correo electrónico", "email")}{text("address", "Dirección")}{text("city", "Ciudad / provincia")}
+        {values.phone?.trim() && !toWhatsAppNumber(values.phone) && <p className="patient-field-help" role="status">Este número no es un celular: los avisos de citas irán por correo.</p>}
         <p className="patient-field-help">Estos datos son opcionales. Si los ingresas, revisa su formato.</p>
       </PatientFormSection>
       <PatientFormSection id="patient-section-emergency" title="Emergencia y seguro" icon={ShieldCheck} status={hasInformation(sections.emergency)} hasErrors={hasErrors(sections.emergency)}>
@@ -156,7 +158,7 @@ export function PatientForm({ patientId: id, presentation = "page", initialSecti
       </PatientFormSection>
       <PatientFormSection id="patient-section-preferences" title="Consentimientos y preferencias" icon={ClipboardCheck} status="Preferencias" hasErrors={hasErrors(sections.preferences)}>
         {([{ name: "consentSigned", label: "Consentimiento informado firmado", description: "Conserva el registro de consentimiento informado existente. El consentimiento de datos personales se administra por separado en la historia clínica." },
-          { name: "notificationsEnabled", label: "Notificaciones habilitadas", description: "Permite los recordatorios y avisos de citas para este paciente." }] as const).map(item => <Field key={item.name} orientation="horizontal" className="patient-preference">
+          { name: "notificationsEnabled", label: "Notificaciones habilitadas", description: "Acepta recibir confirmaciones y recordatorios de sus citas por WhatsApp o correo." }] as const).map(item => <Field key={item.name} orientation="horizontal" className="patient-preference">
           <FieldLabel htmlFor={item.name} className="flex-1">{item.label}<FieldDescription>{item.description}</FieldDescription></FieldLabel>
           <Controller control={control} name={item.name} render={({ field }) => <Switch id={item.name} checked={field.value} onCheckedChange={field.onChange} />} />
         </Field>)}

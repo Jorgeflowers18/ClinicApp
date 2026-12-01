@@ -40,9 +40,10 @@ test("las alertas del encabezado salen de una sola petición", async ({ page }) 
 test("las plantillas por tipo validan sus variables en el servidor y las del personal son de solo lectura", async ({ page }) => {
   const api = await apiAs("admin")
   const catalog = await ok(await api.get("messaging/templates"))
-  expect(catalog.templates.map((template: { type: string }) => template.type)).toEqual(
+  const email = catalog.templates.filter((template: { channel: string }) => template.channel === "email")
+  expect(email.map((template: { type: string }) => template.type)).toEqual(
     ["confirmacion_cita", "recordatorio_cita", "reprogramacion_cita", "cancelacion_cita", "recuperacion_contrasena", "invitacion"])
-  const confirmation = catalog.templates[0], recovery = catalog.templates[4]
+  const confirmation = email[0], recovery = email[4]
 
   const unknown = await api.put(`messaging/templates/${confirmation.id}`, { data: { subject: confirmation.subject, body: "Hola [sede], tu cita.", active: true } })
   expect(unknown.status()).toBe(400)
@@ -65,6 +66,41 @@ test("las plantillas por tipo validan sus variables en el servidor y las del per
   await expect(page.locator("#template-body")).toHaveAttribute("readonly", "")
   await expect(page.getByRole("button", { name: "Guardar plantilla" })).toHaveCount(0)
   expect((await ok(await api.get("messaging/templates"))).templates[0].body).toBe(confirmation.body)
+})
+
+test("las plantillas de whatsapp se configuran, se sincronizan y solo se activan aprobadas", async ({ page }) => {
+  const api = await apiAs("admin")
+  const catalog = await ok(await api.get("messaging/templates"))
+  const reminder = catalog.templates.find((template: { type: string; channel: string }) => template.type === "recordatorio_cita" && template.channel === "whatsapp")
+  const restore = { templateName: reminder.provider.templateName, language: reminder.provider.language, variables: reminder.variables.map((variable: { token: string }) => variable.token), active: false }
+  try {
+    await login(page, "admin")
+    await page.goto("/notificaciones?seccion=template")
+    await page.getByRole("button", { name: /Recordatorio de cita\s*WhatsApp/ }).click()
+    await expect(page.locator("#template-whatsapp-body")).toHaveAttribute("readonly", "")
+    await expect(page.locator("#template-whatsapp-body")).toHaveValue(/\{\{1\}\}/)
+    await expect(page.getByRole("switch", { name: "Enviar este mensaje" })).toBeDisabled()
+
+    // El nombre de Meta se valida antes de enviar.
+    await page.locator("#template-provider-name").fill("Mal Nombre")
+    await page.getByRole("button", { name: "Guardar plantilla" }).click()
+    await expect(page.getByText("El nombre en Meta solo admite minúsculas, números y guion bajo (hasta 100).")).toBeVisible()
+    await page.locator("#template-provider-name").fill(restore.templateName)
+
+    // En desarrollo (proveedor "log") sincronizar da por aprobadas las que tienen nombre; ahí se puede activar.
+    await page.getByRole("button", { name: "Sincronizar con Meta" }).click()
+    await expect(page.getByText("Plantillas sincronizadas con Meta")).toBeVisible()
+    await page.getByRole("button", { name: /Recordatorio de cita\s*WhatsApp/ }).click()
+    await expect(page.getByRole("switch", { name: "Enviar este mensaje" })).toBeEnabled()
+    await page.getByRole("switch", { name: "Enviar este mensaje" }).click()
+    await page.getByRole("button", { name: "Guardar plantilla" }).click()
+    await expect(page.getByText("Plantilla guardada")).toBeVisible()
+    const saved = (await ok(await api.get("messaging/templates"))).templates.find((template: { id: string }) => template.id === reminder.id)
+    expect(saved.active).toBe(true)
+    expect(saved.provider.status).toBe("aprobada")
+  } finally {
+    await ok(await api.put(`messaging/templates/${reminder.id}`, { data: restore }))
+  }
 })
 
 test("los reportes leen la API y un periodo de más de 366 días se rechaza", async ({ page }) => {

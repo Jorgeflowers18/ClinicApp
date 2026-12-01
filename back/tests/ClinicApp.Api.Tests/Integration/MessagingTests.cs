@@ -109,7 +109,7 @@ public class MessagingTests(ApiFactory api)
     [Fact]
     public async Task Sin_correo_o_sin_avisos_no_se_registra_nada()
     {
-        // Solo celular: el SMS ya no se usa y WhatsApp llega en MSG-03.
+        // Solo celular y la plantilla de WhatsApp sin aprobar: la regla manda el aviso por correo, y no tiene.
         var phoneOnly = await BookAsync(withEmail: false);
         var disabled = await BookAsync(notificationsEnabled: false);
 
@@ -464,7 +464,7 @@ public class MessagingTests(ApiFactory api)
         var summary = await admin.GetJson("/api/messaging/messages/summary");
         await using var scope = api.Db();
         var patientMessages = scope.Context.OutboundMessages.AsNoTracking().Where(message => message.PatientId != null);
-        Assert.Equal(await patientMessages.CountAsync(message => message.Status == MessageStatuses.Enviada), summary!["sent"]!.GetValue<int>());
+        Assert.Equal(await patientMessages.CountAsync(message => MessageStatuses.Accepted.Contains(message.Status)), summary!["sent"]!.GetValue<int>());
 
         await admin.PostJson($"/api/messaging/messages/{staffMessage.Id}/retry", null, HttpStatusCode.NotFound);
     }
@@ -557,7 +557,7 @@ public class MessagingTests(ApiFactory api)
 
         await using var scope = api.Db();
         var messages = scope.Context.OutboundMessages.AsNoTracking().Where(message => message.PatientId != null);
-        var sent = await messages.CountAsync(message => message.Status == MessageStatuses.Enviada);
+        var sent = await messages.CountAsync(message => MessageStatuses.Accepted.Contains(message.Status));
         var failed = await messages.CountAsync(message => message.Status == MessageStatuses.Fallida);
         Assert.Equal(sent + failed, summary!["total"]!.GetValue<int>());
         Assert.Equal(sent, summary["sent"]!.GetValue<int>());
@@ -621,7 +621,7 @@ public class MessagingTests(ApiFactory api)
 
         Assert.True(status!["email"]!["enabled"]!.GetValue<bool>());
         Assert.Equal("log", status["email"].Str("provider"));
-        Assert.False(status["whatsApp"]!["enabled"]!.GetValue<bool>());
+        Assert.True(status["whatsApp"]!["enabled"]!.GetValue<bool>()); // MSG-03: en las pruebas, cloud contra un Meta falso
         Assert.DoesNotContain("password", status.ToJsonString(), StringComparison.OrdinalIgnoreCase);
 
         await (await api.As("medico")).GetJson("/api/messaging/status", HttpStatusCode.Forbidden);

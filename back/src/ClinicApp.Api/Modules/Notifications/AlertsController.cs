@@ -19,13 +19,17 @@ public record AlertCriticalItemDto(Guid ItemId, string Name, int Stock, int MinS
 
 public record AlertFailedDeliveryDto(Guid Id, Guid PatientId, string PatientName, Guid? AppointmentId, string Channel, string Type, DateTime? SentAt);
 
+/// <summary>Una plantilla de WhatsApp rechazada o pausada en Meta (MSG-03, W15).</summary>
+public record AlertTemplateProblemDto(Guid Id, string Name, string Type, string Status, string? Reason, DateTime? SyncedAt);
+
 /// <summary>Lo que muestra el centro de alertas del encabezado, en una sola respuesta.</summary>
 public record AlertsDto(
     string Date,
     IReadOnlyList<AlertAppointmentDto> AppointmentsToday,
     IReadOnlyList<AlertBirthdayDto> BirthdaysToday,
     IReadOnlyList<AlertCriticalItemDto> CriticalItems,
-    IReadOnlyList<AlertFailedDeliveryDto> FailedDeliveries);
+    IReadOnlyList<AlertFailedDeliveryDto> FailedDeliveries,
+    IReadOnlyList<AlertTemplateProblemDto> TemplateProblems);
 
 /// <summary>
 /// Alertas del día: /api/alerts. Reemplaza las lecturas completas que hacía el centro de alertas del frontend
@@ -47,7 +51,8 @@ public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingServ
     /// <item>cumpleaños de hoy de pacientes activos (los tres roles; los nacidos un 29 de febrero se muestran el 28
     /// en los años que no son bisiestos);</item>
     /// <item>insumos con stock en o bajo el mínimo (módulo <c>inventario</c>) y envíos fallidos de los últimos 7 días
-    /// (módulo <c>mensajeria</c>); sin el módulo van vacíos (ADM-03).</item>
+    /// (módulo <c>mensajeria</c>); sin el módulo van vacíos (ADM-03);</item>
+    /// <item>plantillas de WhatsApp rechazadas o pausadas en Meta (módulo <c>mensajeria</c>, MSG-03 W15).</item>
     /// </list>
     /// </summary>
     [HttpGet]
@@ -83,6 +88,7 @@ public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingServ
 
         List<AlertCriticalItemDto> critical = [];
         List<AlertFailedDeliveryDto> failed = [];
+        List<AlertTemplateProblemDto> templateProblems = [];
         if (modules.Contains(AccessModules.Inventario))
         {
             critical = await db.InventoryItems.AsNoTracking()
@@ -102,8 +108,11 @@ public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingServ
                 .Select(failure => new AlertFailedDeliveryDto(
                     failure.Id, failure.PatientId, names.GetValueOrDefault(failure.PatientId, ""), failure.AppointmentId, failure.Channel, failure.Type, failure.SentAt))
                 .ToList();
+            templateProblems = (await messaging.TemplateProblemsAsync(cancellationToken))
+                .Select(problem => new AlertTemplateProblemDto(problem.Id, problem.Name, problem.Type, problem.Status, problem.Reason, problem.SyncedAt))
+                .ToList();
         }
 
-        return new AlertsDto(today.ToString(IsoDateAttribute.Format), appointments, birthdays, critical, failed);
+        return new AlertsDto(today.ToString(IsoDateAttribute.Format), appointments, birthdays, critical, failed, templateProblems);
     }
 }

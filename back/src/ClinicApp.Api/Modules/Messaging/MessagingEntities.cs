@@ -1,7 +1,9 @@
+using System.Text.Json;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
 using ClinicApp.Api.Modules.Patients;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ClinicApp.Api.Modules.Messaging;
@@ -57,6 +59,27 @@ public class OutboundMessage
 
     /// <summary>El texto completo, tal como salió.</summary>
     public string Message { get; set; } = "";
+
+    /// <summary>Solo WhatsApp: los valores de <c>{{1}}…{{n}}</c>, en orden (MSG-03).</summary>
+    public List<string>? Parameters { get; set; }
+
+    /// <summary>Solo WhatsApp: nombre de la plantilla en Meta al momento del envío.</summary>
+    public string? ProviderTemplateName { get; set; }
+
+    /// <summary>Solo WhatsApp: idioma de la plantilla en Meta (<c>es</c>).</summary>
+    public string? ProviderTemplateLanguage { get; set; }
+
+    /// <summary>WhatsApp: cuándo lo entregó Meta (webhook, MSG-03 W10).</summary>
+    public DateTime? DeliveredAt { get; set; }
+
+    /// <summary>WhatsApp: cuándo lo leyó el paciente (webhook).</summary>
+    public DateTime? ReadAt { get; set; }
+
+    /// <summary>La copia por correo apunta al WhatsApp que falló (MSG-03, W8).</summary>
+    public Guid? FallbackOfId { get; set; }
+
+    /// <summary>La regla de contingencia que mandó este mensaje por correo (MSG-03, W8).</summary>
+    public Guid? ContingencyRuleId { get; set; }
 
     /// <summary>Solo en los correos con enlace: si vence sin enviarse, el mensaje queda fallido.</summary>
     public DateTime? ExpiresAt { get; set; }
@@ -116,7 +139,16 @@ public static class MessageStatuses
     /// <summary>Ya no correspondía enviarlo (la cita se canceló o se reprogramó). Se conserva con el motivo.</summary>
     public const string Descartada = "descartada";
 
-    public static readonly string[] All = [Pendiente, Enviada, Fallida, Descartada];
+    /// <summary>WhatsApp: Meta lo entregó al teléfono (webhook). Solo avanza: enviada → entregada → leida.</summary>
+    public const string Entregada = "entregada";
+
+    /// <summary>WhatsApp: el paciente lo leyó (webhook).</summary>
+    public const string Leida = "leida";
+
+    public static readonly string[] All = [Pendiente, Enviada, Entregada, Leida, Fallida, Descartada];
+
+    /// <summary>El proveedor lo aceptó: enviada, entregada o leída.</summary>
+    public static readonly string[] Accepted = [Enviada, Entregada, Leida];
 }
 
 public class MessageChannelConfiguration : IEntityTypeConfiguration<MessageChannel>
@@ -158,18 +190,33 @@ public class OutboundMessageConfiguration : IEntityTypeConfiguration<OutboundMes
         builder.Property(message => message.ProviderMessageId).HasMaxLength(128);
         builder.Property(message => message.ErrorCode).HasMaxLength(20);
         builder.Property(message => message.Error).HasMaxLength(500);
+        builder.Property(message => message.ProviderTemplateName).HasMaxLength(100);
+        builder.Property(message => message.ProviderTemplateLanguage).HasMaxLength(10);
+        builder.Property(message => message.Parameters)
+            .HasColumnType("jsonb")
+            .HasConversion(
+                value => value == null ? null : JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                value => value == null ? null : JsonSerializer.Deserialize<List<string>>(value, (JsonSerializerOptions?)null),
+                new ValueComparer<List<string>?>(
+                    (left, right) => left == null ? right == null : right != null && left.SequenceEqual(right),
+                    value => value == null ? 0 : value.Aggregate(0, (hash, item) => HashCode.Combine(hash, item.GetHashCode())),
+                    value => value == null ? null : value.ToList()));
 
         builder.HasOne<Patient>().WithMany().HasForeignKey(message => message.PatientId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(message => message.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Appointment>().WithMany().HasForeignKey(message => message.AppointmentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MessageChannel>().WithMany().HasForeignKey(message => message.Channel).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MessageTemplate>().WithMany().HasForeignKey(message => message.TemplateId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<OutboundMessage>().WithMany().HasForeignKey(message => message.FallbackOfId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<MessageContingencyRule>().WithMany().HasForeignKey(message => message.ContingencyRuleId).OnDelete(DeleteBehavior.Restrict);
 
         // El mismo aviso no se repite para la misma hora de una cita (por ejemplo, un solo recordatorio). Los
-        // descartados no cuentan: si la cita vuelve a su hora, su aviso se puede crear otra vez.
+        // descartados no cuentan: si la cita vuelve a su hora, su aviso se puede crear otra vez. Las copias por correo
+        // de un WhatsApp fallido tampoco (MSG-03, W8): son el mismo aviso.
         builder.HasIndex(message => new { message.AppointmentId, message.Type, message.AppointmentStart })
             .IsUnique()
-            .HasFilter("appointment_id IS NOT NULL AND status <> 'descartada'");
+            .HasFilter("appointment_id IS NOT NULL AND status <> 'descartada' AND fallback_of_id IS NULL");
+        builder.HasIndex(message => message.FallbackOfId);
         builder.HasIndex(message => new { message.Status, message.NextAttemptAt });
         builder.HasIndex(message => message.SentAt);
         builder.HasIndex(message => message.PatientId);

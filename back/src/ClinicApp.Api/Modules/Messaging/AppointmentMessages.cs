@@ -38,7 +38,7 @@ public sealed class AppointmentMessages(AppDbContext db, IMessagingService messa
         await messaging.DiscardPendingAsync(appointment.Id, RescheduledReason, cancellationToken);
 
         var known = await db.OutboundMessages.AsNoTracking()
-            .Where(message => message.AppointmentId == appointment.Id && message.Status == MessageStatuses.Enviada
+            .Where(message => message.AppointmentId == appointment.Id && MessageStatuses.Accepted.Contains(message.Status)
                 && (message.Type == MessageTypes.Confirmacion || message.Type == MessageTypes.Reprogramacion))
             .OrderByDescending(message => message.CreatedAt)
             .Select(message => message.AppointmentStart)

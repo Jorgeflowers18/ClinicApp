@@ -877,6 +877,31 @@ Content-Type: application/json
 
 { "subject": "Tu cita en [nombre de la clínica]", "body": "Hola [nombre del cliente], tu cita en [nombre de la clínica] quedó agendada para el [fecha de la cita] a las [hora de la cita] con [profesional], en [consultorio].", "active": true }
 
+### WhatsApp (MSG-03): nombre en Meta, idioma y la variable de cada {{n}} del recordatorio (activar solo si está aprobada)
+PUT {{api}}/messaging/templates/00000000-0000-7000-8000-0000000000f2
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "templateName": "clinicapp_recordatorio_cita", "language": "es", "variables": ["[nombre del cliente]", "[nombre de la clínica]", "[fecha de la cita]", "[hora de la cita]", "[profesional]"], "active": false }
+
+### Sincronizar las plantillas de WhatsApp con Meta (módulo administracion; en desarrollo, "log" las da por aprobadas)
+POST {{api}}/messaging/templates/whatsapp/sync
+Authorization: Bearer {{token}}
+
+### WhatsApp de prueba: el recordatorio aprobado con valores de ejemplo
+POST {{api}}/messaging/test
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "channel": "whatsapp", "to": "0991234567" }
+
+### Resumen por canal entre dos fechas
+GET {{api}}/messaging/messages/summary?dateFrom=2026-12-01&dateTo=2026-12-31
+Authorization: Bearer {{token}}
+
+### Verificación del webhook (en desarrollo, VerifyToken = clinicapp-dev)
+GET {{api}}/messaging/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=clinicapp-dev&hub.challenge=12345
+
 ### ───────────── Finanzas (admin o recepción) ─────────────
 
 ### Cartera: una fila por paciente + tratamiento

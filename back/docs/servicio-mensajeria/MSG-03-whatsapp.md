@@ -2,7 +2,7 @@
 
 - **Responsable:** Jorge Flores
 - **Orden:** 3 de [`MSG-00-indice.md`](./MSG-00-indice.md).
-- **Estado:** 📝 propuesta, pendiente de aprobación (2026-11-29; ajustada el 2026-11-30).
+- **Estado:** ✅ aprobado el 2026-11-30 e implementado el 2026-12-01 (back y front), con los cambios de § 8. Falta la cuenta de Meta de la clínica para la prueba real.
 - **Depende de:**
   - [MSG-02](./MSG-02-plantillas.md);
   - la cuenta de Meta de la clínica (MSG-00 § 6), pero **solo para la prueba real**. Todo se implementa y se prueba con el canal `log` y un cliente HTTP falso.
@@ -269,3 +269,33 @@ back/tests/ClinicApp.Api.Tests/Infrastructure/FakeMetaHandler.cs   ← HttpMessa
   - el texto de consentimiento junto a "Recibir notificaciones";
   - el aviso "Este número no es un celular: los avisos irán por correo" cuando el teléfono no pasa W4. El front tiene la misma regla en `shared/lib/phone.ts`.
 - `npm run api:types`; se documenta en `documentacion/arquitectura-frontend.md`.
+
+## 8. Implementación
+
+**Commit:** "canal de WhatsApp y contingencia por correo (MSG-03)". Migración `20261201055426_CanalWhatsApp`.
+
+**Cambios respecto de lo aprobado:**
+- **Idioma en el mensaje:** `outbound_messages` tiene además `provider_template_language`: el canal lo necesita al enviar y la plantilla puede cambiar después.
+- **Índice único de avisos:** excluye las copias por correo (`fallback_of_id IS NULL`): la copia repite cita, tipo y hora del WhatsApp que falló.
+- **`fallo_envio` (W7):** no crea la copia si la cita se canceló, cambió de horario o (el recordatorio) ya empezó: las mismas reglas que reenviar. Un "failed" repetido del webhook crea una sola copia.
+- **WhatsApp con copia:** no sale en las alertas de envíos fallidos (ya salió por correo), y reenviarlo responde `409` "Este aviso ya salió por correo.".
+- **Parámetros:** Meta no acepta saltos de línea, tabulaciones, más de 3 espacios seguidos ni un texto vacío: se limpian, y uno vacío (por ejemplo `[especialidad]` sin dato) va como "-".
+- **Guardar una de WhatsApp (§ 4.1):** cambiar el nombre o el idioma la deja `sin_configurar` ("Sincroniza con Meta…"); si solo cambian las variables, se compara otra vez con el texto de Meta (`aprobada` ↔ `no_coincide`). Todo lo que no queda aprobado se desactiva.
+- **Sincronizar con `log`** (desarrollo): no consulta a Meta y da por aprobadas las que tienen nombre, con su texto actual. Así se puede probar el flujo completo sin cuenta. En desarrollo, `appsettings.Development.json` trae WhatsApp en `log` con un `VerifyToken` y un `AppSecret` de prueba.
+- **Estado (W, § 4.1):** `lastWebhookAt` se guarda en memoria del proceso; los datos del número se piden a Meta y se guardan 10 minutos en `WhatsAppClient`.
+- **Resumen (W13):** `sent` cuenta los aceptados por el proveedor (también entregados y leídos) y `delivered` incluye los leídos.
+- **Envíos de prueba:** el límite de 5 por minuto es configurable (`RateLimits:MessagingTestPerMinute`); solo las pruebas lo suben.
+- **Versión de la Graph API:** `v23.0` en `appsettings.json` y en el compose (`WHATSAPP_API_VERSION`); se cambia sin tocar código.
+- **Variables del servidor:** además de los tres secretos, van en el `.env` `WHATSAPP_PROVIDER`, `WHATSAPP_API_VERSION`, `WHATSAPP_PHONE_NUMBER_ID` y `WHATSAPP_BUSINESS_ACCOUNT_ID`, como en el correo.
+- **Migración:** se comprobó en `clinicapp_migcheck` (copia de la base de desarrollo, borrada después) con mensajes enviados, fallidos, descartados y un `sms` viejo: se conservaron al aplicar, revertir y volver a aplicar; las 4 plantillas, las 3 reglas y las variables quedaron creadas, y los pacientes existentes sin fecha de consentimiento. `Down` pasa `entregada` y `leida` a `enviada` y suelta la referencia a las plantillas de WhatsApp (también comprobado); si ya hay copias por correo, no se puede revertir (no se borran mensajes).
+- **Archivos:** `ChannelSelector` ya no existe: la elección del canal y las reglas están en `MessagingService`. `LogWhatsAppChannel` está en `Channels/WhatsAppChannel.cs`, y la firma, el estado y el manejador del webhook en `WhatsAppWebhook.cs`. Las ayudas de las pruebas están en `Infrastructure/WhatsAppKit.cs`.
+- **Front:**
+  - el estado del servicio muestra WhatsApp primero;
+  - una plantilla rechazada o pausada es una alerta que lleva a la pestaña de plantillas;
+  - el formulario de WhatsApp permite agregar o quitar marcadores y avisa si no coinciden con el texto;
+  - la demostración tiene las 4 plantillas de WhatsApp y no se conecta con Meta;
+  - E2E: `tests/admin.spec.ts` prueba configurar, sincronizar (con `log`) y activar una plantilla de WhatsApp.
+
+**Pruebas:** back 549 (`WhatsAppTests`, `ContingencyTests` y `PhoneNumbersTests` nuevas; casos nuevos en las de MSG-01 y MSG-02). Las pruebas usan WhatsApp `cloud` contra `FakeMetaHandler`. Front: `tsc`, lint y 75 unitarias (`phone.test.mjs` nueva). E2E: ver el informe del commit.
+
+**Detalle vigente:** [`endpoints-api.md` § 12](../endpoints-api.md), [`estructura-base.md` § 13](../estructura-base.md) y [`proceso-despliegue-prod.md` § 3.4](../../../documentacion/proceso-despliegue-prod.md).

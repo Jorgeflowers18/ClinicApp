@@ -65,7 +65,8 @@ public class MessagingRulesTests
             TemplateRenderer.Render(Seed(MessageTypes.Reprogramacion).Body, values));
     }
 
-    private static MessageTemplate Seed(string type) => MessageTemplateSeed.Templates.Single(template => template.Type == type);
+    private static MessageTemplate Seed(string type) =>
+        MessageTemplateSeed.Templates.Single(template => template.Type == type && template.Channel == MessageChannels.Email);
 
     // ───────────── Plantillas y variables (MSG-02) ─────────────
 
@@ -134,12 +135,12 @@ public class MessagingRulesTests
     [Fact]
     public void Las_plantillas_iniciales_solo_usan_variables_permitidas()
     {
-        foreach (var template in MessageTemplateSeed.Templates)
+        foreach (var template in MessageTemplateSeed.Templates.Where(template => template.Channel == MessageChannels.Email))
         {
             var fields = new Dictionary<string, string> { ["subject"] = template.Subject ?? "", ["body"] = template.Body };
             Assert.Empty(TemplateVariables.Validate(template.Type, fields, Scopes));
         }
-        Assert.Equal(MessageTypes.All.Order(), MessageTemplateSeed.Templates.Select(template => template.Type).Order());
+        Assert.Equal(MessageTypes.All.Order(), MessageTemplateSeed.Templates.Where(template => template.Channel == MessageChannels.Email).Select(template => template.Type).Order());
         Assert.DoesNotContain("esperamos", Seed(MessageTypes.Cancelacion).Body, StringComparison.OrdinalIgnoreCase);
     }
 

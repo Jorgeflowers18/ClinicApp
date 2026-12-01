@@ -209,7 +209,9 @@ Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/
 - [x] `GET /api/alerts` (citas y cumpleaños de hoy; stock crítico y envíos fallidos para admin y recepción) y `patientName` y `message` en el historial.
 - [ ] **Configurar el correo en el servidor:** la clínica elige el proveedor SMTP y el remitente, y se cargan `EMAIL_PROVIDER`, `SMTP_*` y los registros SPF, DKIM y DMARC. **Hasta entonces, en producción no se registran avisos a pacientes.**
 - [ ] **`[sede]` en las plantillas:** cuando las citas tengan sede (agenda por sede), agregar la variable al catálogo con una migración.
-- [ ] **MSG-03:** WhatsApp (API Cloud de Meta) y la contingencia por correo. El 92 % de los pacientes tiene celular y solo el 4 % tiene correo: hasta MSG-03 casi nadie recibe avisos de citas.
+- [x] **WhatsApp (MSG-03, 2026-12-01):** canal por la API Cloud de Meta con las plantillas aprobadas, webhook de estados (entregado, leído, fallido), sincronización de plantillas, contingencia por correo (`message_contingency_rules`), consentimiento del paciente y resumen por canal.
+- [ ] **Configurar WhatsApp en el servidor:** la clínica crea la cuenta de Meta, el número, el token del usuario del sistema y las 4 plantillas, y se cargan `WHATSAPP_*` (pasos en `documentacion/proceso-despliegue-prod.md` § 3.4). **La clínica debe confirmar** que su ficha de registro incluye el consentimiento para recibir avisos por WhatsApp o correo (MSG-03, W6). El 92 % de los pacientes tiene celular y solo el 4 % tiene correo.
+- [ ] **Respuestas del paciente por WhatsApp** (confirmar o reprogramar desde el mensaje): fuera de MSG-03; el webhook hoy solo las cuenta.
 
 ## `finance`
 

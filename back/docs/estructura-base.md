@@ -433,6 +433,7 @@ Baja lógica: un paciente nunca se borra, porque tiene citas, tratamientos, hist
 | `city` | `varchar(120)` | | |
 | `notes` | `varchar(2000)` | | |
 | `notifications_enabled` | `boolean` | | `true` por defecto |
+| `notifications_consent_at` | `timestamptz` | sí | Cuándo se marcó `notifications_enabled` (consentimiento para avisos por WhatsApp o correo, MSG-03). Lo pone la API al crear o al marcarla; se borra al desmarcarla. Null en los pacientes anteriores. |
 | `emergency_contact_name` / `_relationship` / `_phone` | `varchar(120)` / `(60)` / `(30)` | | |
 | `insurance_provider`, `insurance_policy` | `varchar(120)`, `varchar(60)` | | |
 | `consent_signed` | `boolean` | | |
@@ -741,19 +742,26 @@ La llena la migración. Que un canal esté configurado lo dice `Messaging:*`, no
 | `patient_id` | `uuid` FK → `patients` (restrict) | sí | Mensaje a un paciente. Check `ck_outbound_messages_recipient`: exactamente uno de `patient_id` y `user_id`. Índice. |
 | `user_id` | `uuid` FK → `users` (restrict) | sí | Correo al personal (recuperación, invitación). Índice. |
 | `appointment_id` | `uuid` FK → `appointments` (restrict) | sí | |
-| `appointment_start` | `timestamptz` | sí | Hora de la cita cuando se armó el mensaje. Único `(appointment_id, type, appointment_start)` sin contar los `descartada`: el mismo aviso no se repite para la misma hora, y una cita reprogramada puede recibir otro recordatorio. |
+| `appointment_start` | `timestamptz` | sí | Hora de la cita cuando se armó el mensaje. Único `(appointment_id, type, appointment_start)` sin contar los `descartada` ni las copias por correo (`fallback_of_id`): el mismo aviso no se repite para la misma hora, y una cita reprogramada puede recibir otro recordatorio. |
 | `type` | `varchar(25)` | | `confirmacion_cita`, `recordatorio_cita`, `reprogramacion_cita`, `cancelacion_cita`, `recuperacion_contrasena`, `invitacion` (`CHECK`) |
 | `channel` | `varchar(10)` FK → `message_channels` (restrict) | | Índice |
-| `status` | `varchar(10)` | | `pendiente` (en la cola), `enviada`, `fallida`, `descartada` (la cita se canceló o se reprogramó antes del envío) (`CHECK`). Índice `(status, next_attempt_at)`: la cola. |
+| `status` | `varchar(10)` | | `pendiente` (en la cola), `enviada`, `entregada` y `leida` (WhatsApp, por el webhook; solo avanzan), `fallida`, `descartada` (la cita se canceló o se reprogramó antes del envío) (`CHECK`). Índice `(status, next_attempt_at)`: la cola. |
 | `recipient` | `varchar(254)` | | Correo o teléfono usado. No se expone. |
 | `template_id` | `uuid` FK → `message_templates` (restrict) | sí | La plantilla con la que se armó (MSG-02). Null en los mensajes anteriores. Índice. |
 | `subject` | `varchar(200)` | sí | Asunto (correo) |
-| `message` | `varchar(2000)` | | El texto completo, tal como salió. **Se guarda siempre**, también en los correos con enlace. |
+| `message` | `varchar(2000)` | | El texto completo, tal como salió. **Se guarda siempre**, también en los correos con enlace. En WhatsApp, el texto de Meta con los parámetros. |
+| `parameters` | `jsonb` | sí | Solo WhatsApp: los valores de `{{1}}…{{n}}`, en orden (MSG-03) |
+| `provider_template_name` | `varchar(100)` | sí | Solo WhatsApp: nombre de la plantilla en Meta al enviarse |
+| `provider_template_language` | `varchar(10)` | sí | Solo WhatsApp: su idioma (`es`) |
+| `delivered_at` | `timestamptz` | sí | WhatsApp: cuándo lo entregó Meta |
+| `read_at` | `timestamptz` | sí | WhatsApp: cuándo lo leyó el paciente |
+| `fallback_of_id` | `uuid` FK → `outbound_messages` (restrict) | sí | La copia por correo apunta al WhatsApp que falló (contingencia `fallo_envio`). Índice. |
+| `contingency_rule_id` | `uuid` FK → `message_contingency_rules` (restrict) | sí | La regla que mandó este mensaje por correo. Índice. |
 | `expires_at` | `timestamptz` | sí | Solo en los correos con enlace: si vence sin enviarse, queda `fallida` |
 | `attempts` | `integer` | | Intentos hechos. Al tercero fallido, `fallida`. |
 | `next_attempt_at` | `timestamptz` | | Cuándo se puede intentar: ahora al crearse, +1 y +5 minutos en los reintentos |
-| `provider_message_id` | `varchar(128)` | sí | Id del proveedor (Message-ID del correo). Único cuando no es null. |
-| `error_code` | `varchar(20)` | sí | Código del proveedor (por ejemplo `550` de SMTP) |
+| `provider_message_id` | `varchar(128)` | sí | Id del proveedor (Message-ID del correo, `wamid` de WhatsApp). Único cuando no es null. |
+| `error_code` | `varchar(20)` | sí | Código del proveedor (por ejemplo `550` de SMTP o `131026` de Meta) |
 | `error` | `varchar(500)` | sí | Motivo de la falla, o por qué se descartó |
 | `created_at` | `timestamptz` | | |
 | `sent_at` | `timestamptz` | sí | Cuándo terminó (enviado, fallido o descartado). Índice (orden y filtro del historial). |
@@ -762,18 +770,23 @@ La llena la migración. Que un canal esté configurado lo dice `Messaging:*`, no
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
-| `id` | `uuid` PK | | Fijo en las iniciales (`…00e1` a `…00e6`) |
+| `id` | `uuid` PK | | Fijo en las iniciales (`…00e1` a `…00e6` las de correo, `…00f1` a `…00f4` las de WhatsApp) |
 | `type` | `varchar(25)` | | Los 6 tipos de `outbound_messages` (`CHECK`) |
 | `channel` | `varchar(10)` FK → `message_channels` (restrict) | | **Canal por el que se usa la plantilla.** Único `(type, channel)`. |
 | `name` | `varchar(80)` | | Para el front: "Confirmación de cita · Correo" |
 | `subject` | `varchar(150)` | sí | Asunto. Obligatorio en correo (check `ck_message_templates_subject`). |
-| `body` | `varchar(2000)` | | Texto con variables (`[nombre del cliente]`…) |
+| `body` | `varchar(2000)` | | Texto con variables (`[nombre del cliente]`…). En WhatsApp, el texto de Meta con `{{n}}` (lo trae la sincronización; antes, el sugerido). |
 | `editable` | `boolean` | | `false` en las del personal (recuperación de contraseña, invitación): su texto cambia con una migración |
-| `active` | `boolean` | | Una inactiva no se envía. Check `ck_message_templates_active`: `editable OR active` (las de solo lectura siempre activas). |
+| `active` | `boolean` | | Una inactiva no se envía. Check `ck_message_templates_active`: `editable OR active` (las de solo lectura siempre activas). Check `ck_message_templates_whatsapp_active`: una de WhatsApp solo puede estar activa si `provider_status = 'aprobada'`. |
 | `updated_at` | `timestamptz` | | |
 | `updated_by_user_id` | `uuid` FK → `users` (set null) | sí | Índice |
+| `provider_template_name` | `varchar(100)` | sí | Solo WhatsApp: nombre en Meta (minúsculas, números y `_`) |
+| `provider_language` | `varchar(10)` | sí | Solo WhatsApp: idioma en Meta (`es`) |
+| `provider_status` | `varchar(15)` | sí | Solo WhatsApp: `sin_configurar`, `pendiente`, `aprobada`, `rechazada`, `pausada`, `desactivada`, `no_coincide` (`CHECK`) |
+| `provider_status_reason` | `varchar(300)` | sí | Motivo del rechazo, o qué no coincide |
+| `provider_synced_at` | `timestamptz` | sí | Última sincronización con Meta |
 
-La migración crea las 6 de correo (las 4 de citas y las 2 del personal). La de recordatorio recibió el texto que tenía la clínica en `notification_templates`. MSG-03 agrega las de WhatsApp.
+Las migraciones crean las 6 de correo (las 4 de citas y las 2 del personal; la de recordatorio recibió el texto que tenía la clínica en `notification_templates`) y las 4 de WhatsApp de los avisos de citas (MSG-03), inactivas y `sin_configurar`, con el nombre y el texto sugeridos para registrar en Meta.
 
 ### `message_variables` (catálogo, sin CRUD)
 
@@ -797,7 +810,22 @@ La llena la migración con 13 variables. El servidor sabe resolver exactamente e
 | `position` | `integer` | | 1, 2, 3…: en correo, el orden en que aparecen en el asunto y el cuerpo (sin repetir); se recalcula al guardar. En WhatsApp será el `{{n}}`. |
 | `variable_token` | `varchar(40)` FK → `message_variables` (restrict) | | Índice |
 
-**Envío:** el mensaje se guarda `pendiente` en la transacción de quien lo pide (patrón *outbox*) y lo envía la tarea `MessageDispatcher`, en el momento (la despiertan `SavedChanges` y el interceptor de transacciones) o cada 10 s. Toma las pendientes de a una con `FOR UPDATE SKIP LOCKED` y las entrega al canal (`IMessageChannel`: `EmailChannel` por SMTP con MailKit, o `LogEmailChannel` en desarrollo). **Ninguna fila se borra.**
+### `message_contingency_rules` (sin CRUD)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | Fijo en las iniciales (`…00c1` a `…00c3`) |
+| `primary_channel` | `varchar(10)` FK → `message_channels` (restrict) | | Check: distinto de `fallback_channel` |
+| `fallback_channel` | `varchar(10)` FK → `message_channels` (restrict) | | Índice |
+| `trigger` | `varchar(25)` | | `fallo_envio`, `sin_destinatario` o `plantilla_no_disponible` (`CHECK`) |
+| `message_type` | `varchar(25)` | sí | Null = todos los avisos de citas (`CHECK` con los tipos) |
+| `description` | `varchar(200)` | | Para leerla en la base |
+| `active` | `boolean` | | Una inactiva no se aplica |
+| `created_at` | `timestamptz` | | |
+
+Único `(primary_channel, trigger, message_type)` con `NULLS NOT DISTINCT`: una sola regla por caso. La migración crea tres, **WhatsApp → correo** para todos los tipos: `fallo_envio` (WhatsApp falló del todo), `sin_destinatario` (el paciente no tiene un celular válido) y `plantilla_no_disponible` (la plantilla de WhatsApp no está aprobada y activa).
+
+**Envío:** el mensaje se guarda `pendiente` en la transacción de quien lo pide (patrón *outbox*) y lo envía la tarea `MessageDispatcher`, en el momento (la despiertan `SavedChanges` y el interceptor de transacciones) o cada 10 s. Toma las pendientes de a una con `FOR UPDATE SKIP LOCKED` y las entrega al canal (`IMessageChannel`: `EmailChannel` por SMTP con MailKit o `LogEmailChannel` en desarrollo; `WhatsAppChannel` por la API Cloud de Meta o `LogWhatsAppChannel` en desarrollo). Un WhatsApp que falla del todo deja su copia por correo en la misma transacción. **Ninguna fila se borra.**
 
 ## 14. Módulo `finance`
 
@@ -852,6 +880,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `20261129183828_SedesActivas` | `institution_branches.active` (las sedes existentes quedan activas) y el check de la principal |
 | `20261201013436_ColaMensajes` | MSG-01: `message_channels` (con sus 3 canales) y `outbound_messages`, que reemplaza a `notification_logs` **copiando sus filas** (`appointment_start` sale de la cita y `next_attempt_at` de `created_at`). `Down` devuelve a `notification_logs` las filas que caben en ella. |
 | `20261201051021_PlantillasPorTipo` | MSG-02: `message_templates` (las 6 de correo), `message_variables` (13 variables), `message_template_variables` y `outbound_messages.template_id`. El texto de `notification_templates` pasa a la plantilla de recordatorio (con las variantes con llaves convertidas a corchetes) y la tabla se borra. `Down` la recrea con ese texto. |
+| `20261201055426_CanalWhatsApp` | MSG-03: `message_contingency_rules` (con sus 3 reglas), las 4 plantillas de WhatsApp con sus variables, las columnas de WhatsApp de `outbound_messages` y `message_templates`, `patients.notifications_consent_at` (null en los existentes), los estados `entregada` y `leida`, y el índice único de avisos sin las copias por correo. `Down` pasa `entregada` y `leida` a `enviada` y suelta la referencia a las plantillas de WhatsApp; si ya hay copias por correo, no se puede revertir. |
 
 Para crear o actualizar la base local: `dotnet ef database update --project src/ClinicApp.Api` (desde `back/`). Antes de aplicar una migración nueva, se revisa su SQL con `dotnet ef migrations script <anterior> <nueva> --project src/ClinicApp.Api`.
 

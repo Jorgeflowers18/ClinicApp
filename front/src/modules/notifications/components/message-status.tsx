@@ -1,16 +1,19 @@
-import { Ban, CheckCheck, CircleAlert, Mail, Smartphone } from "lucide-react"
+import { Ban, Check, CheckCheck, CircleAlert, Eye, Mail, MessageCircle, Smartphone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { notificationChannelLabels, type NotificationChannel, type NotificationStatus } from "../types/notification.types"
+import { notificationChannelLabels, notificationStatusLabels, type NotificationChannel, type NotificationStatus } from "../types/notification.types"
 
-const statusLabels: Record<NotificationStatus, string> = { enviada: "Enviado", fallida: "Fallido", descartada: "Descartado" }
+const statusIcons: Record<NotificationStatus, typeof Check> = { enviada: Check, entregada: CheckCheck, leida: Eye, fallida: CircleAlert, descartada: Ban }
 
 export function MessageStatus({ status }: { status: NotificationStatus }) {
-  const Icon = status === "enviada" ? CheckCheck : status === "descartada" ? Ban : CircleAlert
-  return <span className="messaging-status" data-status={status}><Badge><Icon aria-hidden="true" />{statusLabels[status] ?? status}</Badge>
+  const Icon = statusIcons[status] ?? CircleAlert
+  return <span className="messaging-status" data-status={status}><Badge><Icon aria-hidden="true" />{notificationStatusLabels[status] ?? status}</Badge>
     {status === "fallida" && <small>Motivo no disponible</small>}
-    {status === "descartada" && <small>La cita se canceló o se reprogramó antes del envío</small>}</span>
+    {status === "descartada" &&<small>La cita se canceló o se reprogramó antes del envío</small>}</span>
 }
+
+const channelIcons: Record<NotificationChannel, typeof Mail> = { whatsapp: MessageCircle, email: Mail, sms: Smartphone }
+
 export function MessageChannel({ channel }: { channel: NotificationChannel }) {
-  const Icon = channel === "sms" ? Smartphone : Mail
-  return <span className="messaging-channel"><Icon aria-hidden="true" />{notificationChannelLabels[channel]}</span>
+  const Icon = channelIcons[channel] ?? Mail
+  return <span className="messaging-channel"><Icon aria-hidden="true" />{notificationChannelLabels[channel] ?? channel}</span>
 }

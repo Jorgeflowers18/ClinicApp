@@ -13,7 +13,12 @@ namespace ClinicApp.Api.Modules.Messaging;
 public record ChannelStatusDto(
     bool Enabled, string Provider, string? From, DateTime? LastSentAt, string? LastError, DateTime? LastErrorAt, int Pending);
 
-public record MessagingStatusDto(ChannelStatusDto Email, ChannelStatusDto WhatsApp);
+/// <summary>Estado de WhatsApp (MSG-03): además, los datos del número en Meta y el último evento del webhook.</summary>
+public record WhatsAppStatusDto(
+    bool Enabled, string Provider, string? DisplayPhoneNumber, string? VerifiedName, string? QualityRating,
+    DateTime? LastSentAt, string? LastError, DateTime? LastErrorAt, DateTime? LastWebhookAt, int Pending);
+
+public record MessagingStatusDto(ChannelStatusDto Email, WhatsAppStatusDto WhatsApp);
 
 public class MessagingTestRequest
 {
@@ -34,7 +39,8 @@ public record MessagingTestResultDto(string? ProviderMessageId);
 [ApiController]
 [Route("api/messaging")]
 public class MessagingStatusController(
-    AppDbContext db, MessagingSettings settings, IEnumerable<IMessageChannel> channels, ClinicClock clock) : ControllerBase
+    AppDbContext db, MessagingSettings settings, IEnumerable<IMessageChannel> channels, ClinicClock clock,
+    WhatsAppClient whatsAppClient, WhatsAppWebhookState webhook, ILogger<MessagingStatusController> logger) : ControllerBase
 {
     /// <summary>GET /api/messaging/status → estado de cada canal: configurado, último envío, último error y pendientes.</summary>
     [HttpGet("status")]
@@ -42,19 +48,35 @@ public class MessagingStatusController(
     public async Task<MessagingStatusDto> Status(CancellationToken cancellationToken)
     {
         var email = await ChannelStatusAsync(MessageChannels.Email, settings.Email.Provider, settings.Email.Enabled ? settings.Email.FromAddress : null, cancellationToken);
-        var whatsApp = new ChannelStatusDto(false, "", null, null, null, null, 0);
+        var whatsAppChannel = await ChannelStatusAsync(MessageChannels.WhatsApp, settings.WhatsApp.Provider, null, cancellationToken);
+        WhatsAppPhoneInfo? phone = null;
+        if (settings.WhatsApp.Provider == WhatsAppSettings.Cloud)
+        {
+            try
+            {
+                phone = await whatsAppClient.GetPhoneInfoAsync(cancellationToken);
+            }
+            catch (WhatsAppApiException exception)
+            {
+                logger.LogWarning(exception, "No se pudieron leer los datos del número de WhatsApp en Meta.");
+            }
+        }
+        var whatsApp = new WhatsAppStatusDto(whatsAppChannel.Enabled, whatsAppChannel.Provider, phone?.DisplayPhoneNumber, phone?.VerifiedName,
+            phone?.QualityRating, whatsAppChannel.LastSentAt, whatsAppChannel.LastError, whatsAppChannel.LastErrorAt, webhook.LastEventAt, whatsAppChannel.Pending);
         return new MessagingStatusDto(email, whatsApp);
     }
 
     /// <summary>
     /// POST /api/messaging/test { channel, to } → envía en ese momento un mensaje de prueba fijo, sin pasar por la cola
     /// ni quedar en el historial. 200 con el id del proveedor; 502 si el proveedor lo rechazó; 409 si el canal no está
-    /// configurado; 400 si el destinatario no es válido. Módulo <c>administracion</c>, 5 por minuto.
+    /// configurado; 400 si el destinatario no es válido. Módulo <c>administracion</c>, 5 por minuto. WhatsApp (MSG-03,
+    /// W14): envía la plantilla de recordatorio aprobada, con los valores de ejemplo, al celular <c>to</c>; 409 si no
+    /// hay una plantilla aprobada.
     /// </summary>
     [HttpPost("test")]
     [RequireModule(AccessModules.Administracion)]
     [EnableRateLimiting(RateLimits.MessagingTest)]
-    public async Task<ActionResult<MessagingTestResultDto>> Test(MessagingTestRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<MessagingTestResultDto>> Test(MessagingTestRequest request, [FromServices] MessagingService messaging, CancellationToken cancellationToken)
     {
         var to = request.To.Trim();
         if (request.Channel != MessageChannels.Email && request.Channel != MessageChannels.WhatsApp)
@@ -77,6 +99,26 @@ public class MessagingStatusController(
         }
 
         var clinic = await db.Institutions.AsNoTracking().Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken) ?? "ClinicApp";
+
+        if (request.Channel == MessageChannels.WhatsApp)
+        {
+            if (PhoneNumbers.ToWhatsApp(to) is not { } phone)
+            {
+                ModelState.AddModelError("to", "Ingresa un celular válido, por ejemplo 0991234567 o +593991234567");
+                return this.ValidationError(ModelState);
+            }
+            var template = await db.MessageTemplates.AsNoTracking().Include(entry => entry.Variables)
+                .FirstOrDefaultAsync(entry => entry.Type == MessageTypes.Recordatorio && entry.Channel == MessageChannels.WhatsApp, cancellationToken);
+            if (template is not { ProviderStatus: ProviderStatuses.Aprobada })
+                return this.FieldConflict("channel", "La plantilla de recordatorio de WhatsApp no está aprobada por Meta: sincronízala primero.");
+
+            var examples = await db.MessageVariables.AsNoTracking().ToDictionaryAsync(variable => variable.Token, variable => variable.Example, cancellationToken);
+            examples[TemplateRenderer.ClinicName] = clinic;
+            var whatsAppMessage = await messaging.WhatsAppMessageAsync(template, examples, phone, cancellationToken);
+            whatsAppMessage.Id = Guid.CreateVersion7();
+            return await SendTestAsync(channel, whatsAppMessage, clinic, cancellationToken);
+        }
+
         var now = clock.ToLocal(clock.UtcNow);
         var message = new OutboundMessage
         {
@@ -87,6 +129,11 @@ public class MessagingStatusController(
             Message = $"Este es un mensaje de prueba enviado desde ClinicApp el {TemplateRenderer.FormatDate(now)} a las {TemplateRenderer.FormatTime(now)}. Si lo recibiste, el canal está bien configurado.",
         };
 
+        return await SendTestAsync(channel, message, clinic, cancellationToken);
+    }
+
+    private async Task<ActionResult<MessagingTestResultDto>> SendTestAsync(IMessageChannel channel, OutboundMessage message, string clinic, CancellationToken cancellationToken)
+    {
         try
         {
             var result = await channel.SendAsync(message, new SendContext(clinic), cancellationToken);
@@ -95,7 +142,7 @@ public class MessagingStatusController(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return Problem(statusCode: StatusCodes.Status502BadGateway,
-                title: request.Channel == MessageChannels.Email ? "El proveedor de correo rechazó el envío" : "El proveedor rechazó el envío",
+                title: channel.Channel == MessageChannels.Email ? "El proveedor de correo rechazó el envío" : "Meta rechazó el envío por WhatsApp",
                 detail: exception.Message);
         }
     }
@@ -103,7 +150,7 @@ public class MessagingStatusController(
     private async Task<ChannelStatusDto> ChannelStatusAsync(string channel, string provider, string? from, CancellationToken cancellationToken)
     {
         var messages = db.OutboundMessages.AsNoTracking().Where(message => message.Channel == channel);
-        var lastSentAt = await messages.Where(message => message.Status == MessageStatuses.Enviada).MaxAsync(message => message.SentAt, cancellationToken);
+        var lastSentAt = await messages.Where(message => MessageStatuses.Accepted.Contains(message.Status)).MaxAsync(message => message.SentAt, cancellationToken);
         var lastError = await messages.Where(message => message.Status == MessageStatuses.Fallida)
             .OrderByDescending(message => message.SentAt).Select(message => new { message.Error, message.SentAt })
             .FirstOrDefaultAsync(cancellationToken);
