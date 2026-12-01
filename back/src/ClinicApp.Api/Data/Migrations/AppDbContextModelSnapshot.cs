@@ -2059,6 +2059,528 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("body");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("channel");
+
+                    b.Property<bool>("Editable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("editable");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_templates");
+
+                    b.HasIndex("Channel")
+                        .HasDatabaseName("ix_message_templates_channel");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_message_templates_updated_by_user_id");
+
+                    b.HasIndex("Type", "Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_templates_type_channel");
+
+                    b.ToTable("message_templates", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_templates_active", "editable OR active");
+
+                            t.HasCheckConstraint("ck_message_templates_subject", "channel <> 'email' OR subject IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_message_templates_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000e1"),
+                            Active = true,
+                            Body = "Hola [nombre del cliente], tu cita en [nombre de la clínica] quedó agendada para el [fecha de la cita] a las [hora de la cita] con [profesional]. Si necesitas reprogramar, contáctanos con anticipación.",
+                            Channel = "email",
+                            Editable = true,
+                            Name = "Confirmación de cita · Correo",
+                            Subject = "Tu cita en [nombre de la clínica]",
+                            Type = "confirmacion_cita",
+                            UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000e2"),
+                            Active = true,
+                            Body = "Hola [nombre del cliente], te escribimos desde [nombre de la clínica] para recordarte tu cita del [fecha de la cita] a las [hora de la cita] con [profesional]. Si necesitas reprogramar, contáctanos con anticipación. ¡Te esperamos!",
+                            Channel = "email",
+                            Editable = true,
+                            Name = "Recordatorio de cita · Correo",
+                            Subject = "Recordatorio de tu cita",
+                            Type = "recordatorio_cita",
+                            UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Active = true,
+                            Body = "Hola [nombre del cliente], tu cita en [nombre de la clínica] cambió. Antes: [fecha anterior] a las [hora anterior]. Ahora: [fecha de la cita] a las [hora de la cita] con [profesional].",
+                            Channel = "email",
+                            Editable = true,
+                            Name = "Cambio de horario · Correo",
+                            Subject = "Tu cita cambió de horario",
+                            Type = "reprogramacion_cita",
+                            UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000e4"),
+                            Active = true,
+                            Body = "Hola [nombre del cliente], te confirmamos que tu cita del [fecha de la cita] a las [hora de la cita] con [profesional] en [nombre de la clínica] fue cancelada.",
+                            Channel = "email",
+                            Editable = true,
+                            Name = "Cancelación de cita · Correo",
+                            Subject = "Tu cita fue cancelada",
+                            Type = "cancelacion_cita",
+                            UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000e5"),
+                            Active = true,
+                            Body = "Hola, [nombre del usuario]:\n\nPara elegir una contraseña nueva, abre este enlace (vale [vigencia]):\n[enlace]\n\nSi no lo pediste, ignora este correo.",
+                            Channel = "email",
+                            Editable = false,
+                            Name = "Recuperación de contraseña · Correo",
+                            Subject = "Restablecer tu contraseña de ClinicApp",
+                            Type = "recuperacion_contrasena",
+                            UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000e6"),
+                            Active = true,
+                            Body = "Hola, [nombre del usuario]:\n\nTe dieron acceso a ClinicApp en [nombre de la clínica]. Para elegir tu contraseña, abre este enlace (vale [vigencia]):\n[enlace]\n\nSi no esperabas este correo, ignóralo.",
+                            Channel = "email",
+                            Editable = false,
+                            Name = "Invitación · Correo",
+                            Subject = "Tu acceso a ClinicApp",
+                            Type = "invitacion",
+                            UpdatedAt = new DateTime(2026, 12, 1, 0, 0, 0, 0, DateTimeKind.Utc)
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplateVariable", b =>
+                {
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("VariableToken")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("variable_token");
+
+                    b.HasKey("TemplateId", "Position")
+                        .HasName("pk_message_template_variables");
+
+                    b.HasIndex("VariableToken")
+                        .HasDatabaseName("ix_message_template_variables_variable_token");
+
+                    b.ToTable("message_template_variables", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e1"),
+                            Position = 1,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e1"),
+                            Position = 2,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e1"),
+                            Position = 3,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e1"),
+                            Position = 4,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e1"),
+                            Position = 5,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e2"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e2"),
+                            Position = 2,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e2"),
+                            Position = 3,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e2"),
+                            Position = 4,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e2"),
+                            Position = 5,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 2,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 3,
+                            VariableToken = "[fecha anterior]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 4,
+                            VariableToken = "[hora anterior]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 5,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 6,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e3"),
+                            Position = 7,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e4"),
+                            Position = 1,
+                            VariableToken = "[nombre del cliente]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e4"),
+                            Position = 2,
+                            VariableToken = "[fecha de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e4"),
+                            Position = 3,
+                            VariableToken = "[hora de la cita]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e4"),
+                            Position = 4,
+                            VariableToken = "[profesional]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e4"),
+                            Position = 5,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e5"),
+                            Position = 1,
+                            VariableToken = "[nombre del usuario]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e5"),
+                            Position = 2,
+                            VariableToken = "[vigencia]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e5"),
+                            Position = 3,
+                            VariableToken = "[enlace]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e6"),
+                            Position = 1,
+                            VariableToken = "[nombre del usuario]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e6"),
+                            Position = 2,
+                            VariableToken = "[nombre de la clínica]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e6"),
+                            Position = 3,
+                            VariableToken = "[vigencia]"
+                        },
+                        new
+                        {
+                            TemplateId = new Guid("00000000-0000-7000-8000-0000000000e6"),
+                            Position = 4,
+                            VariableToken = "[enlace]"
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageVariable", b =>
+                {
+                    b.Property<string>("Token")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("token");
+
+                    b.Property<string>("Example")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("example");
+
+                    b.Property<string>("Fallback")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("fallback");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("scope");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Token")
+                        .HasName("pk_message_variables");
+
+                    b.ToTable("message_variables", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_variables_scope", "scope IN ('cita', 'reprogramacion', 'personal', 'todas')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Token = "[nombre de la clínica]",
+                            Example = "Clínica Sonrisas",
+                            Fallback = "la clínica",
+                            Label = "Nombre de la clínica",
+                            Scope = "todas",
+                            SortOrder = 1,
+                            Source = "Nombre del perfil institucional"
+                        },
+                        new
+                        {
+                            Token = "[nombre del cliente]",
+                            Example = "María González",
+                            Label = "Nombre del cliente",
+                            Scope = "cita",
+                            SortOrder = 2,
+                            Source = "Nombres y apellidos del paciente"
+                        },
+                        new
+                        {
+                            Token = "[fecha de la cita]",
+                            Example = "12 de septiembre",
+                            Label = "Fecha de la cita",
+                            Scope = "cita",
+                            SortOrder = 3,
+                            Source = "Fecha de inicio de la cita, en la hora de la clínica"
+                        },
+                        new
+                        {
+                            Token = "[hora de la cita]",
+                            Example = "10:00 am",
+                            Label = "Hora de la cita",
+                            Scope = "cita",
+                            SortOrder = 4,
+                            Source = "Hora de inicio de la cita, en la hora de la clínica"
+                        },
+                        new
+                        {
+                            Token = "[profesional]",
+                            Example = "Dra. Carla Ríos",
+                            Label = "Profesional",
+                            Scope = "cita",
+                            SortOrder = 5,
+                            Source = "Nombre del profesional de la cita"
+                        },
+                        new
+                        {
+                            Token = "[especialidad]",
+                            Example = "Ortodoncia",
+                            Fallback = "",
+                            Label = "Especialidad",
+                            Scope = "cita",
+                            SortOrder = 6,
+                            Source = "Especialidades del profesional de la cita"
+                        },
+                        new
+                        {
+                            Token = "[consultorio]",
+                            Example = "Consultorio 1",
+                            Fallback = "por confirmar",
+                            Label = "Consultorio",
+                            Scope = "cita",
+                            SortOrder = 7,
+                            Source = "Consultorio de la cita"
+                        },
+                        new
+                        {
+                            Token = "[tratamiento]",
+                            Example = "Limpieza dental",
+                            Fallback = "por confirmar",
+                            Label = "Tratamiento",
+                            Scope = "cita",
+                            SortOrder = 8,
+                            Source = "Tratamiento de la cita"
+                        },
+                        new
+                        {
+                            Token = "[fecha anterior]",
+                            Example = "10 de septiembre",
+                            Label = "Fecha anterior",
+                            Scope = "reprogramacion",
+                            SortOrder = 9,
+                            Source = "Fecha de la cita que el paciente conocía, antes del cambio"
+                        },
+                        new
+                        {
+                            Token = "[hora anterior]",
+                            Example = "3:30 pm",
+                            Label = "Hora anterior",
+                            Scope = "reprogramacion",
+                            SortOrder = 10,
+                            Source = "Hora de la cita que el paciente conocía, antes del cambio"
+                        },
+                        new
+                        {
+                            Token = "[nombre del usuario]",
+                            Example = "Ana Torres",
+                            Label = "Nombre del usuario",
+                            Scope = "personal",
+                            SortOrder = 11,
+                            Source = "Nombre de la cuenta del personal"
+                        },
+                        new
+                        {
+                            Token = "[enlace]",
+                            Example = "https://clinicapp.ec/restablecer?token=…",
+                            Label = "Enlace",
+                            Scope = "personal",
+                            SortOrder = 12,
+                            Source = "Enlace para elegir la contraseña"
+                        },
+                        new
+                        {
+                            Token = "[vigencia]",
+                            Example = "60 minutos",
+                            Label = "Vigencia",
+                            Scope = "personal",
+                            SortOrder = 13,
+                            Source = "Cuánto vale el enlace"
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.OutboundMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2142,6 +2664,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("subject");
 
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(25)
@@ -2169,6 +2695,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("SentAt")
                         .HasDatabaseName("ix_outbound_messages_sent_at");
 
+                    b.HasIndex("TemplateId")
+                        .HasDatabaseName("ix_outbound_messages_template_id");
+
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_outbound_messages_user_id");
 
@@ -2187,44 +2716,6 @@ namespace ClinicApp.Api.Data.Migrations
                             t.HasCheckConstraint("ck_outbound_messages_status", "status IN ('pendiente', 'enviada', 'fallida', 'descartada')");
 
                             t.HasCheckConstraint("ck_outbound_messages_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
-                        });
-                });
-
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationTemplate", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasColumnName("message");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<Guid?>("UpdatedByUserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("updated_by_user_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_notification_templates");
-
-                    b.HasIndex("UpdatedByUserId")
-                        .HasDatabaseName("ix_notification_templates_updated_by_user_id");
-
-                    b.ToTable("notification_templates", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("00000000-0000-7000-8000-0000000000d1"),
-                            Message = "Hola [nombre del cliente], te escribimos desde [nombre de la clínica] para recordarte tu cita del [fecha de la cita] a las [hora de la cita] con [profesional]. Si necesitas reprogramar, contáctanos con anticipación. ¡Te esperamos!",
-                            UpdatedAt = new DateTime(2026, 11, 17, 0, 0, 0, 0, DateTimeKind.Utc)
                         });
                 });
 
@@ -3400,6 +3891,39 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_stock_movements_treatment_assignments_treatment_assignment_");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("Channel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_templates_message_channels_channel");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_message_templates_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplateVariable", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageTemplate", null)
+                        .WithMany("Variables")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_template_variables_message_templates_template_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageVariable", null)
+                        .WithMany()
+                        .HasForeignKey("VariableToken")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_template_variables_message_variables_variable_token");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.OutboundMessage", b =>
                 {
                     b.HasOne("ClinicApp.Api.Modules.Appointments.Appointment", null)
@@ -3421,20 +3945,17 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_outbound_messages_patients_patient_id");
 
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_message_templates_template_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_outbound_messages_users_user_id");
-                });
-
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationTemplate", b =>
-                {
-                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
-                        .WithMany()
-                        .HasForeignKey("UpdatedByUserId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_notification_templates_users_updated_by_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Patients.Patient", b =>
@@ -3611,6 +4132,11 @@ namespace ClinicApp.Api.Data.Migrations
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.SterilizationCycle", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
+                {
+                    b.Navigation("Variables");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.Treatment", b =>

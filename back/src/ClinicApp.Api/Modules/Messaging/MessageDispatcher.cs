@@ -97,6 +97,9 @@ public class MessageDispatcher(
 
     private async Task CreateRemindersAsync(AppDbContext db, IMessagingService messaging, CancellationToken cancellationToken)
     {
+        // MSG-02, P4: si la clínica no envía recordatorios, ni se buscan las citas.
+        if (!await db.MessageTemplates.AnyAsync(template => template.Type == MessageTypes.Recordatorio && template.Active, cancellationToken)) return;
+
         var now = clock.UtcNow;
         var hours = settings.ReminderHoursBefore;
         var until = now.AddHours(hours);

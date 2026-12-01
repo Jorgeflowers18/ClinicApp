@@ -380,6 +380,8 @@ public class MessagingTests(ApiFactory api)
         Assert.True(Dispatcher.WakeSignals > wakes); // C5: no espera la vuelta de 10 s
         var message = Assert.Single(await StaffMessagesAsync(user.Id()));
         Assert.Equal(MessageTypes.RecuperacionContrasena, message.Type);
+        Assert.Equal(MessageTemplateSeed.RecuperacionEmail, message.TemplateId); // MSG-02: sale de la tabla
+        Assert.Equal("Restablecer tu contraseña de ClinicApp", message.Subject);
         Assert.Equal(user.Str("email"), message.Recipient);
         Assert.Contains("/restablecer-contrasena?token=", message.Message);
         Assert.Contains("60 minutos", message.Message);
@@ -432,6 +434,8 @@ public class MessagingTests(ApiFactory api)
         Assert.True(withEmail["passwordLink"]!["emailQueued"]!.GetValue<bool>());
         var invitation = Assert.Single(await StaffMessagesAsync(withEmail["user"].Id()));
         Assert.Equal(MessageTypes.Invitacion, invitation.Type);
+        Assert.Equal(MessageTemplateSeed.InvitacionEmail, invitation.TemplateId);
+        Assert.DoesNotContain("[", invitation.Message);
         Assert.Contains(withEmail["passwordLink"].Str("url"), invitation.Message);
         Assert.Contains("72 horas", invitation.Message);
 
@@ -473,6 +477,7 @@ public class MessagingTests(ApiFactory api)
         var admin = await api.As("admin");
         await admin.GetJson("/api/notifications?page=1&pageSize=5", HttpStatusCode.NotFound);
         await admin.GetJson("/api/notifications/summary", HttpStatusCode.NotFound);
+        await admin.GetJson("/api/notifications/template", HttpStatusCode.NotFound); // MSG-02: /api/messaging/templates
     }
 
     [Fact]

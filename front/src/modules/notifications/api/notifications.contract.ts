@@ -1,11 +1,12 @@
 import type { PageQuery, Paginated } from "@/shared/types/common"
 
 import type {
+  MessageTemplate,
+  MessageTemplateFormValues,
+  MessageTemplatesCatalog,
   NotificationChannel,
   NotificationLog,
   NotificationStatus,
-  NotificationTemplate,
-  NotificationTemplateFormValues,
   NotificationType,
 } from "../types/notification.types"
 
@@ -72,7 +73,9 @@ export interface NotificationsApi {
   getStatus(signal?: AbortSignal): Promise<MessagingStatus>
   /** Envía en el momento un mensaje de prueba (módulo `administracion`). `502` con el error del proveedor. */
   sendTest(channel: "email", to: string): Promise<{ providerMessageId: string | null }>
-  getTemplate(signal?: AbortSignal): Promise<NotificationTemplate>
-  updateTemplate(values: NotificationTemplateFormValues): Promise<NotificationTemplate>
+  /** Todas las plantillas (activas o no, editables o no), el catálogo de variables y los canales (MSG-02). */
+  getTemplates(signal?: AbortSignal): Promise<MessageTemplatesCatalog>
+  /** Guarda una plantilla editable: `400` por largo o variables, `409` si es de solo lectura. */
+  saveTemplate(id: string, values: MessageTemplateFormValues): Promise<MessageTemplate>
   getAlerts(signal?: AbortSignal): Promise<AlertsSnapshot>
 }

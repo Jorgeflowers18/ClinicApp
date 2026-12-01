@@ -94,3 +94,23 @@
 .messaging-test-form { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
 .messaging-test-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .messaging-test-form input { flex: 1 1 200px; min-width: 0; }
+
+/* Plantillas por tipo y canal (MSG-02) */
+.messaging-templates { display: grid; grid-template-columns: minmax(0,240px) minmax(0,1fr); gap: 16px 20px; align-items: start; }
+.messaging-templates > [role="alert"] { grid-column: 1 / -1; }
+.messaging-template-list { display: grid; gap: 14px; min-width: 0; }
+.messaging-template-list ul { display: grid; gap: 4px; }
+.messaging-template-list li > button { width: 100%; height: auto; min-height: 40px; padding-block: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; white-space: normal; }
+.messaging-template-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.messaging-template-badges svg { width: 11px; height: 11px; }
+.messaging-template-heading h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 15px; font-weight: 600; }
+.messaging-template-active { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.messaging-template-readonly { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--secondary); font-size: 13px; line-height: 1.5; }
+.messaging-template-readonly svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--muted-foreground); }
+.messaging-template-used { display: grid; gap: 6px; padding-left: 20px; list-style: decimal; font-size: 13px; }
+.messaging-template-used li { padding-left: 2px; }
+.messaging-template-used li > * + * { margin-left: 8px; }
+.messaging-template-used code { font-size: 12px; }
+.messaging-preview-subject { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.messaging-preview-subject span { color: var(--muted-foreground); font-weight: 400; }
+@container messaging-content (max-width:62rem) { .messaging-templates { grid-template-columns: minmax(0,1fr); } }

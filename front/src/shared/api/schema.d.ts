@@ -1225,70 +1225,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/notifications/template": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["NotificationTemplateDto"];
-                        "application/json": components["schemas"]["NotificationTemplateDto"];
-                        "text/json": components["schemas"]["NotificationTemplateDto"];
-                    };
-                };
-            };
-        };
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["NotificationTemplateRequest"];
-                    "text/json": components["schemas"]["NotificationTemplateRequest"];
-                    "application/*+json": components["schemas"]["NotificationTemplateRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["NotificationTemplateDto"];
-                        "application/json": components["schemas"]["NotificationTemplateDto"];
-                        "text/json": components["schemas"]["NotificationTemplateDto"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/messaging/messages": {
         parameters: {
             query?: never;
@@ -1405,6 +1341,88 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessageTemplatesDto"];
+                        "application/json": components["schemas"]["MessageTemplatesDto"];
+                        "text/json": components["schemas"]["MessageTemplatesDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MessageTemplateRequest"];
+                    "text/json": components["schemas"]["MessageTemplateRequest"];
+                    "application/*+json": components["schemas"]["MessageTemplateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessageTemplateDto"];
+                        "application/json": components["schemas"]["MessageTemplateDto"];
+                        "text/json": components["schemas"]["MessageTemplateDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5392,6 +5410,11 @@ export interface components {
             dose?: string;
             indication?: string;
         };
+        MessageChannelDto: {
+            code: string;
+            name: string;
+            inUse: boolean;
+        };
         MessageDto: {
             /** Format: uuid */
             id: string;
@@ -5415,6 +5438,43 @@ export interface components {
             /** Format: int32 */
             failed: number;
         };
+        MessageTemplateDto: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            channel: string;
+            name: string;
+            subject: null | string;
+            body: string;
+            editable: boolean;
+            active: boolean;
+            variables: components["schemas"]["MessageTemplateVariableDto"][];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MessageTemplateRequest: {
+            subject?: null | string;
+            body?: null | string;
+            active?: boolean;
+        };
+        MessageTemplatesDto: {
+            channels: components["schemas"]["MessageChannelDto"][];
+            variables: components["schemas"]["MessageVariableDto"][];
+            templates: components["schemas"]["MessageTemplateDto"][];
+        };
+        MessageTemplateVariableDto: {
+            /** Format: int32 */
+            position: number;
+            token: string;
+        };
+        MessageVariableDto: {
+            token: string;
+            label: string;
+            source: string;
+            example: string;
+            fallback: null | string;
+            scope: string;
+        };
         MessagingStatusDto: {
             email: components["schemas"]["ChannelStatusDto"];
             whatsApp: components["schemas"]["ChannelStatusDto"];
@@ -5432,16 +5492,6 @@ export interface components {
             quantity?: number;
             reason: string;
             expirationDate?: null | string;
-        };
-        NotificationTemplateDto: {
-            /** Format: uuid */
-            id: string;
-            message: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        NotificationTemplateRequest: {
-            message: string;
         };
         PagedResultOfEncounterListItemDto: {
             items: components["schemas"]["EncounterListItemDto"][];

@@ -4,7 +4,7 @@ import { queryClient } from "@/shared/lib/query-client"
 
 import { notificationsApi } from "./notifications.api"
 import type { NotificationLogQuery } from "./notifications.contract"
-import type { NotificationTemplateFormValues } from "../types/notification.types"
+import type { MessageTemplateFormValues, MessageTemplatesCatalog } from "../types/notification.types"
 
 export const notificationsKeys = {
   all: ["notifications"] as const,
@@ -13,7 +13,7 @@ export const notificationsKeys = {
   summary: () => [...notificationsKeys.all, "summary"] as const,
   status: () => [...notificationsKeys.all, "status"] as const,
   byAppointment: (appointmentId: string) => [...notificationsKeys.all, "appointment", appointmentId] as const,
-  template: () => [...notificationsKeys.all, "template"] as const,
+  templates: () => [...notificationsKeys.all, "templates"] as const,
 }
 
 export function useNotificationsList(query: NotificationLogQuery) {
@@ -65,19 +65,22 @@ export function useAppointmentNotifications(appointmentId: string | undefined) {
   })
 }
 
-export function useNotificationTemplate() {
+/** Las plantillas, el catálogo de variables y los canales (`GET /messaging/templates`). */
+export function useMessageTemplates() {
   return useQuery({
-    queryKey: notificationsKeys.template(),
+    queryKey: notificationsKeys.templates(),
     // Sin `signal`: es una sola lectura chica; cancelarla en el doble montaje de StrictMode solo la repite.
-    queryFn: () => notificationsApi.getTemplate(),
+    queryFn: () => notificationsApi.getTemplates(),
   })
 }
 
-export function useUpdateNotificationTemplate() {
+/** Guarda una plantilla y la reemplaza en la lista (con sus variables recalculadas por el servidor). */
+export function useSaveMessageTemplate() {
   return useMutation({
-    mutationFn: (values: NotificationTemplateFormValues) => notificationsApi.updateTemplate(values),
+    mutationFn: ({ id, values }: { id: string; values: MessageTemplateFormValues }) => notificationsApi.saveTemplate(id, values),
     onSuccess: (template) => {
-      queryClient.setQueryData(notificationsKeys.template(), template)
+      queryClient.setQueryData<MessageTemplatesCatalog>(notificationsKeys.templates(), current =>
+        current && { ...current, templates: current.templates.map(item => item.id === template.id ? template : item) })
     },
   })
 }

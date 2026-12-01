@@ -1,7 +1,6 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Messaging.Channels;
-using ClinicApp.Api.Modules.Notifications;
 using Microsoft.Extensions.Configuration;
 
 namespace ClinicApp.Api.Tests.Unit;
@@ -35,7 +34,7 @@ public class MessagingRulesTests
         // 15:00 UTC = 10:00 en Guayaquil.
         var values = TemplateRenderer.AppointmentValues("María González", "Sonrisas", new DateTime(2026, 9, 12, 15, 0, 0, DateTimeKind.Utc), "Dra. Carla Ríos", Clock);
 
-        var message = TemplateRenderer.Render(NotificationTemplate.DefaultMessage, values);
+        var message = TemplateRenderer.Render(MessageTemplateSeed.RecordatorioBody, values);
 
         Assert.Equal(
             "Hola María González, te escribimos desde Sonrisas para recordarte tu cita del 12 de septiembre a las 10:00 am con Dra. Carla Ríos. " +
@@ -63,7 +62,85 @@ public class MessagingRulesTests
 
         Assert.Equal(
             "Hola Ana, tu cita en Sonrisas cambió. Antes: 12 de septiembre a las 10:00 am. Ahora: 13 de septiembre a las 11:30 am con Dr. Paz.",
-            TemplateRenderer.Render(AppointmentTexts.Reprogramacion, values));
+            TemplateRenderer.Render(Seed(MessageTypes.Reprogramacion).Body, values));
+    }
+
+    private static MessageTemplate Seed(string type) => MessageTemplateSeed.Templates.Single(template => template.Type == type);
+
+    // ───────────── Plantillas y variables (MSG-02) ─────────────
+
+    private static readonly Dictionary<string, string> Fallbacks =
+        MessageTemplateSeed.Variables.Where(variable => variable.Fallback != null).ToDictionary(variable => variable.Token, variable => variable.Fallback!);
+
+    private static readonly Dictionary<string, string> Scopes = MessageTemplateSeed.Variables.ToDictionary(variable => variable.Token, variable => variable.Scope);
+
+    [Fact]
+    public void Sin_consultorio_ni_tratamiento_va_el_texto_de_respaldo()
+    {
+        var values = TemplateRenderer.AppointmentValues("Ana", "", new DateTime(2026, 9, 12, 15, 0, 0, DateTimeKind.Utc), "Dr. Paz", Clock, specialty: "");
+
+        Assert.Equal(
+            "Ana: consultorio por confirmar, tratamiento por confirmar, especialidad , en la clínica.",
+            TemplateRenderer.Render("[nombre del cliente]: consultorio [consultorio], tratamiento [tratamiento], especialidad [especialidad], en [nombre de la clínica].", values, Fallbacks));
+    }
+
+    [Fact]
+    public void Con_consultorio_tratamiento_y_especialidad_van_sus_nombres()
+    {
+        var values = TemplateRenderer.AppointmentValues("Ana", "Sonrisas", new DateTime(2026, 9, 12, 15, 0, 0, DateTimeKind.Utc), "Dr. Paz", Clock,
+            specialty: "Ortodoncia", room: "Consultorio 2", treatment: "Limpieza");
+
+        Assert.Equal("Consultorio 2 · Limpieza · Ortodoncia", TemplateRenderer.Render("[consultorio] · [tratamiento] · [especialidad]", values, Fallbacks));
+    }
+
+    [Fact]
+    public void Las_variantes_con_llaves_se_reemplazan_al_enviar_y_se_convierten_al_guardar()
+    {
+        var values = TemplateRenderer.AppointmentValues("Ana", "Sonrisas", new DateTime(2026, 9, 12, 15, 0, 0, DateTimeKind.Utc), "Dr. Paz", Clock);
+
+        Assert.Equal("Hola Ana, 10:00 am con Dr. Paz en Sonrisas. {sede}",
+            TemplateRenderer.Render("Hola {nombre_paciente}, {hora_cita} con {profesional} en {nombre_institucion}. {sede}", values, Fallbacks));
+        Assert.Equal("Hola [nombre del cliente], [consultorio] {sede}", TemplateVariables.Normalize("Hola {nombre_paciente}, {consultorio} {sede}"));
+    }
+
+    [Fact]
+    public void Las_posiciones_siguen_el_orden_del_asunto_y_el_cuerpo_sin_repetir()
+    {
+        var id = Guid.NewGuid();
+        var positions = TemplateVariables.Positions(id, "Tu cita en [nombre de la clínica]",
+            "Hola {nombre_paciente}, [hora de la cita]. [nombre de la clínica] y [nombre del cliente]. [inventada]", Scopes.Keys).ToList();
+
+        Assert.Equal(["[nombre de la clínica]", "[nombre del cliente]", "[hora de la cita]"], positions.Select(entry => entry.VariableToken));
+        Assert.Equal([1, 2, 3], positions.Select(entry => entry.Position));
+        Assert.All(positions, entry => Assert.Equal(id, entry.TemplateId));
+    }
+
+    [Theory]
+    [InlineData(MessageTypes.Recordatorio, "Hola [sede]", "La variable [sede] no existe. Usa las variables del editor.")]
+    [InlineData(MessageTypes.Recordatorio, "Hola {sede}", "La variable {sede} no existe. Usa las variables del editor.")]
+    [InlineData(MessageTypes.Confirmacion, "Abre [enlace]", "La variable [enlace] no se puede usar en esta plantilla.")]
+    [InlineData(MessageTypes.Recordatorio, "Antes: [fecha anterior]", "La variable [fecha anterior] no se puede usar en esta plantilla.")]
+    [InlineData(MessageTypes.Reprogramacion, "Antes: [fecha anterior], ahora [fecha de la cita] en [nombre de la clínica]", null)]
+    [InlineData(MessageTypes.Invitacion, "[nombre del usuario] en [nombre de la clínica]: [enlace]", null)]
+    [InlineData(MessageTypes.Invitacion, "[nombre del cliente]", "La variable [nombre del cliente] no se puede usar en esta plantilla.")]
+    public void Validar_variables_segun_el_catalogo_y_el_tipo(string type, string body, string? expected)
+    {
+        var issues = TemplateVariables.Validate(type, new Dictionary<string, string> { ["body"] = body }, Scopes);
+
+        if (expected is null) Assert.Empty(issues);
+        else Assert.Equal(new TemplateIssue("body", expected), Assert.Single(issues));
+    }
+
+    [Fact]
+    public void Las_plantillas_iniciales_solo_usan_variables_permitidas()
+    {
+        foreach (var template in MessageTemplateSeed.Templates)
+        {
+            var fields = new Dictionary<string, string> { ["subject"] = template.Subject ?? "", ["body"] = template.Body };
+            Assert.Empty(TemplateVariables.Validate(template.Type, fields, Scopes));
+        }
+        Assert.Equal(MessageTypes.All.Order(), MessageTemplateSeed.Templates.Select(template => template.Type).Order());
+        Assert.DoesNotContain("esperamos", Seed(MessageTypes.Cancelacion).Body, StringComparison.OrdinalIgnoreCase);
     }
 
     // ───────────── Correo ─────────────

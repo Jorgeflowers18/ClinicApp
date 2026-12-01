@@ -866,16 +866,16 @@ Content-Type: application/json
 
 { "channel": "email", "to": "prueba@clinica.com" }
 
-### Plantilla del mensaje
-GET {{api}}/notifications/template
+### Plantillas (MSG-02): todas, con el catálogo de variables y los canales
+GET {{api}}/messaging/templates
 Authorization: Bearer {{token}}
 
-### Guardar la plantilla (variables: [nombre del cliente], [nombre de la clínica], [fecha de la cita], [hora de la cita], [profesional])
-PUT {{api}}/notifications/template
+### Guardar la plantilla de confirmación por correo (las del personal responden 409)
+PUT {{api}}/messaging/templates/00000000-0000-7000-8000-0000000000e1
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "message": "Hola [nombre del cliente], tu cita en [nombre de la clínica] es el [fecha de la cita] a las [hora de la cita] con [profesional]." }
+{ "subject": "Tu cita en [nombre de la clínica]", "body": "Hola [nombre del cliente], tu cita en [nombre de la clínica] quedó agendada para el [fecha de la cita] a las [hora de la cita] con [profesional], en [consultorio].", "active": true }
 
 ### ───────────── Finanzas (admin o recepción) ─────────────
 

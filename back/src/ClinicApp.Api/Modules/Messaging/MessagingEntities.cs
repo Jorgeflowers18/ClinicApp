@@ -49,6 +49,9 @@ public class OutboundMessage
     /// <summary>Correo o teléfono usado. No se expone.</summary>
     public string Recipient { get; set; } = "";
 
+    /// <summary>La plantilla con la que se armó (MSG-02, P12). Null en los mensajes anteriores a MSG-02.</summary>
+    public Guid? TemplateId { get; set; }
+
     /// <summary>Asunto (solo correo).</summary>
     public string? Subject { get; set; }
 
@@ -160,6 +163,7 @@ public class OutboundMessageConfiguration : IEntityTypeConfiguration<OutboundMes
         builder.HasOne<User>().WithMany().HasForeignKey(message => message.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Appointment>().WithMany().HasForeignKey(message => message.AppointmentId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MessageChannel>().WithMany().HasForeignKey(message => message.Channel).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<MessageTemplate>().WithMany().HasForeignKey(message => message.TemplateId).OnDelete(DeleteBehavior.Restrict);
 
         // El mismo aviso no se repite para la misma hora de una cita (por ejemplo, un solo recordatorio). Los
         // descartados no cuentan: si la cita vuelve a su hora, su aviso se puede crear otra vez.

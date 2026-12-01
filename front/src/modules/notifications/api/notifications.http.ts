@@ -3,7 +3,7 @@ import { apiGet, apiPost, apiPut } from "@/shared/lib/http"
 import type { Paginated } from "@/shared/types/common"
 
 import type { AlertsSnapshot, MessagingStatus, NotificationsApi } from "./notifications.contract"
-import type { NotificationLog, NotificationTemplate } from "../types/notification.types"
+import type { MessageTemplate, MessageTemplatesCatalog, NotificationLog } from "../types/notification.types"
 
 /**
  * `GET /messaging/messages` responde con `IActionResult`, así que el OpenAPI no trae su forma: se declara aquí
@@ -36,8 +36,8 @@ const toLog = (dto: NotificationLogDto): NotificationLog => ({
 })
 
 export const httpNotificationsApi: NotificationsApi = {
-  // Servicio de mensajería (MSG-01): el historial vive en /messaging/messages. La plantilla sigue en
-  // /notifications/template hasta MSG-02.
+  // Servicio de mensajería: el historial vive en /messaging/messages (MSG-01) y las plantillas en
+  // /messaging/templates (MSG-02).
   async list(query, signal) {
     const page = await apiGet<Paginated<NotificationLogDto>>("/messaging/messages", { params: query, signal })
     return { ...page, items: page.items.map(toLog) }
@@ -58,11 +58,11 @@ export const httpNotificationsApi: NotificationsApi = {
     const result = await apiPost<components["schemas"]["MessagingTestResultDto"]>("/messaging/test", { channel, to })
     return { providerMessageId: result.providerMessageId ?? null }
   },
-  async getTemplate(signal) {
-    return apiGet<components["schemas"]["NotificationTemplateDto"]>("/notifications/template", { signal }) as Promise<NotificationTemplate>
+  async getTemplates(signal) {
+    return apiGet<components["schemas"]["MessageTemplatesDto"]>("/messaging/templates", { signal }) as Promise<MessageTemplatesCatalog>
   },
-  async updateTemplate(values) {
-    return apiPut<components["schemas"]["NotificationTemplateDto"]>("/notifications/template", values) as Promise<NotificationTemplate>
+  async saveTemplate(id, values) {
+    return apiPut<components["schemas"]["MessageTemplateDto"]>(`/messaging/templates/${id}`, values) as Promise<MessageTemplate>
   },
   async getAlerts(signal) {
     return apiGet<components["schemas"]["AlertsDto"]>("/alerts", { signal }) as Promise<AlertsSnapshot>

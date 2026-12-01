@@ -1,7 +1,7 @@
 # MSG-00 — Servicio de mensajería: arquitectura, endpoints y orden
 
 - **Responsable:** Jorge Flores
-- **Estado:** ✅ aprobado el 2026-11-30 (ajustado, § 8). MSG-01 implementado el 2026-11-30; MSG-02 y MSG-03 pendientes.
+- **Estado:** ✅ aprobado el 2026-11-30 (ajustado, § 8). MSG-01 implementado el 2026-11-30 y MSG-02 el 2026-12-01; MSG-03 pendiente.
 - **Alcance:** solo ClinicApp. Un único servicio envía **todos** los mensajes de la aplicación:
   - a los pacientes: confirmación, recordatorio, cambio de horario y cancelación de citas, por **WhatsApp** y **correo**;
   - al personal: recuperación de contraseña e invitación, **solo por correo** (por ahora).
@@ -10,7 +10,7 @@
 | Plan | Qué hace | Depende de |
 |---|---|---|
 | [MSG-01](./MSG-01-cola-y-correo.md) ✅ | Módulo `Messaging`: catálogo de canales, cola única, despachador, canal de correo (SMTP), aviso de cambio de horario. La recuperación de contraseña y la invitación salen por la cola. | Nada. Se puede hacer ya. |
-| [MSG-02](./MSG-02-plantillas.md) | Todas las plantillas en la base, por tipo de mensaje y canal, con las variables que usa cada una. | MSG-01 |
+| [MSG-02](./MSG-02-plantillas.md) ✅ | Todas las plantillas en la base, por tipo de mensaje y canal, con las variables que usa cada una. | MSG-01 |
 | [MSG-03](./MSG-03-whatsapp.md) | Canal de WhatsApp (API Cloud de Meta): envío con plantillas aprobadas, webhook de estados (entregado, leído, fallido), teléfonos en formato internacional y tabla de contingencia (WhatsApp → correo). | MSG-02, y la cuenta de Meta de la clínica (§ 6) |
 
 Al terminar los tres, su contenido pasa a [`estructura-base.md`](../estructura-base.md) y [`endpoints-api.md`](../endpoints-api.md) y la carpeta se borra (un commit por plan, como los ADM).
@@ -146,7 +146,7 @@ No hay endpoints para los canales, las variables ni las reglas de contingencia (
 | Método y ruta | Qué pasa | Plan |
 |---|---|---|
 | `GET /api/notifications` y `GET /api/notifications/summary` | ❌ Pasan a `/api/messaging/messages` y `/api/messaging/messages/summary`. Sin alias: el front cambia en el mismo commit. | 01 |
-| `GET /api/notifications/template` y `PUT /api/notifications/template` | ❌ Los reemplazan `/api/messaging/templates`. Siguen en su ruta hasta MSG-02, porque desaparecen ahí. | 02 |
+| `GET /api/notifications/template` y `PUT /api/notifications/template` | ❌ Los reemplazan `/api/messaging/templates` (eliminados en MSG-02). | 02 |
 
 **De los módulos que usan el servicio (fuera de `/api/messaging/`, no se migran):**
 

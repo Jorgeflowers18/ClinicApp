@@ -43,7 +43,7 @@ Los números de ítem se conservan aunque se eliminen los completados, para no r
 - **Prioridad:** Media
 - **Responsable:** por asignar
 
-Decidido el 2026-11-23: el canal de mensajes será la **API de WhatsApp**, para contactar a pacientes (confirmaciones y recordatorios de citas) y a proveedores. Por ahora no se envía nada en producción. El servicio de mensajería está en marcha (2026-11-30): MSG-01 (cola única y correo) está hecho; WhatsApp es MSG-03 ([`back/docs/servicio-mensajeria/`](../back/docs/servicio-mensajeria/MSG-00-indice.md)). Hay que elegir la cuenta (WhatsApp Business Platform) y aprobar las plantillas de mensajes.
+Decidido el 2026-11-23: el canal de mensajes será la **API de WhatsApp**, para contactar a pacientes (confirmaciones y recordatorios de citas) y a proveedores. Por ahora no se envía nada en producción. El servicio de mensajería está en marcha (2026-11-30): MSG-01 (cola única y correo) y MSG-02 (plantillas por tipo y canal) están hechos; WhatsApp es MSG-03 ([`back/docs/servicio-mensajeria/`](../back/docs/servicio-mensajeria/MSG-00-indice.md)). Hay que elegir la cuenta (WhatsApp Business Platform) y aprobar las plantillas de mensajes.
 
 ---
 

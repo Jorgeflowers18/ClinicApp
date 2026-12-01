@@ -61,7 +61,7 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `GET /inventory/items/options` | varios: `inventario`, `tratamientos`, `historia_clinica` | |
 | Lecturas de movimientos, lotes, proveedores, órdenes de compra y ciclos de esterilización | `inventario` | |
 | Escrituras de `inventory/*` | `inventario` | `admin` o `recepcion` |
-| El historial de `GET /messaging/messages` (sin `appointmentId`), `messaging/messages/summary`, `messaging/messages/:id/retry`, `messaging/status` y `notifications/template` | `mensajeria` | |
+| El historial de `GET /messaging/messages` (sin `appointmentId`), `messaging/messages/summary`, `messaging/messages/:id/retry`, `messaging/status` y `messaging/templates` | `mensajeria` | |
 | `POST /messaging/test` | `administracion` | |
 | `finance/*` | `finanzas` | |
 | `GET /reports/summary`, `GET /reports/agenda` | varios: `panel`, `reportes` | |
@@ -240,8 +240,8 @@ La respuesta tiene esta forma:
 | `POST` | `/api/messaging/messages/:id/retry` | `mensajeria` | `200` mensaje |
 | `GET` | `/api/messaging/status` | `mensajeria` | `200` |
 | `POST` | `/api/messaging/test` | `administracion` | `200` |
-| `GET` | `/api/notifications/template` | `mensajeria` | `200` |
-| `PUT` | `/api/notifications/template` | `mensajeria` | `200` |
+| `GET` | `/api/messaging/templates` | `mensajeria` | `200` |
+| `PUT` | `/api/messaging/templates/:id` | `mensajeria` | `200` plantilla |
 | `GET` | `/api/alerts` | con sesión | `200` |
 | `GET` | `/api/finance/portfolio` | `finanzas` | `200` lista |
 | `GET` | `/api/finance/treatments/:treatmentId/summary` | `finanzas` | `200` |
@@ -1178,8 +1178,8 @@ Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modul
 | `POST /api/messaging/messages/:id/retry` | `mensajeria` | `200` el mensaje, otra vez `pendiente` con los intentos en cero (sale en la siguiente vuelta). `404` si no existe o es del personal. `409` "Solo se puede reenviar un mensaje fallido."; "La cita se canceló: este aviso ya no corresponde."; "La cita cambió de horario: este aviso tiene la hora anterior."; "La cita ya empezó: el recordatorio ya no corresponde." |
 | `GET /api/messaging/status` | `mensajeria` | `200` `{ email, whatsApp }`, cada uno `{ enabled, provider, from, lastSentAt, lastError, lastErrorAt, pending }`: si el canal está configurado, el remitente, el último envío, el último error y cuántos esperan. Sin datos secretos. `whatsApp` va apagado hasta MSG-03. |
 | `POST /api/messaging/test` | `administracion` | Body `{ channel: "email", to }`. Envía **en ese momento** "Prueba de ClinicApp" a `to`, sin pasar por la cola ni quedar en el historial. `200` `{ providerMessageId }`; `502` "El proveedor de correo rechazó el envío", con el error del proveedor en `detail`; `409` `errors.channel` si el canal no está configurado (WhatsApp, por ahora); `400` `errors.to` si no es un correo. 5 por minuto por cuenta. |
-| `GET /api/notifications/template` | `mensajeria` | `200` `{ id, message, updatedAt }`: la plantilla única de confirmación, recordatorio y cancelación. MSG-02 la reemplaza por plantillas por tipo y canal. |
-| `PUT /api/notifications/template` | `mensajeria` | Body `{ message }` (10 a 1000). `200`; `400`. |
+| `GET /api/messaging/templates` | `mensajeria` | `200` `{ channels, variables, templates }` (MSG-02): **todas** las plantillas, activas o no y editables o no, para que se vea cómo se arma cada mensaje. `channels`: `[{ code, name, inUse }]`. `variables`: el catálogo, `[{ token, label, source, example, fallback, scope }]` en el orden del editor. `templates`: `[{ id, type, channel, name, subject, body, editable, active, variables: [{ position, token }], updatedAt }]`, por tipo y canal. Antes `GET /api/notifications/template` (una sola plantilla). |
+| `PUT /api/messaging/templates/:id` | `mensajeria` | Body `{ subject, body, active }` (`subject` solo en correo). `200` la plantilla guardada, con las variantes con llaves (`{nombre_paciente}`…) convertidas a corchetes y sus `variables` recalculadas en el orden en que aparecen. `400` en `subject` (correo: 3 a 150) o `body` (10 a 2000), o por una variable: "La variable [sede] no existe. Usa las variables del editor." o "La variable [enlace] no se puede usar en esta plantilla." `404` si no existe. `409` "Esta plantilla es de solo lectura." (las del personal). Antes `PUT /api/notifications/template`. |
 
 **Envío automático** (no hay endpoint para dispararlo):
 - **Avisos de citas**, en la misma transacción de la cita (la cita nunca espera al proveedor):
@@ -1190,7 +1190,8 @@ Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modul
 - **Solo si** el paciente tiene `notificationsEnabled` y un canal: por ahora, el **correo**. El SMS ya no se usa; los pacientes con solo celular no reciben nada hasta WhatsApp (MSG-03).
 - **Envío:** la tarea envía las pendientes cada 10 s (`Messaging:DispatchIntervalSeconds`), y **en el momento** en que se guarda un mensaje nuevo. Las toma de a una con `FOR UPDATE SKIP LOCKED`, así dos procesos nunca envían el mismo (`Messaging:RunDispatcher` = `false` la apaga en un proceso). Un error que puede pasar (servidor caído, `4xx` de SMTP) se reintenta a 1 y 5 minutos (`Messaging:RetryDelaysMinutes`); al tercer intento, o con un error definitivo (`5xx` de SMTP, dirección inválida), queda `fallida`, con el error y el código del proveedor guardados en la base. Un correo con enlace que vence sin enviarse queda `fallida` ("El enlace venció antes de enviarse").
 - **Contenido:** el texto completo se guarda **siempre**, también el de los correos con enlace, y ninguna fila se borra.
-- **Mensaje:** la plantilla con sus variables reemplazadas en una sola pasada (`[nombre del cliente]`, `[nombre de la clínica]`, `[fecha de la cita]` como "12 de septiembre", `[hora de la cita]` como "10:00 am", `[profesional]`; en el aviso de cambio, también `[fecha anterior]` y `[hora anterior]`). Asunto por tipo: "Tu cita en …", "Recordatorio de tu cita", "Tu cita cambió de horario", "Tu cita fue cancelada". El correo sale en texto y en HTML simple, con el nombre de la clínica arriba y el pie "Este es un mensaje automático; no respondas a este correo".
+- **Plantillas (MSG-02):** cada tipo de mensaje tiene su plantilla por canal (`message_templates`; hoy, las 6 de correo), con asunto y cuerpo. El mensaje guarda con qué plantilla se armó. Una plantilla **inactiva** no se envía (si es la del recordatorio, ni se buscan las citas). Las del personal (recuperación de contraseña e invitación) son de solo lectura y siempre activas: su texto cambia con una migración.
+- **Variables:** las del catálogo `message_variables`, reemplazadas en una sola pasada en el asunto y el cuerpo: `[nombre de la clínica]` (todas; si falta, "la clínica"); en los avisos de citas, `[nombre del cliente]`, `[fecha de la cita]` ("12 de septiembre"), `[hora de la cita]` ("10:00 am"), `[profesional]`, `[especialidad]` (vacía si falta), `[consultorio]` y `[tratamiento]` ("por confirmar" si la cita no tiene); en el aviso de cambio, `[fecha anterior]` y `[hora anterior]`; en los correos del personal, `[nombre del usuario]`, `[enlace]` y `[vigencia]` ("60 minutos", "72 horas"). Las variantes con llaves de antes (`{nombre_paciente}`, `{fecha_cita}`…) se reemplazan igual al enviar. `[sede]` no existe todavía: las citas no tienen sede. El correo sale en texto y en HTML simple, con el nombre de la clínica arriba y el pie "Este es un mensaje automático; no respondas a este correo".
 - **Configuración (`Messaging:Email:*`):** `Provider` vacío (apagado: **no se registran avisos a pacientes**, para no mostrar "cliente notificado" cuando nadie le envió nada, y los correos del personal no salen), `log` (desarrollo: el correo se escribe en el log) o `smtp` (MailKit; puerto 465 con TLS, cualquier otro con STARTTLS). Con `smtp`, la API no arranca si falta `Host`, `FromAddress`, `Username` o `Password`, y dice cuál. Variables del servidor en [`proceso-despliegue-prod.md`](../../documentacion/proceso-despliegue-prod.md).
 
 **Alertas del día (`GET /api/alerts`)**, para el centro de alertas del encabezado (reemplaza leer todos los pacientes, citas, insumos y notificaciones cada 5 minutos). "Hoy" es el día de la clínica.
@@ -1280,7 +1281,7 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | `appointments`: profesionales y consultorios | Jorge Flores | ✅ Los 7 endpoints. Estado del profesional, vacaciones y permisos (ADM-06), con 5 endpoints más. |
 | `appointments`: citas y bloqueos | Jorge Flores | ✅ Los 8 endpoints, con choques, candados y hora de la clínica |
 | `institution` | Jorge Flores | ✅ Los 4 endpoints, con sedes activas e inactivas (ADM-07) |
-| `messaging` y `notifications` | Jorge Flores | ✅ Servicio de mensajería (MSG-01): cola única, correo por SMTP, cambio de horario, correos del personal, historial, estado y prueba. La plantilla única y `GET /alerts`. ⏳ MSG-02 (plantillas por tipo y canal) y MSG-03 (WhatsApp). |
+| `messaging` y `notifications` | Jorge Flores | ✅ Servicio de mensajería (MSG-01): cola única, correo por SMTP, cambio de horario, correos del personal, historial, estado y prueba. Plantillas por tipo y canal con su catálogo de variables (MSG-02) y `GET /alerts`. ⏳ MSG-03 (WhatsApp). |
 | `finance` | Jorge Flores | ✅ Etapa A: cartera, resúmenes y pagos. ⏳ Etapa B (cuotas, seguros y factura) espera el ítem 8. |
 | `reports` | Jorge Flores | ✅ Los 5 reportes, agregados en la base |
 

@@ -37,13 +37,34 @@ test("las alertas del encabezado salen de una sola petición", async ({ page }) 
   expect(requests.filter((path) => path === "/api/patients" || path === "/api/inventory/items").length).toBe(0)
 })
 
-test("la plantilla de mensajes valida en el servidor", async () => {
+test("las plantillas por tipo validan sus variables en el servidor y las del personal son de solo lectura", async ({ page }) => {
   const api = await apiAs("admin")
-  const template = await ok(await api.get("notifications/template"))
-  const short = await api.put("notifications/template", { data: { message: "corto" } })
-  expect(short.status()).toBe(400)
-  expect((await short.json()).errors).toHaveProperty("message")
-  await ok(await api.put("notifications/template", { data: { message: template.message } }))
+  const catalog = await ok(await api.get("messaging/templates"))
+  expect(catalog.templates.map((template: { type: string }) => template.type)).toEqual(
+    ["confirmacion_cita", "recordatorio_cita", "reprogramacion_cita", "cancelacion_cita", "recuperacion_contrasena", "invitacion"])
+  const confirmation = catalog.templates[0], recovery = catalog.templates[4]
+
+  const unknown = await api.put(`messaging/templates/${confirmation.id}`, { data: { subject: confirmation.subject, body: "Hola [sede], tu cita.", active: true } })
+  expect(unknown.status()).toBe(400)
+  expect((await unknown.json()).errors.body[0]).toBe("La variable [sede] no existe. Usa las variables del editor.")
+  expect((await api.put(`messaging/templates/${recovery.id}`, { data: { subject: recovery.subject, body: recovery.body, active: true } })).status()).toBe(409)
+
+  await login(page, "admin")
+  await page.goto("/notificaciones")
+  await page.getByRole("tab", { name: "Plantillas de mensajes" }).click()
+  await expect(page.locator("#template-subject")).toHaveValue(confirmation.subject)
+  // Con una variable que no corresponde, el editor avisa antes de guardar y no llama al servidor.
+  await page.locator("#template-body").fill("Hola [enlace], tu cita está agendada.")
+  await page.getByRole("button", { name: "Guardar plantilla" }).click()
+  await expect(page.getByText("La variable [enlace] no se puede usar en esta plantilla.")).toBeVisible()
+
+  // Cambiar de plantilla con cambios sin guardar pide confirmación.
+  await page.getByRole("button", { name: /Recuperación de contraseña/ }).click()
+  await page.getByRole("button", { name: "Descartar cambios" }).click()
+  await expect(page.getByText(/Solo lectura: lleva el enlace/)).toBeVisible()
+  await expect(page.locator("#template-body")).toHaveAttribute("readonly", "")
+  await expect(page.getByRole("button", { name: "Guardar plantilla" })).toHaveCount(0)
+  expect((await ok(await api.get("messaging/templates"))).templates[0].body).toBe(confirmation.body)
 })
 
 test("los reportes leen la API y un periodo de más de 366 días se rechaza", async ({ page }) => {

@@ -2,7 +2,7 @@
 
 - **Responsable:** Jorge Flores
 - **Orden:** 2 de [`MSG-00-indice.md`](./MSG-00-indice.md).
-- **Estado:** 📝 propuesta, pendiente de aprobación (2026-11-29; ajustada el 2026-11-30).
+- **Estado:** ✅ aprobado el 2026-11-30 e implementado el 2026-12-01 (back y front), con los cambios de § 8.
 - **Depende de:** [MSG-01](./MSG-01-cola-y-correo.md).
 - **Sección del front:** Mensajería → plantillas (`notifications/components/notification-template-editor.tsx`, `notification-message-preview.tsx`, `lib/message-template.ts`, `lib/prepare-appointment-message.ts`).
 
@@ -175,3 +175,27 @@ back/tests/ClinicApp.Api.Tests/Integration/MessageTemplatesTests.cs
 - `lib/prepare-appointment-message.ts` y `notification-message-preview.tsx`: usan la plantilla del tipo que corresponde.
 - `notifications.contract.ts`, `notifications.http.ts`, `notifications.queries.ts`: `getTemplates` y `saveTemplate(id, …)`, en lugar de `getTemplate` y `updateTemplate`.
 - `npm run api:types`; se documenta en `documentacion/arquitectura-frontend.md`.
+
+## 8. Implementación
+
+**Commit:** "plantillas por tipo y canal, con su catálogo de variables (MSG-02)". Migración `20261201051021_PlantillasPorTipo`.
+
+**Cambios respecto de lo aprobado:**
+- **Posiciones (P6):** una variable que aparece dos veces cuenta una sola vez, en el lugar de su primera aparición.
+- **Validación (P7):** se informa el primer problema de cada campo. Una variante con llaves desconocida (`{sede}`) también da `400` ("La variable {sede} no existe…").
+- **Recordatorios (P4):** si la plantilla de recordatorio está inactiva, el despachador ni siquiera busca las citas. Si la de confirmación está inactiva, al reprogramar una cita que nunca la recibió no sale nada (el aviso que tocaba era una confirmación).
+- **Al enviar (P8):** una variante con llaves que no está en el catálogo (`{sede}`) queda tal cual, igual que una variable con corchetes desconocida. La migración tampoco la toca.
+- **Ids fijos:** las 6 plantillas iniciales tienen ids `00000000-0000-7000-8000-0000000000e1` a `…e6` (confirmación, recordatorio, cambio de horario, cancelación, recuperación, invitación).
+- **Migración:** se comprobó en `clinicapp_migcheck` (copia de la base de desarrollo, borrada después) con un texto propio en la plantilla vieja que usaba variantes con llaves: al aplicar quedó en el recordatorio con corchetes y sus variables en orden; al revertir volvió a `notification_templates`; al volver a aplicar, igual.
+- **Archivos:** `StaffMessages.cs` (con `AppointmentTexts`) se borró. `ChannelSelector` vive en `MessagingService.cs` y no cambió: la plantilla se busca después de elegir el canal.
+- **Front:**
+  - el editor es una lista de plantillas (avisos a pacientes y correos al personal) y, al lado, la elegida con su asunto, su mensaje, "Enviar este mensaje", las variables que admite, las que usa (en orden, con su origen y su texto de respaldo) y la vista previa. Cambiar de plantilla con cambios sin guardar pide confirmación;
+  - el editor revisa las variables con las mismas reglas que el servidor antes de guardar;
+  - la vista previa con una cita existente (y el enlace manual de WhatsApp) solo aparece en los avisos de citas;
+  - la fecha y la hora de la vista previa usan el formato del servidor ("12 de septiembre", "10:00 am"; antes llevaban el año y la hora de 24 h);
+  - la demostración guarda las plantillas por organización (`lib/message-template-defaults.ts`); su plantilla única anterior pasa al recordatorio;
+  - E2E: `tests/admin.spec.ts` prueba `/messaging/templates` (`400` y `409`) y el editor (aviso de variable, confirmación al cambiar de plantilla, solo lectura).
+
+**Pruebas:** back 498 (`MessageTemplatesTests` nueva; casos nuevos en `MessagingRulesTests` y `MessagingTests`; `NotificationsTests` se borró). Front: `tsc`, lint y 57 unitarias. E2E: todas, salvo las 3 fallas conocidas de `administration.spec.ts`.
+
+**Detalle vigente:** [`endpoints-api.md` § 12](../endpoints-api.md) y [`estructura-base.md` § 13](../estructura-base.md).

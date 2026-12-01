@@ -1,7 +1,6 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Appointments;
-using ClinicApp.Api.Modules.Notifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicApp.Api.Modules.Messaging;
@@ -48,7 +47,6 @@ public sealed class MessagingService(
     AppDbContext db, ClinicClock clock, MessagingSettings settings, MessageDispatcher dispatcher, ILogger<MessagingService> logger)
     : IMessagingService
 {
-    private const string DefaultClinicName = "la clínica";
     private bool _wakeOnSave;
 
     public Task<OutboundMessage?> EnqueueAsync(MessageRequest request, CancellationToken cancellationToken) => request switch
@@ -76,6 +74,9 @@ public sealed class MessagingService(
 
         if (ChannelSelector.ForPatient(settings, patient.Phone, patient.Email) is not { } destination) return null;
 
+        // MSG-02, P4: una plantilla inactiva no se envía.
+        if (await TemplateAsync(request.Type, destination.Channel, cancellationToken) is not { } template) return null;
+
         // El mismo aviso para la misma hora de la cita ya existe (por ejemplo, un recordatorio fallido): no se repite.
         // Los que se descartan en esta misma operación todavía figuran pendientes en la base, y no cuentan.
         var discardedNow = db.ChangeTracker.Entries<OutboundMessage>()
@@ -88,15 +89,18 @@ public sealed class MessagingService(
         }
 
         var professional = await db.Professionals.AsNoTracking()
-            .Where(entry => entry.Id == appointment.ProfessionalId).Select(entry => entry.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
-        var clinic = await ClinicNameAsync(cancellationToken) ?? DefaultClinicName;
-        var template = request.Type == MessageTypes.Reprogramacion
-            ? AppointmentTexts.Reprogramacion
-            : await db.NotificationTemplates.AsNoTracking().Select(entry => entry.Message).FirstOrDefaultAsync(cancellationToken)
-                ?? NotificationTemplate.DefaultMessage;
+            .Where(entry => entry.Id == appointment.ProfessionalId).Select(entry => new { entry.Name, entry.Specialty })
+            .FirstOrDefaultAsync(cancellationToken);
+        var room = appointment.RoomId is { } roomId
+            ? await db.Rooms.AsNoTracking().Where(entry => entry.Id == roomId).Select(entry => entry.Name).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        var treatment = appointment.TreatmentId is { } treatmentId
+            ? await db.Treatments.AsNoTracking().Where(entry => entry.Id == treatmentId).Select(entry => entry.Name).FirstOrDefaultAsync(cancellationToken)
+            : null;
 
         var values = TemplateRenderer.AppointmentValues(
-            $"{patient.FirstName} {patient.LastName}".Trim(), clinic, appointment.Start, professional, clock, request.PreviousStart);
+            $"{patient.FirstName} {patient.LastName}".Trim(), await ClinicNameAsync(cancellationToken) ?? "", appointment.Start,
+            professional?.Name ?? "", clock, request.PreviousStart, professional?.Specialty, room, treatment);
 
         return Add(new OutboundMessage
         {
@@ -106,17 +110,17 @@ public sealed class MessagingService(
             Type = request.Type,
             Channel = destination.Channel,
             Recipient = destination.Recipient,
-            Subject = TemplateRenderer.Render(AppointmentTexts.SubjectFor(request.Type), values),
-            Message = TemplateRenderer.Render(template, values),
+            TemplateId = template.Template.Id,
+            Subject = template.Template.Subject is { } subject ? TemplateRenderer.Render(subject, values, template.Fallbacks) : null,
+            Message = TemplateRenderer.Render(template.Template.Body, values, template.Fallbacks),
         });
     }
 
     private async Task<OutboundMessage?> EnqueueStaffAsync(StaffEmailRequest request, CancellationToken cancellationToken)
     {
-        var text = StaffMessages.For(request.Type);
         if (!settings.Email.Enabled)
         {
-            logger.LogWarning("No hay proveedor de correo configurado (Messaging:Email:Provider): no se envió el correo \"{Subject}\".", text.Subject);
+            logger.LogWarning("No hay proveedor de correo configurado (Messaging:Email:Provider): no se envió el correo {Type}.", request.Type);
             return null;
         }
 
@@ -125,10 +129,16 @@ public sealed class MessagingService(
             .FirstOrDefaultAsync(cancellationToken);
         if (user is null || ChannelSelector.ForStaff(settings, user.Email) is not { } destination) return null;
 
+        if (await TemplateAsync(request.Type, destination.Channel, cancellationToken) is not { } template)
+        {
+            logger.LogError("No existe la plantilla {Type} por {Channel}: no se envió el correo.", request.Type, destination.Channel);
+            return null;
+        }
+
         var values = new Dictionary<string, string>
         {
             [TemplateRenderer.UserName] = user.Name,
-            [TemplateRenderer.ClinicName] = await ClinicNameAsync(cancellationToken) ?? DefaultClinicName,
+            [TemplateRenderer.ClinicName] = await ClinicNameAsync(cancellationToken) ?? "",
             [TemplateRenderer.Link] = request.Link,
             [TemplateRenderer.Validity] = TemplateRenderer.FormatDuration(request.LinkLifetime),
         };
@@ -139,10 +149,30 @@ public sealed class MessagingService(
             Type = request.Type,
             Channel = destination.Channel,
             Recipient = destination.Recipient,
-            Subject = TemplateRenderer.Render(text.Subject, values),
-            Message = TemplateRenderer.Render(text.Body, values),
+            TemplateId = template.Template.Id,
+            Subject = template.Template.Subject is { } subject ? TemplateRenderer.Render(subject, values, template.Fallbacks) : null,
+            Message = TemplateRenderer.Render(template.Template.Body, values, template.Fallbacks),
             ExpiresAt = request.LinkExpiresAt,
         });
+    }
+
+    private sealed record LoadedTemplate(MessageTemplate Template, IReadOnlyDictionary<string, string> Fallbacks);
+
+    /// <summary>La plantilla activa del tipo y canal, con los textos de respaldo de sus variables; <c>null</c> si no hay.</summary>
+    private async Task<LoadedTemplate?> TemplateAsync(string type, string channel, CancellationToken cancellationToken)
+    {
+        var template = await db.MessageTemplates.AsNoTracking()
+            .FirstOrDefaultAsync(entry => entry.Type == type && entry.Channel == channel, cancellationToken);
+        if (template is null || !template.Active)
+        {
+            logger.LogInformation("No se registró el mensaje {Type} por {Channel}: la plantilla no existe o está inactiva.", type, channel);
+            return null;
+        }
+
+        var fallbacks = await db.MessageVariables.AsNoTracking()
+            .Where(variable => variable.Fallback != null)
+            .ToDictionaryAsync(variable => variable.Token, variable => variable.Fallback!, cancellationToken);
+        return new LoadedTemplate(template, fallbacks);
     }
 
     public async Task<List<OutboundMessage>> DiscardPendingAsync(Guid appointmentId, string reason, CancellationToken cancellationToken)

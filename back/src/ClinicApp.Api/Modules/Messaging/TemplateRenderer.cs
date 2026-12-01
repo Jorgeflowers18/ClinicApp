@@ -1,38 +1,53 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using ClinicApp.Api.Common;
 
 namespace ClinicApp.Api.Modules.Messaging;
 
 /// <summary>
 /// Arma el texto reemplazando las variables de la plantilla (<c>[nombre del cliente]</c>…). Fecha y hora en la zona
-/// horaria de la clínica: "12 de septiembre" y "10:00 am".
+/// horaria de la clínica: "12 de septiembre" y "10:00 am". Las variables y su texto de respaldo están en
+/// <c>message_variables</c> (MSG-02, P5).
 /// </summary>
 public static class TemplateRenderer
 {
     private static readonly CultureInfo Spanish = CultureInfo.GetCultureInfo("es-EC");
 
-    // Una sola pasada: un valor (por ejemplo, el nombre de un paciente) nunca se interpreta como otra variable.
-    private static readonly Regex Variables = new(@"\[[^\[\]\r\n]+\]", RegexOptions.Compiled);
-
-    public const string PatientName = "[nombre del cliente]";
     public const string ClinicName = "[nombre de la clínica]";
+    public const string PatientName = "[nombre del cliente]";
     public const string AppointmentDate = "[fecha de la cita]";
     public const string AppointmentTime = "[hora de la cita]";
     public const string Professional = "[profesional]";
+    public const string Specialty = "[especialidad]";
+    public const string Room = "[consultorio]";
+    public const string Treatment = "[tratamiento]";
     public const string PreviousDate = "[fecha anterior]";
     public const string PreviousTime = "[hora anterior]";
     public const string UserName = "[nombre del usuario]";
     public const string Link = "[enlace]";
     public const string Validity = "[vigencia]";
 
-    /// <summary>Reemplaza las variables que tienen valor; las desconocidas quedan tal cual.</summary>
-    public static string Render(string template, IReadOnlyDictionary<string, string> values) =>
-        Variables.Replace(template, match => values.TryGetValue(match.Value, out var value) ? value : match.Value);
+    /// <summary>
+    /// Reemplaza cada variable, en una sola pasada (un valor nunca se interpreta como otra variable). Las variantes
+    /// con llaves (MSG-02, P8) valen igual que su forma con corchetes. Si el valor falta o está vacío, va el texto de
+    /// respaldo de <paramref name="fallbacks"/>; una variable sin valor ni respaldo queda tal cual.
+    /// </summary>
+    public static string Render(string template, IReadOnlyDictionary<string, string> values, IReadOnlyDictionary<string, string>? fallbacks = null) =>
+        TemplateVariables.Pattern.Replace(template, match =>
+        {
+            var token = TemplateVariables.Canonical(match.Value);
+            var hasValue = values.TryGetValue(token, out var value);
+            if (hasValue && !string.IsNullOrWhiteSpace(value)) return value!;
+            if (fallbacks?.TryGetValue(token, out var fallback) == true) return fallback;
+            return hasValue ? value! : match.Value;
+        });
 
-    /// <summary>Los valores de una cita. Con <paramref name="previousStartUtc"/>, también la fecha y hora anteriores.</summary>
+    /// <summary>
+    /// Los valores de una cita. Con <paramref name="previousStartUtc"/>, también la fecha y hora anteriores. La
+    /// especialidad, el consultorio y el tratamiento pueden faltar: se usa su texto de respaldo.
+    /// </summary>
     public static Dictionary<string, string> AppointmentValues(
-        string patientName, string clinicName, DateTime startUtc, string professionalName, ClinicClock clock, DateTime? previousStartUtc = null)
+        string patientName, string clinicName, DateTime startUtc, string professionalName, ClinicClock clock, DateTime? previousStartUtc = null,
+        string? specialty = null, string? room = null, string? treatment = null)
     {
         var start = clock.ToLocal(startUtc);
         var values = new Dictionary<string, string>
@@ -42,6 +57,9 @@ public static class TemplateRenderer
             [AppointmentDate] = FormatDate(start),
             [AppointmentTime] = FormatTime(start),
             [Professional] = professionalName,
+            [Specialty] = specialty ?? "",
+            [Room] = room ?? "",
+            [Treatment] = treatment ?? "",
         };
         if (previousStartUtc is { } previousUtc)
         {

@@ -717,16 +717,7 @@ Una sede con personal asignado no se borra (`staff_branch_assignments`, restrict
 
 ## 13. Módulos `notifications` y `messaging` (servicio de mensajería)
 
-### `notification_templates` (una fila)
-
-| Columna | Tipo | Nulo | Reglas |
-|---|---|---|---|
-| `id` | `uuid` PK | | Fijo. La migración inserta la plantilla predeterminada del mock. |
-| `message` | `varchar(1000)` | | 10 a 1000, con variables como `[nombre del cliente]` |
-| `updated_at` | `timestamptz` | | |
-| `updated_by_user_id` | `uuid` FK → `users` (set null) | sí | |
-
-**Sale con MSG-02**, que la reemplaza por plantillas por tipo y canal.
+El módulo `notifications` ya no tiene tablas: solo `GET /alerts`. La plantilla única (`notification_templates`) se reemplazó por `message_templates` (MSG-02).
 
 **Servicio de mensajería (`messaging`).** Un solo servicio envía todos los mensajes de la aplicación (planes en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md)). **Fuera de `Modules/Messaging` nadie lee ni escribe estas tablas**: las alertas y los reportes le piden los datos a `IMessagingService`, así el servicio se puede separar después.
 
@@ -755,6 +746,7 @@ La llena la migración. Que un canal esté configurado lo dice `Messaging:*`, no
 | `channel` | `varchar(10)` FK → `message_channels` (restrict) | | Índice |
 | `status` | `varchar(10)` | | `pendiente` (en la cola), `enviada`, `fallida`, `descartada` (la cita se canceló o se reprogramó antes del envío) (`CHECK`). Índice `(status, next_attempt_at)`: la cola. |
 | `recipient` | `varchar(254)` | | Correo o teléfono usado. No se expone. |
+| `template_id` | `uuid` FK → `message_templates` (restrict) | sí | La plantilla con la que se armó (MSG-02). Null en los mensajes anteriores. Índice. |
 | `subject` | `varchar(200)` | sí | Asunto (correo) |
 | `message` | `varchar(2000)` | | El texto completo, tal como salió. **Se guarda siempre**, también en los correos con enlace. |
 | `expires_at` | `timestamptz` | sí | Solo en los correos con enlace: si vence sin enviarse, queda `fallida` |
@@ -765,6 +757,45 @@ La llena la migración. Que un canal esté configurado lo dice `Messaging:*`, no
 | `error` | `varchar(500)` | sí | Motivo de la falla, o por qué se descartó |
 | `created_at` | `timestamptz` | | |
 | `sent_at` | `timestamptz` | sí | Cuándo terminó (enviado, fallido o descartado). Índice (orden y filtro del historial). |
+
+### `message_templates` (una por tipo y canal)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | Fijo en las iniciales (`…00e1` a `…00e6`) |
+| `type` | `varchar(25)` | | Los 6 tipos de `outbound_messages` (`CHECK`) |
+| `channel` | `varchar(10)` FK → `message_channels` (restrict) | | **Canal por el que se usa la plantilla.** Único `(type, channel)`. |
+| `name` | `varchar(80)` | | Para el front: "Confirmación de cita · Correo" |
+| `subject` | `varchar(150)` | sí | Asunto. Obligatorio en correo (check `ck_message_templates_subject`). |
+| `body` | `varchar(2000)` | | Texto con variables (`[nombre del cliente]`…) |
+| `editable` | `boolean` | | `false` en las del personal (recuperación de contraseña, invitación): su texto cambia con una migración |
+| `active` | `boolean` | | Una inactiva no se envía. Check `ck_message_templates_active`: `editable OR active` (las de solo lectura siempre activas). |
+| `updated_at` | `timestamptz` | | |
+| `updated_by_user_id` | `uuid` FK → `users` (set null) | sí | Índice |
+
+La migración crea las 6 de correo (las 4 de citas y las 2 del personal). La de recordatorio recibió el texto que tenía la clínica en `notification_templates`. MSG-03 agrega las de WhatsApp.
+
+### `message_variables` (catálogo, sin CRUD)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `token` | `varchar(40)` PK | | Con corchetes: `[nombre del cliente]` |
+| `label` | `varchar(60)` | | "Nombre del cliente" |
+| `source` | `varchar(200)` | | De dónde sale el valor |
+| `example` | `varchar(100)` | | Para la vista previa |
+| `fallback` | `varchar(60)` | sí | Qué se envía si falta el dato ("la clínica", "por confirmar", `""`); null: el dato siempre existe |
+| `scope` | `varchar(15)` | | `cita` (las 4 de citas), `reprogramacion` (solo el aviso de cambio), `personal` (las 2 del personal) o `todas` (`CHECK`) |
+| `sort_order` | `integer` | | Orden en el editor |
+
+La llena la migración con 13 variables. El servidor sabe resolver exactamente esas: una que no esté aquí (por ejemplo `[sede]`) no se puede guardar en una plantilla.
+
+### `message_template_variables`
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `template_id` | `uuid` FK → `message_templates` (cascade) | | PK `(template_id, position)` |
+| `position` | `integer` | | 1, 2, 3…: en correo, el orden en que aparecen en el asunto y el cuerpo (sin repetir); se recalcula al guardar. En WhatsApp será el `{{n}}`. |
+| `variable_token` | `varchar(40)` FK → `message_variables` (restrict) | | Índice |
 
 **Envío:** el mensaje se guarda `pendiente` en la transacción de quien lo pide (patrón *outbox*) y lo envía la tarea `MessageDispatcher`, en el momento (la despiertan `SavedChanges` y el interceptor de transacciones) o cada 10 s. Toma las pendientes de a una con `FOR UPDATE SKIP LOCKED` y las entrega al canal (`IMessageChannel`: `EmailChannel` por SMTP con MailKit, o `LogEmailChannel` en desarrollo). **Ninguna fila se borra.**
 
@@ -820,6 +851,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `20261129143608_AusenciasProfesionales` | `professionals.status` (llenado desde `active`, que pasa a columna generada: se borra y se vuelve a crear, porque PostgreSQL no la convierte con `ALTER`) y `professional_absences` |
 | `20261129183828_SedesActivas` | `institution_branches.active` (las sedes existentes quedan activas) y el check de la principal |
 | `20261201013436_ColaMensajes` | MSG-01: `message_channels` (con sus 3 canales) y `outbound_messages`, que reemplaza a `notification_logs` **copiando sus filas** (`appointment_start` sale de la cita y `next_attempt_at` de `created_at`). `Down` devuelve a `notification_logs` las filas que caben en ella. |
+| `20261201051021_PlantillasPorTipo` | MSG-02: `message_templates` (las 6 de correo), `message_variables` (13 variables), `message_template_variables` y `outbound_messages.template_id`. El texto de `notification_templates` pasa a la plantilla de recordatorio (con las variantes con llaves convertidas a corchetes) y la tabla se borra. `Down` la recrea con ese texto. |
 
 Para crear o actualizar la base local: `dotnet ef database update --project src/ClinicApp.Api` (desde `back/`). Antes de aplicar una migración nueva, se revisa su SQL con `dotnet ef migrations script <anterior> <nueva> --project src/ClinicApp.Api`.
 

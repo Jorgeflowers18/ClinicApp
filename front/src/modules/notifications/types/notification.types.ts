@@ -42,37 +42,85 @@ export interface NotificationLog {
   message?: string
 }
 
-/** Variables que el usuario puede insertar en la plantilla; se reemplazan por el valor real al enviar la notificación. */
-export interface NotificationVariable {
+/** Tipos de plantilla (MSG-02): los cuatro avisos de citas y los dos correos del personal. */
+export const messageTemplateTypes = [...notificationTypes, "recuperacion_contrasena", "invitacion"] as const
+export type MessageTemplateType = (typeof messageTemplateTypes)[number]
+
+export const messageTemplateTypeLabels: Record<MessageTemplateType, string> = {
+  ...notificationTypeLabels,
+  recuperacion_contrasena: "Recuperación de contraseña",
+  invitacion: "Invitación al personal",
+}
+
+/** Cuándo se envía cada tipo; lo muestra el editor. */
+export const messageTemplateTypeHints: Record<MessageTemplateType, string> = {
+  confirmacion_cita: "Se envía al agendar la cita.",
+  recordatorio_cita: "Se envía 24 horas antes de la cita. Si se agendó con menos anticipación, basta la confirmación.",
+  reprogramacion_cita: "Se envía cuando cambia la fecha, la hora o el profesional de una cita.",
+  cancelacion_cita: "Se envía al cancelar la cita.",
+  recuperacion_contrasena: "Se envía al personal que pide restablecer su contraseña.",
+  invitacion: "Se envía al crear una cuenta, o al pedir un enlace nuevo para quien todavía no eligió su contraseña.",
+}
+
+/** En qué plantillas se puede usar una variable: `cita` (las 4 de citas), `reprogramacion`, `personal` o `todas`. */
+export type MessageVariableScope = "cita" | "reprogramacion" | "personal" | "todas"
+
+/** Una variable del catálogo (`message_variables`). En modo real la trae `GET /messaging/templates`. */
+export interface MessageVariable {
   token: string
   label: string
+  /** De dónde sale el valor. */
+  source: string
   example: string
+  /** Qué se envía si falta el dato; `null`: el dato siempre existe. */
+  fallback: string | null
+  scope: MessageVariableScope
 }
 
-export const notificationVariables: NotificationVariable[] = [
-  { token: "[nombre del cliente]", label: "Nombre del cliente", example: "María González" },
-  { token: "[nombre de la clínica]", label: "Nombre de la clínica", example: "" },
-  { token: "[fecha de la cita]", label: "Fecha de la cita", example: "12 de septiembre" },
-  { token: "[hora de la cita]", label: "Hora de la cita", example: "10:00 am" },
-  { token: "[profesional]", label: "Profesional", example: "Dra. Carla Ríos" },
-  { token: "{nombre_paciente}", label: "Paciente", example: "Paciente de ejemplo" },
-  { token: "{nombre_institucion}", label: "Institución", example: "" },
-  { token: "{fecha_cita}", label: "Fecha", example: "25 de noviembre" },
-  { token: "{hora_cita}", label: "Hora", example: "10:00" },
-  { token: "{profesional}", label: "Profesional", example: "Profesional de ejemplo" },
-  { token: "{especialidad}", label: "Especialidad", example: "Odontología general" },
-  { token: "{tratamiento}", label: "Tratamiento", example: "Control general" },
-  { token: "{consultorio}", label: "Consultorio", example: "Consultorio de ejemplo" },
-  { token: "{sede}", label: "Sede", example: "Sede de ejemplo" },
-]
+export interface MessageChannelInfo {
+  code: string
+  name: string
+  /** `false` en `sms`: solo existe por el historial. */
+  inUse: boolean
+}
 
-export const notificationTemplateSchema = z.object({
-  message: z.string().min(10, "El mensaje debe tener al menos 10 caracteres"),
-})
-
-export type NotificationTemplateFormValues = z.infer<typeof notificationTemplateSchema>
-
-export interface NotificationTemplate extends NotificationTemplateFormValues {
+/** Una plantilla de un tipo de mensaje para un canal. */
+export interface MessageTemplate {
   id: string
+  type: MessageTemplateType
+  channel: string
+  name: string
+  /** Solo en correo. */
+  subject: string | null
+  body: string
+  /** `false` en las del personal: se ven, pero no se editan. */
+  editable: boolean
+  /** Una inactiva no se envía. */
+  active: boolean
+  /** Las variables que usa, en orden (las recalcula el servidor al guardar). */
+  variables: Array<{ position: number; token: string }>
   updatedAt: string
 }
+
+export interface MessageTemplatesCatalog {
+  channels: MessageChannelInfo[]
+  variables: MessageVariable[]
+  templates: MessageTemplate[]
+}
+
+export const messageTemplateLimits = { subject: { min: 3, max: 150 }, body: { min: 10, max: 2000 } } as const
+
+const between = (field: "subject" | "body", label: string) => {
+  const { min, max } = messageTemplateLimits[field]
+  const message = `${label} debe tener entre ${min} y ${max} caracteres.`
+  return z.string().trim().min(min, message).max(max, message)
+}
+
+/** El asunto solo se valida en correo (`requiresSubject`). */
+export const messageTemplateSchema = (requiresSubject: boolean) => z.object({
+  subject: requiresSubject ? between("subject", "El asunto") : z.string(),
+  body: between("body", "El mensaje"),
+  active: z.boolean(),
+})
+
+export type MessageTemplateFormValues = z.infer<ReturnType<typeof messageTemplateSchema>>

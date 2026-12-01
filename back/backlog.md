@@ -199,16 +199,16 @@ Implementado en `back/src/ClinicApp.Api/Modules/Reports/`. Query `from`/`to` en 
 
 ## `notifications` y servicio de mensajería (`messaging`)
 
-Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/Notifications/` (plantilla única y alertas). Planes en [`docs/servicio-mensajeria/`](./docs/servicio-mensajeria/MSG-00-indice.md). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 12.
+Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/Notifications/` (alertas). Planes en [`docs/servicio-mensajeria/`](./docs/servicio-mensajeria/MSG-00-indice.md). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 12.
 
 - [x] Historial: `GET /messaging/messages` (antes `/notifications`; `search`, fechas, canal, estado, tipo e `id`), con `?appointmentId=` abierto a los tres roles, y `GET /messaging/messages/summary`.
-- [x] `GET /notifications/template` y `PUT /notifications/template` (body: `{ message }`, 10 a 1000) — `admin` y `recepcion`. La migración crea la plantilla predeterminada del mock.
+- [x] **Plantillas (MSG-02, 2026-12-01):** `GET /messaging/templates` y `PUT /messaging/templates/:id` (antes la plantilla única de `/notifications/template`): una por tipo y canal, con el catálogo de variables y las que usa cada una; las del personal, de solo lectura; una inactiva no se envía.
 - [x] **Disparo automático** (`IAppointmentEvents` → `AppointmentMessages`, en la transacción de la cita): confirmación al crear, aviso de cambio de horario al cambiar la fecha, la hora o el profesional (MSG-01), cancelación al cancelar. Los pendientes que ya no corresponden quedan `descartada`, sin borrarse.
 - [x] **Recordatorios (`recordatorio_cita`):** `MessageDispatcher` crea uno por cita que empieza en las próximas 24 h, salvo que se haya agendado o reprogramado cuando faltaba menos. Envía en el momento y cada 10 s, con reintentos a 1 y 5 minutos.
 - [x] **Servicio de mensajería (MSG-01, 2026-11-30):** cola única `outbound_messages` (también los correos del personal), canal de correo por SMTP, contenido guardado siempre, reenviar un fallido, estado del servicio y envío de prueba.
 - [x] `GET /api/alerts` (citas y cumpleaños de hoy; stock crítico y envíos fallidos para admin y recepción) y `patientName` y `message` en el historial.
 - [ ] **Configurar el correo en el servidor:** la clínica elige el proveedor SMTP y el remitente, y se cargan `EMAIL_PROVIDER`, `SMTP_*` y los registros SPF, DKIM y DMARC. **Hasta entonces, en producción no se registran avisos a pacientes.**
-- [ ] **MSG-02:** plantillas por tipo de mensaje y canal (hoy la cancelación sale con el texto del recordatorio), con sus variables en la base.
+- [ ] **`[sede]` en las plantillas:** cuando las citas tengan sede (agenda por sede), agregar la variable al catálogo con una migración.
 - [ ] **MSG-03:** WhatsApp (API Cloud de Meta) y la contingencia por correo. El 92 % de los pacientes tiene celular y solo el 4 % tiene correo: hasta MSG-03 casi nadie recibe avisos de citas.
 
 ## `finance`
