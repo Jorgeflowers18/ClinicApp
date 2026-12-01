@@ -110,7 +110,7 @@ builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<AvailabilityService>();
 builder.Services.AddScoped<IAppointmentEvents, AppointmentMessages>();
 
-// Servicio de mensajería (back/docs/servicio-mensajeria): una sola cola para todos los mensajes, y un canal por
+// Servicio de mensajería (docs/estructura-base.md § 13): una sola cola para todos los mensajes, y un canal por
 // proveedor configurado (Messaging:Email:Provider: vacío, "log" o "smtp"; Messaging:WhatsApp:Provider: vacío, "log"
 // o "cloud"). Sin canal no se registran los avisos a pacientes. La tarea en segundo plano envía las pendientes, crea
 // los recordatorios y sincroniza las plantillas de WhatsApp una vez al día.

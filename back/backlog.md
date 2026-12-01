@@ -41,7 +41,7 @@ Implementado en `back/src/ClinicApp.Api/Modules/Auth/`. Sesión: el `accessToken
   - [x] **Envío por correo** (MSG-01, 2026-11-30): sale por la cola del servicio de mensajería, por SMTP. Falta que la clínica elija el proveedor y se configure en el servidor (`EMAIL_PROVIDER=smtp`, ver `documentacion/proceso-despliegue-prod.md` § 3.3).
 - [x] `POST /auth/access-requests` (body: `{ email, fullName, institution, message }`) — guarda la solicitud en `access_requests` con estado `pendiente` (`202`).
   - [x] Revisión de solicitudes (2026-11-28): `GET /access-requests`, `PATCH /access-requests/:id/status` y `POST /access-requests/:id/link`, y crear la cuenta desde la solicitud con `POST /users` (`accessRequestId`). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 4.
-  - [ ] **Avisar a los admins de una solicitud nueva:** depende del proveedor de correo, o de una alerta en el centro de notificaciones.
+  - [ ] **Avisar a los admins de una solicitud nueva:** por correo (el servicio de mensajería ya lo permite: un tipo de mensaje nuevo, con su plantilla) o con una alerta en el centro de notificaciones.
   - [ ] **Datos de las solicitudes rechazadas:** hoy se conservan. Decidir si se borran solas después de N días (protección de datos).
 - [x] **Gestión de usuarios** (2026-11-28 y 29): `/users` (con nombre de usuario y estados de cuenta), roles de acceso por módulos aplicados por el servidor (`/access-roles`) y la ficha del personal (`/staff`). `UserSeeder` sigue creando en desarrollo las tres cuentas del modo mock si la tabla está vacía, y en cualquier entorno un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
   - [x] **Enviar por correo el enlace de invitación** (MSG-01): `sendEmail` en `POST /users` y `POST /users/:id/password-link`; el enlace se sigue devolviendo al admin.
@@ -199,7 +199,7 @@ Implementado en `back/src/ClinicApp.Api/Modules/Reports/`. Query `from`/`to` en 
 
 ## `notifications` y servicio de mensajería (`messaging`)
 
-Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/Notifications/` (alertas). Planes en [`docs/servicio-mensajeria/`](./docs/servicio-mensajeria/MSG-00-indice.md). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 12.
+Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/Notifications/` (alertas), con los planes MSG-01 a MSG-03 (ya borrados). Detalle en [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 12 y [`docs/estructura-base.md`](./docs/estructura-base.md) § 13; configuración en el servidor en [`documentacion/proceso-despliegue-prod.md`](../documentacion/proceso-despliegue-prod.md) § 3.3.
 
 - [x] Historial: `GET /messaging/messages` (antes `/notifications`; `search`, fechas, canal, estado, tipo e `id`), con `?appointmentId=` abierto a los tres roles, y `GET /messaging/messages/summary`.
 - [x] **Plantillas (MSG-02, 2026-12-01):** `GET /messaging/templates` y `PUT /messaging/templates/:id` (antes la plantilla única de `/notifications/template`): una por tipo y canal, con el catálogo de variables y las que usa cada una; las del personal, de solo lectura; una inactiva no se envía.
@@ -210,8 +210,18 @@ Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/
 - [ ] **Configurar el correo en el servidor:** la clínica elige el proveedor SMTP y el remitente, y se cargan `EMAIL_PROVIDER`, `SMTP_*` y los registros SPF, DKIM y DMARC. **Hasta entonces, en producción no se registran avisos a pacientes.**
 - [ ] **`[sede]` en las plantillas:** cuando las citas tengan sede (agenda por sede), agregar la variable al catálogo con una migración.
 - [x] **WhatsApp (MSG-03, 2026-12-01):** canal por la API Cloud de Meta con las plantillas aprobadas, webhook de estados (entregado, leído, fallido), sincronización de plantillas, contingencia por correo (`message_contingency_rules`), consentimiento del paciente y resumen por canal.
-- [ ] **Configurar WhatsApp en el servidor:** la clínica crea la cuenta de Meta, el número, el token del usuario del sistema y las 4 plantillas, y se cargan `WHATSAPP_*` (pasos en `documentacion/proceso-despliegue-prod.md` § 3.4). **La clínica debe confirmar** que su ficha de registro incluye el consentimiento para recibir avisos por WhatsApp o correo (MSG-03, W6). El 92 % de los pacientes tiene celular y solo el 4 % tiene correo.
-- [ ] **Respuestas del paciente por WhatsApp** (confirmar o reprogramar desde el mensaje): fuera de MSG-03; el webhook hoy solo las cuenta.
+- [ ] **Configurar WhatsApp en el servidor:** la clínica crea la cuenta de Meta, el número, el token del usuario del sistema y las 4 plantillas, y se cargan `WHATSAPP_*` (pasos en `documentacion/proceso-despliegue-prod.md` § 3.3). **La clínica debe confirmar** que su ficha de registro incluye el consentimiento para recibir avisos por WhatsApp o correo (MSG-03, W6). El 92 % de los pacientes tiene celular y solo el 4 % tiene correo.
+- [ ] **Respuestas del paciente por WhatsApp** (por ejemplo, botones "Confirmar" o "Reprogramar" que cambian la cita): el webhook ya las recibe; hoy solo las cuenta en el log.
+
+Quedó fuera del servicio de mensajería (2026-11-30), para decidir cuando haga falta:
+- [ ] CRUD de canales, variables y reglas de contingencia (hoy cambian con una migración).
+- [ ] Rebotes de correo (dirección inexistente): con SMTP solo se sabe que el servidor lo aceptó.
+- [ ] Crear o editar las plantillas de WhatsApp desde la app (hoy se crean en el panel de Meta y se sincronizan).
+- [ ] Usar un número que ya está en la app WhatsApp Business sin perder su historial ("coexistencia" de Meta): pide registrarse por un proveedor que la soporte.
+- [ ] Cuánto tiempo se guarda el historial de mensajes (protección de datos): hoy se guarda todo, sin plazo.
+- [ ] SMS u otro canal nuevo.
+- [ ] Separar el servicio en otro contenedor: ver [`docs/estructura-base.md`](./docs/estructura-base.md) § 13 ("Separarlo en otro contenedor").
+- [ ] Varias clínicas con su propio número y remitente: va con [`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md).
 
 ## `finance`
 

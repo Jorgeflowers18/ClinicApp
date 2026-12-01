@@ -72,7 +72,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<InstitutionProfile> Institutions => Set<InstitutionProfile>();
     public DbSet<InstitutionBranch> InstitutionBranches => Set<InstitutionBranch>();
 
-    // messaging (back/docs/servicio-mensajeria)
+    // messaging (servicio de mensajería: docs/estructura-base.md § 13)
     public DbSet<MessageChannel> MessageChannels => Set<MessageChannel>();
     public DbSet<OutboundMessage> OutboundMessages => Set<OutboundMessage>();
     public DbSet<MessageTemplate> MessageTemplates => Set<MessageTemplate>();

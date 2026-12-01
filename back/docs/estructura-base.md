@@ -720,7 +720,30 @@ Una sede con personal asignado no se borra (`staff_branch_assignments`, restrict
 
 El módulo `notifications` ya no tiene tablas: solo `GET /alerts`. La plantilla única (`notification_templates`) se reemplazó por `message_templates` (MSG-02).
 
-**Servicio de mensajería (`messaging`).** Un solo servicio envía todos los mensajes de la aplicación (planes en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md)). **Fuera de `Modules/Messaging` nadie lee ni escribe estas tablas**: las alertas y los reportes le piden los datos a `IMessagingService`, así el servicio se puede separar después.
+**Servicio de mensajería (`messaging`).** Un solo servicio envía todos los mensajes de la aplicación: a los pacientes, los avisos de citas por WhatsApp y correo; al personal, la recuperación de contraseña y la invitación, solo por correo. Se armó con los planes MSG-01 (cola y correo), MSG-02 (plantillas) y MSG-03 (WhatsApp), del 2026-11-30 y 2026-12-01; se borraron al completarse y el detalle de cada decisión queda en el historial de git. Los endpoints y las reglas de envío están en [`endpoints-api.md`](./endpoints-api.md) § 12.
+
+**Cómo está armado:**
+- **Módulo, no microservicio:** `Modules/Messaging` dentro de la API (un VPS chico y cientos de mensajes al día), con una frontera estricta. El resto de la aplicación solo conoce `IMessagingService`, y **fuera de `Modules/Messaging` nadie lee ni escribe estas tablas**: las alertas y los reportes le piden los datos. Ningún otro módulo sabe qué canal ni qué proveedor se usa.
+- **Una sola cola:** `outbound_messages` es la cola y el historial, también de los correos del personal (patrón *outbox*: el mensaje se guarda en la misma transacción que la cita, así no se pierde).
+- **Canales intercambiables:** cada canal implementa `IMessageChannel`, con un proveedor real (`smtp`, `cloud`) y uno de desarrollo (`log`), y se activa por separado en `Messaging:*`. El SMS ya no se usa: queda en el catálogo de canales solo por el historial.
+- **Ruta propia:** todo lo del servicio está bajo `/api/messaging/` (historial, plantillas, estado, prueba y webhook). Lo que queda fuera (`/api/auth/*`, `/api/users/*`, `/api/alerts`) es de los módulos que lo **usan**.
+- **Todo queda guardado:** el contenido completo de cada mensaje, con su error si falló, también el de los correos con el enlace de contraseña (un solo uso, 60 min o 72 h; ningún endpoint ni pantalla muestra los correos del personal). Ninguna fila se borra: lo que ya no corresponde pasa a `descartada`.
+- **Catálogos sin CRUD:** canales, variables y reglas de contingencia los llena la migración y cambian con otra migración.
+
+| Pieza (`Modules/Messaging/`) | Qué hace |
+|---|---|
+| `IMessagingService` / `MessagingService` | Única entrada: elige el canal (con las reglas de contingencia), arma el texto y agrega la fila al `DbContext` de quien llama, que la guarda junto con su cambio. Da los fallidos y las plantillas con problemas a las alertas, y el conteo de enviados a los reportes. |
+| `AppointmentMessages` | Los avisos que dispara la agenda (`IAppointmentEvents`): crear, reprogramar y cancelar. |
+| `TemplateRenderer`, `TemplateVariables` | Reemplazan las variables del catálogo, validan las plantillas y calculan qué variables usa cada una. |
+| `MessageDispatcher` | Tarea en segundo plano: recordatorios, envío, reintentos, contingencia `fallo_envio`, enlaces vencidos y sincronización diaria de las plantillas de WhatsApp. |
+| `Channels/` | `EmailChannel` (MailKit) y `LogEmailChannel`; `WhatsAppChannel` (`WhatsAppClient`, API Cloud de Meta) y `LogWhatsAppChannel`. `ChannelException` dice si un error se reintenta. |
+| `WhatsAppWebhook`, `WhatsAppTemplateSync` | Firma y estados del webhook; sincronización de plantillas con Meta. |
+| `PhoneNumbers` | El celular en formato internacional, o `null` si no es un celular. |
+| `MessagingSettings` | `Messaging:*`; la API no arranca si un canal activo no tiene sus datos. |
+
+**Separarlo en otro contenedor:** el despachador ya se puede apagar en la API (`Messaging:RunDispatcher = false`) y correr con la misma imagen contra la misma base (`FOR UPDATE SKIP LOCKED`), y nginx mandaría `/api/messaging/` al contenedor nuevo sin cambiar la URL del webhook. Lo que hoy lo ata al resto (se resuelve el día que se separe):
+- el historial busca por nombre o cédula del paciente con un join a `patients`;
+- al encolar, el servicio lee el paciente, el profesional, el consultorio, el tratamiento y la clínica para armar el texto. Separado, quien encola mandaría esos datos ya resueltos, y el historial guardaría el nombre y la cédula en la fila.
 
 ### `message_channels` (catálogo, sin CRUD)
 

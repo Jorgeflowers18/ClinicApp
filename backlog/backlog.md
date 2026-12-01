@@ -43,7 +43,7 @@ Los números de ítem se conservan aunque se eliminen los completados, para no r
 - **Prioridad:** Media
 - **Responsable:** Jorge Flores
 
-Decidido el 2026-11-23: el canal de mensajes será la **API de WhatsApp**, para contactar a pacientes (confirmaciones y recordatorios de citas) y a proveedores. Por ahora no se envía nada en producción. El servicio de mensajería está hecho: MSG-01 (cola única y correo), MSG-02 (plantillas por tipo y canal) y MSG-03 (WhatsApp con contingencia por correo) ([`back/docs/servicio-mensajeria/`](../back/docs/servicio-mensajeria/MSG-00-indice.md)). Falta que la clínica cree la cuenta (WhatsApp Business Platform) y registre las 4 plantillas en Meta (pasos en [`documentacion/proceso-despliegue-prod.md`](../documentacion/proceso-despliegue-prod.md) § 3.4). Los mensajes a proveedores quedan fuera.
+Decidido el 2026-11-23: el canal de mensajes será la **API de WhatsApp**, para contactar a pacientes (confirmaciones y recordatorios de citas) y a proveedores. Por ahora no se envía nada en producción. El servicio de mensajería está hecho: MSG-01 (cola única y correo), MSG-02 (plantillas por tipo y canal) y MSG-03 (WhatsApp con contingencia por correo) (detalle en [`back/docs/endpoints-api.md`](../back/docs/endpoints-api.md) § 12). Falta que la clínica cree la cuenta (WhatsApp Business Platform) y registre las 4 plantillas en Meta (pasos en [`documentacion/proceso-despliegue-prod.md`](../documentacion/proceso-despliegue-prod.md) § 3.3). Los mensajes a proveedores quedan fuera.
 
 ---
 

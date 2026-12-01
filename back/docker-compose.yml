@@ -96,7 +96,7 @@ services:
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__AdminName: ${SEED_ADMIN_NAME:-Administrador}
       Attachments__RootPath: /app/data/attachments
-      # Servicio de mensajería, canal de correo (docs/servicio-mensajeria). EMAIL_PROVIDER vacío = apagado: no se
+      # Servicio de mensajería, canal de correo (documentacion/proceso-despliegue-prod.md § 3.3). EMAIL_PROVIDER vacío = apagado: no se
       # registran avisos a pacientes y los correos del personal no salen (el admin copia el enlace). Con "smtp", la API
       # no arranca si falta el host, el remitente, el usuario o la contraseña.
       Messaging__Email__Provider: ${EMAIL_PROVIDER:-}
@@ -110,7 +110,7 @@ services:
       # por correo. Con "cloud", la API no arranca si falta la versión, los ids, el token, el secreto de la app o el
       # token de verificación del webhook.
       Messaging__WhatsApp__Provider: ${WHATSAPP_PROVIDER:-}
-      Messaging__WhatsApp__ApiVersion: ${WHATSAPP_API_VERSION:-v23.0}
+      Messaging__WhatsApp__ApiVersion: ${WHATSAPP_API_VERSION:-v25.0}
       Messaging__WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
       Messaging__WhatsApp__BusinessAccountId: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
       Messaging__WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}

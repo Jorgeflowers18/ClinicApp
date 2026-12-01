@@ -101,11 +101,7 @@ chmod 600 .env     # solo lo lee su dueño
 | `API_PORT` | `5000` (nginx redirige ahí). | — |
 | `API_MEM_LIMIT` / `DB_MEM_LIMIT` | `512m` cada uno con 1–2 GB de RAM. | — |
 | `DOCKER_SUBNET` | `172.30.0.0/24`. Cambiarla solo si `docker network ls` muestra otra red con ese rango. | — |
-| `EMAIL_PROVIDER` | `smtp` para enviar correos (recuperación de contraseña, invitaciones y avisos de citas a pacientes con correo). Vacío: no sale ningún correo y no se registran avisos a pacientes. Ver § 3.3. | — |
-| `SMTP_HOST`, `SMTP_PORT` | Los del proveedor de correo (por ejemplo `smtp-relay.brevo.com` y `587`). | Panel del proveedor |
-| `SMTP_USERNAME`, `SMTP_PASSWORD` | Usuario y clave SMTP del proveedor. **Secretos.** | Panel del proveedor |
-| `EMAIL_FROM_ADDRESS` | El remitente, de un dominio de la clínica: `no-responder@clinica.midominio.com`. | — |
-| `EMAIL_FROM_NAME` | Opcional. Sin él, el nombre de la clínica. | — |
+| `EMAIL_*`, `SMTP_*`, `WHATSAPP_*` | **No van en este paso.** Son del servicio de mensajería y se configuran aparte: ver § 3.3. Sin ellas la app funciona, pero no envía mensajes. | — |
 | `API_IMAGE` / `API_IMAGE_TAG` | Sin tocar: la imagen se construye en el servidor. | — |
 
 Lo que **no** va en el `.env` porque no es secreto ni cambia por servidor (vida de los tokens, zona horaria, intervalos de tareas) está en `back/src/ClinicApp.Api/appsettings.json`.
@@ -123,36 +119,112 @@ echo "VITE_API_BASE_URL=/api" > .env.production.local
 
 `/api` es relativo: el front y la API están en el mismo dominio, detrás de nginx. Git ignora `*.local`, así que `git pull` no lo toca.
 
-### 3.3 Correo (servicio de mensajería)
+### 3.3 Servicio de mensajería (correo y WhatsApp): se configura aparte
 
-La API envía los correos por SMTP, con cualquier proveedor (Brevo, Amazon SES, Google Workspace, Zoho…). Para que no caigan en spam, en el DNS del dominio del remitente van los tres registros que indica el proveedor:
+> [!NOTE]
+> **Este bloque es independiente del resto del despliegue.** La app se levanta y funciona sin él: con las variables de mensajería vacías, la API arranca, pero **no envía ningún mensaje**:
+> - no se registran avisos de citas a pacientes;
+> - los correos de contraseña no salen, y el administrador copia el enlace a mano.
+>
+> Se puede configurar después del primer despliegue, cuando la clínica tenga sus cuentas. Las variables van en el mismo `back/.env` de § 3.1 y se aplican con `docker compose up -d`. Si falta un dato obligatorio, la API no arranca y `docker compose logs api` dice cuál.
+
+**Cómo elige el canal la app:**
+- **Avisos de citas a pacientes** (confirmación, recordatorio, cambio de horario y cancelación), solo si el paciente tiene "Notificaciones habilitadas":
+  - salen por **WhatsApp** si el paciente tiene celular y la plantilla de WhatsApp de ese aviso está aprobada por Meta y activa;
+  - si no se puede (teléfono fijo o vacío, plantilla sin aprobar, o WhatsApp falla del todo), salen por **correo**, si el paciente tiene correo.
+- **Correos al personal** (recuperación de contraseña e invitación): **solo por correo**.
+- **Con un solo canal configurado**, se usa ese. **Sin ninguno**, no se envía nada.
+
+**Lo que tiene que conseguir la clínica:**
+
+| Para | Qué |
+|---|---|
+| Correo | Un proveedor de correo con SMTP (Brevo, Amazon SES, Google Workspace, Zoho…). Un remitente de un dominio de la clínica (`no-responder@clinica.midominio.com`). Acceso al DNS de ese dominio. |
+| WhatsApp | Una cuenta comercial de Meta (portfolio comercial) **verificada** a nombre de la clínica, con un **método de pago** (cada plantilla entregada se cobra con la tarifa de Meta para Ecuador, categoría Utilidad). Un **número dedicado** (ver el paso 3 de WhatsApp). Una URL de **política de privacidad** de la clínica, que Meta exige para publicar la app. |
+| Las dos | Confirmar con su asesor legal que la ficha de registro del paciente incluye el consentimiento para recibir avisos por WhatsApp o correo (Meta lo exige, y aplica la Ley Orgánica de Protección de Datos Personales). La app guarda la fecha en que se marca "Notificaciones habilitadas". |
+
+#### Correo
+
+| Variable | Qué poner | Cómo obtenerlo |
+|---|---|---|
+| `EMAIL_PROVIDER` | `smtp`. Vacío: no sale ningún correo. | — |
+| `SMTP_HOST`, `SMTP_PORT` | Los del proveedor, por ejemplo `smtp-relay.brevo.com` y `587`. Con `465` usa TLS directo y con cualquier otro, STARTTLS. | Panel del proveedor |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Usuario y clave SMTP. **Secretos.** | Panel del proveedor |
+| `EMAIL_FROM_ADDRESS` | El remitente: `no-responder@clinica.midominio.com`. | — |
+| `EMAIL_FROM_NAME` | Opcional. Sin él, el nombre de la clínica. | — |
+
+Para que los correos no caigan en spam, en el DNS del dominio del remitente van los registros que indica el proveedor:
 - **SPF** (`TXT` en el dominio): autoriza al proveedor a enviar en nombre del dominio;
 - **DKIM** (`TXT` o `CNAME` que da el proveedor): firma los correos;
-- **DMARC** (`TXT` en `_dmarc.<dominio>`), por ejemplo `v=DMARC1; p=none; rua=mailto:<correo de la clínica>` para empezar.
+- **DMARC** (`TXT` en `_dmarc.<dominio>`): para empezar, `v=DMARC1; p=none; rua=mailto:<correo de la clínica>`.
 
-Después de completar `EMAIL_PROVIDER=smtp` y las variables `SMTP_*` y `EMAIL_FROM_*`, y de reiniciar la API (`docker compose up -d`):
-1. Entrar como admin a **Mensajería → Estado del servicio**: el correo debe figurar "Activo", con el remitente.
-2. **Enviar prueba** a un correo propio (`POST /api/messaging/test`). Si el proveedor rechaza el envío, el error aparece ahí mismo.
-3. Revisar que el correo llegó a la bandeja de entrada y no a spam.
+**Comprobar**, después de `docker compose up -d`:
+1. Como admin, abrir **Mensajería → Estado del servicio**: el correo debe figurar "Activo", con el remitente.
+2. **Enviar prueba** a un correo propio. Si el proveedor la rechaza, el error aparece ahí mismo.
+3. Revisar que llegó a la bandeja de entrada y no a spam.
 
-Si la API no arranca después del cambio, `docker compose logs api` dice qué variable falta.
+#### WhatsApp (API Cloud de Meta)
 
-### 3.4 WhatsApp (API Cloud de Meta)
+| Variable | Qué poner | Cómo obtenerlo |
+|---|---|---|
+| `WHATSAPP_PROVIDER` | `cloud`. Vacío: WhatsApp apagado; los avisos salen por correo. | — |
+| `WHATSAPP_API_VERSION` | La versión vigente de la Graph API (la app trae `v25.0`). | Changelog de la Graph API en developers.facebook.com |
+| `WHATSAPP_PHONE_NUMBER_ID` | Id del número (no el número). | Paso 3 |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Id de la cuenta de WhatsApp Business (WABA). | Paso 3 |
+| `WHATSAPP_ACCESS_TOKEN` | Token de un usuario del sistema, sin vencimiento. **Secreto.** | Paso 4 |
+| `WHATSAPP_APP_SECRET` | Clave secreta de la app: valida la firma del webhook. **Secreto.** | Paso 5 |
+| `WHATSAPP_VERIFY_TOKEN` | Texto que inventamos; se pega también en Meta. **Secreto.** | `openssl rand -hex 24` |
 
-Los avisos de citas a pacientes con celular salen por WhatsApp; si no se puede (sin celular, plantilla sin aprobar o falla de envío), salen por correo. Hace falta la cuenta de la clínica en Meta, a nombre de la clínica:
+**En Meta** (business.facebook.com y developers.facebook.com, con una cuenta administradora del portfolio de la clínica):
 
-1. **Meta Business** (business.facebook.com) verificado con los datos de la clínica, y una **app** de tipo *Empresa* en developers.facebook.com con el producto **WhatsApp**.
-2. **Número:** uno que no tenga WhatsApp instalado (o se pierde). Se agrega en *WhatsApp → Configuración de la API*, con el nombre visible de la clínica. De ahí salen el **Phone number ID** (`WHATSAPP_PHONE_NUMBER_ID`) y el **WhatsApp Business Account ID** (`WHATSAPP_BUSINESS_ACCOUNT_ID`).
-3. **Token permanente:** en *Configuración del negocio → Usuarios del sistema*, crear un usuario del sistema (administrador), asignarle la app y la cuenta de WhatsApp, y generar un token **sin vencimiento** con los permisos `whatsapp_business_messaging` y `whatsapp_business_management` → `WHATSAPP_ACCESS_TOKEN`. El token temporal de la pantalla de prueba vence en 24 h: no sirve.
-4. **Secreto de la app:** *Configuración de la app → Básica → Clave secreta de la app* → `WHATSAPP_APP_SECRET` (valida la firma del webhook).
-5. **Token de verificación:** lo inventamos (`openssl rand -hex 24`) → `WHATSAPP_VERIFY_TOKEN`.
-6. Completar en `back/.env` `WHATSAPP_PROVIDER=cloud`, `WHATSAPP_API_VERSION` (la versión vigente de la Graph API; la app trae `v23.0`), los dos ids y los tres secretos, y reiniciar la API (`docker compose up -d`). Si falta algo, `docker compose logs api` dice qué.
-7. **Webhook:** en *WhatsApp → Configuración*, URL de devolución `https://<dominio>/api/messaging/webhooks/whatsapp` y el token de verificación del paso 5; después, suscribir el campo **messages**. nginx no cambia: ya redirige `/api/`.
-8. **Plantillas:** en *WhatsApp Manager → Plantillas de mensajes*, crear las 4 (categoría **Utilidad**, idioma **Español** `es`) con el nombre y el texto que muestra **Mensajería → Plantillas de mensajes** en cada plantilla de WhatsApp ("Copiar texto"). Meta las revisa (minutos a un día).
-9. En la app, **Sincronizar con Meta** (módulo Administración): las aprobadas quedan "Aprobada". Revisar en cada una que la variable de cada `{{n}}` sea la correcta y activar **Enviar este mensaje**. La app vuelve a sincronizar sola una vez al día; si Meta rechaza o pausa una, aparece en el centro de alertas.
-10. **Mensajería → Estado del servicio:** WhatsApp "Activo", con el número y el nombre verificado. **Enviar prueba** a un celular propio (envía el recordatorio aprobado con datos de ejemplo) y comprobar que el "Último evento de Meta" se actualiza cuando llega.
+1. **Portfolio comercial:**
+   - verificar la clínica en *Configuración del negocio → Centro de seguridad*;
+   - agregar el método de pago en *WhatsApp Manager*.
+2. **App:** en developers.facebook.com, crear una app de tipo **Empresa** con el producto/caso de uso **WhatsApp**, vinculada al portfolio de la clínica. En *Configuración de la app → Básica*, completar la URL de la política de privacidad.
+3. **Número:** en *WhatsApp → Configuración de la API*, agregar el número con el nombre visible de la clínica y verificarlo por SMS o llamada.
+   - **No sirve** un número que esté en uso en la app de WhatsApp personal.
+   - **Un número de la app WhatsApp Business** solo se puede usar borrando antes esa cuenta en el teléfono, y **se pierde su historial**. Conservarlo ("coexistencia") pide registrarse por un proveedor intermediario, y la app no lo usa.
+   - Lo recomendado es un número nuevo.
+   - De esa pantalla salen el **Phone number ID** y el **WhatsApp Business Account ID**.
+4. **Token:**
+   1. En *Configuración del negocio → Usuarios → Usuarios del sistema*, crear un usuario del sistema con rol **Administrador**.
+   2. Asignarle, con control total, la **app** y la **cuenta de WhatsApp**.
+   3. **Generar token** para la app, con vencimiento **Nunca** y los permisos `business_management`, `whatsapp_business_management` y `whatsapp_business_messaging`.
+   4. Copiarlo: Meta no lo vuelve a mostrar.
 
-Cada mensaje entregado se cobra (tarifa de Meta por país, categoría Utilidad). El indicador por canal de Mensajería sirve para comparar con la factura.
+   El token temporal de la pantalla "Configuración de la API" vence en 24 h: no sirve.
+5. **Clave secreta de la app:** *Configuración de la app → Básica → Clave secreta de la app → Mostrar*.
+6. **Variables:** completar las siete de la tabla en `back/.env` y aplicar con `docker compose up -d`. La API tiene que estar arriba con `WHATSAPP_VERIFY_TOKEN` antes del paso 7.
+7. **Webhook:**
+   - en *WhatsApp → Configuración*, poner la URL de devolución `https://clinica.midominio.com/api/messaging/webhooks/whatsapp` y el mismo `WHATSAPP_VERIFY_TOKEN`, y pulsar **Verificar y guardar**;
+   - en "Campos del webhook", **suscribir `messages`**;
+   - suscribir la app a la cuenta de WhatsApp desde el servidor (cambiando los dos valores):
+     ```bash
+     curl -X POST "https://graph.facebook.com/v25.0/<WHATSAPP_BUSINESS_ACCOUNT_ID>/subscribed_apps" -H "Authorization: Bearer <WHATSAPP_ACCESS_TOKEN>"
+     # {"success":true}
+     ```
+
+   nginx no cambia: ya redirige `/api/`.
+8. **Publicar la app** (modo *Activo* / *Live*, arriba en el panel de la app). En modo desarrollo, Meta no manda al webhook los eventos de los mensajes reales.
+9. **Plantillas:** en *WhatsApp Manager → Plantillas de mensajes*, crear las 4 con:
+   - categoría **Utilidad** e idioma **Español (`es`)**;
+   - el **nombre** y el **texto** que muestra la app en **Mensajería → Plantillas de mensajes**, en cada plantilla de WhatsApp (botón "Copiar texto");
+   - un ejemplo para cada `{{n}}`, que Meta pide al crearla.
+
+   Meta las revisa en minutos u horas.
+
+**En la app:**
+
+1. En **Mensajería → Plantillas de mensajes**, pulsar **Sincronizar con Meta** (módulo Administración). Las aprobadas quedan "Aprobada".
+2. En cada una, revisar que la variable de cada `{{n}}` sea la correcta y encender **Enviar este mensaje**. Si el texto aprobado tiene otra cantidad de `{{n}}` que la app, queda "No coincide" y no se usa.
+3. La app vuelve a sincronizar sola una vez al día. Si Meta rechaza o pausa una plantilla, aparece en el centro de alertas, y ese aviso sale por correo mientras tanto.
+
+**Comprobar:**
+1. **Mensajería → Estado del servicio**: WhatsApp "Activo", con el número, el nombre verificado y la calidad.
+2. **Enviar prueba** a un celular propio. Envía el recordatorio aprobado con datos de ejemplo, y se cobra.
+3. Cuando llega, el "Último evento de Meta" se actualiza. Si no cambia, revisar los pasos 7 y 8.
+
+**Costos:** cada plantilla entregada se cobra. Los indicadores por canal de **Mensajería** sirven para comparar con la factura de Meta.
 
 ## 4. Levantar la base y la API
 
@@ -239,7 +311,7 @@ certbot agrega el bloque `listen 443 ssl` y renueva el certificado solo (`system
 2. Completar el perfil y el **Perfil institucional** (nombre, logo y sedes).
 3. En **Administración**, en este orden:
    1. crear los **Profesionales** y **Consultorios**;
-   2. crear las cuentas en **Usuarios**. Cada cuenta nueva muestra un enlace para que la persona elija su contraseña; se lo pasa el administrador.
+   2. crear las cuentas en **Usuarios**. Cada cuenta nueva muestra un enlace para que la persona elija su contraseña: se lo pasa el administrador o, con el correo configurado (§ 3.3), se envía marcando "Enviar también por correo".
 4. Borrar `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` de `back/.env` y aplicar con `docker compose up -d`.
 
 ## 8. Respaldos (obligatorios: son historias clínicas)

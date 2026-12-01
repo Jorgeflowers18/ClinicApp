@@ -15,7 +15,7 @@ Estado al **2026-11-30**: **125 endpoints implementados**:
 - 5 de `finance`;
 - 5 de `reports`.
 
-Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Las etiquetas MSG-NN son los planes del servicio de mensajería, en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md) mientras estén en curso. Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
+Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Las etiquetas MSG-01 a MSG-03 son los planes del servicio de mensajería (2026-11-30 y 2026-12-01), borrados igual al completarse. Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
 
 **Documento OpenAPI** (`/openapi/v1.json`, solo en desarrollo): de él salen los tipos del frontend (`npm run api:types` en `front/`). Los números se documentan solo como `integer`/`number` (`Common/NumericSchemaTransformer.cs`), aunque la API también acepte un número escrito como texto al leer una petición.
 
@@ -1166,7 +1166,7 @@ El perfil existe desde el primer arranque: `InstitutionSeeder` lo crea con los v
 
 ## 12. `messaging` (servicio de mensajería) y `notifications`
 
-Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modules/Messaging`, planes en [`servicio-mensajeria/`](./servicio-mensajeria/MSG-00-indice.md)). Todo lo del servicio está bajo `/api/messaging/`, para poder separarlo en otro contenedor sin cambiar las rutas. El resto de la app solo lo usa por `IMessagingService`: nadie más lee sus tablas (las alertas y los reportes le piden los datos).
+Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modules/Messaging`; cómo está armado, en [`estructura-base.md`](./estructura-base.md) § 13). Todo lo del servicio está bajo `/api/messaging/`, para poder separarlo en otro contenedor sin cambiar las rutas. El resto de la app solo lo usa por `IMessagingService`: nadie más lee sus tablas (las alertas y los reportes le piden los datos).
 
 **Mensaje (`MessageDto`):** `{ id, patientId, patientName, appointmentId, type, channel, status, sentAt, message, deliveredAt, readAt, fallbackOfId, contingency }`. Es la forma de `NotificationLog` del frontend.
 - `patientName`: nombre del paciente, para el historial sin pedir cada paciente. `message`: el texto completo que se le envió. El destinatario (teléfono o correo) no se expone.
@@ -1202,7 +1202,19 @@ Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modul
 - **Contenido:** el texto completo se guarda **siempre**, también el de los correos con enlace, y ninguna fila se borra.
 - **Plantillas (MSG-02):** cada tipo de mensaje tiene su plantilla por canal (`message_templates`: las 6 de correo, con asunto y cuerpo, y las 4 de WhatsApp de los avisos de citas). El mensaje guarda con qué plantilla se armó. Una plantilla **inactiva** no se envía (si es la del recordatorio, ni se buscan las citas). Las del personal (recuperación de contraseña e invitación) son de solo lectura y siempre activas: su texto cambia con una migración.
 - **Variables:** las del catálogo `message_variables`, reemplazadas en una sola pasada en el asunto y el cuerpo: `[nombre de la clínica]` (todas; si falta, "la clínica"); en los avisos de citas, `[nombre del cliente]`, `[fecha de la cita]` ("12 de septiembre"), `[hora de la cita]` ("10:00 am"), `[profesional]`, `[especialidad]` (vacía si falta), `[consultorio]` y `[tratamiento]` ("por confirmar" si la cita no tiene); en el aviso de cambio, `[fecha anterior]` y `[hora anterior]`; en los correos del personal, `[nombre del usuario]`, `[enlace]` y `[vigencia]` ("60 minutos", "72 horas"). Las variantes con llaves de antes (`{nombre_paciente}`, `{fecha_cita}`…) se reemplazan igual al enviar. `[sede]` no existe todavía: las citas no tienen sede. El correo sale en texto y en HTML simple, con el nombre de la clínica arriba y el pie "Este es un mensaje automático; no respondas a este correo".
-- **Configuración (`Messaging:Email:*`):** `Provider` vacío (apagado: **no se registran avisos a pacientes**, para no mostrar "cliente notificado" cuando nadie le envió nada, y los correos del personal no salen), `log` (desarrollo: el correo se escribe en el log) o `smtp` (MailKit; puerto 465 con TLS, cualquier otro con STARTTLS). Con `smtp`, la API no arranca si falta `Host`, `FromAddress`, `Username` o `Password`, y dice cuál. **`Messaging:WhatsApp:*`** (MSG-03): `Provider` vacío (apagado), `log` (desarrollo) o `cloud`; con `cloud`, la API no arranca si falta `ApiVersion`, `PhoneNumberId`, `BusinessAccountId`, `AccessToken`, `AppSecret` o `VerifyToken`. Variables del servidor y pasos en Meta en [`proceso-despliegue-prod.md`](../../documentacion/proceso-despliegue-prod.md) § 3.3 y 3.4.
+- **Configuración (`Messaging:Email:*`):** `Provider` vacío (apagado: **no se registran avisos a pacientes**, para no mostrar "cliente notificado" cuando nadie le envió nada, y los correos del personal no salen), `log` (desarrollo: el correo se escribe en el log) o `smtp` (MailKit; puerto 465 con TLS, cualquier otro con STARTTLS). Con `smtp`, la API no arranca si falta `Host`, `FromAddress`, `Username` o `Password`, y dice cuál. **`Messaging:WhatsApp:*`** (MSG-03): `Provider` vacío (apagado), `log` (desarrollo) o `cloud`; con `cloud`, la API no arranca si falta `ApiVersion`, `PhoneNumberId`, `BusinessAccountId`, `AccessToken`, `AppSecret` o `VerifyToken`. Variables del servidor y pasos en Meta en [`proceso-despliegue-prod.md`](../../documentacion/proceso-despliegue-prod.md) § 3.3.
+
+**Servicios externos que usa:**
+
+| Servicio | Endpoint | Para qué |
+|---|---|---|
+| Proveedor de correo | SMTP `host:587` con STARTTLS (o `465` con TLS), usuario y contraseña | Enviar los correos |
+| Meta (API Cloud de WhatsApp) | `POST https://graph.facebook.com/{versión}/{phone-number-id}/messages` | Enviar una plantilla; responde el `wamid` |
+| Meta | `GET https://graph.facebook.com/{versión}/{waba-id}/message_templates?name=…` | Estado y texto de las plantillas (sincronización) |
+| Meta | `GET https://graph.facebook.com/{versión}/{phone-number-id}?fields=display_phone_number,verified_name,quality_rating` | El número y su calidad, para `GET /api/messaging/status` (se guarda 10 minutos) |
+| Meta → ClinicApp | `POST https://<dominio>/api/messaging/webhooks/whatsapp`, campo `messages` | Estados de los mensajes (se suscribe una vez en la app de Meta) |
+
+La versión de la Graph API va en `Messaging:WhatsApp:ApiVersion`, no en el código.
 
 **Alertas del día (`GET /api/alerts`)**, para el centro de alertas del encabezado (reemplaza leer todos los pacientes, citas, insumos y notificaciones cada 5 minutos). "Hoy" es el día de la clínica.
 

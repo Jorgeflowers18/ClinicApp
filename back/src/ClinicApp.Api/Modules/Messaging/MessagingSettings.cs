@@ -123,7 +123,7 @@ public sealed class WhatsAppSettings
 
     public string Provider { get; }
 
-    /// <summary>Versión de la Graph API (<c>v23.0</c>): va en la configuración, no en el código (MSG-00 § 4).</summary>
+    /// <summary>Versión de la Graph API (<c>v25.0</c>): va en la configuración, no en el código.</summary>
     public string ApiVersion { get; }
     public string PhoneNumberId { get; }
     public string BusinessAccountId { get; }
