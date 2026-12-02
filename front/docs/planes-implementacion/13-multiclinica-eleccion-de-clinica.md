@@ -17,7 +17,7 @@ Con una sola clínica, **nada cambia**: el login entra directo y no aparece "Cam
 
 **Fuera de este plan** (se planifican con su fase del back):
 - los selectores de sede (MC-02);
-- el alcance en la ficha, "Mis pacientes" y la agenda de solo lectura del médico (MC-03);
+- el alcance en la ficha, y la agenda y las historias del médico (MC-03);
 - la configuración de la mensajería por clínica (MC-04).
 
 ## 2. Diferencias de contrato (MC-01 § 6)
@@ -28,7 +28,7 @@ Con una sola clínica, **nada cambia**: el login entra directo y no aparece "Cam
 | `POST /auth/select-institution` | No existe | `{ institutionId, selectionToken? }` → `{ accessToken, expiresIn, user }`. `401` si el pase venció; `403` si ya no trabaja ahí. |
 | `user` (sesión y `/auth/me`) | Sin clínica | **Nuevos:** `institution: { id, name, logoText, logoImage }` e `institutions: InstitutionChoice[]` |
 | `GET /institution/public` | Siempre la clínica | `null` si hay varias clínicas activas: el login muestra solo la marca VALO |
-| `POST /auth/access-requests` | Sin clínica | `institutionCode` (MC-01 D4, pendiente de la pregunta P7) |
+| `POST /auth/access-requests` | Sin clínica | `institutionCode` (MC-01 D4) |
 
 `InstitutionChoice`: `{ id, name, logoText, logoImage, role, lastSelected }`.
 
@@ -96,7 +96,7 @@ La cookie de la sesión es una sola por navegador: si una pestaña cambia de cl�
 
 - **`modules/auth/pages/request-access-page.tsx`** suma el campo "Código de la clínica" (`institutionCode`), con la ayuda "Te lo da el administrador de tu clínica."
 - Es opcional mientras haya una sola clínica (MC-01 D4).
-- **Pendiente de la pregunta P7** de MC-00: si se decide otra cosa, este punto cambia.
+- Aprobado con la pregunta P7 de MC-00 (2026-12-01).
 
 ### 3.7 Rutas
 

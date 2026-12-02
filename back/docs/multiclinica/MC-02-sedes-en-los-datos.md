@@ -24,15 +24,15 @@ En este plan, quien tiene el módulo ve **todas** las sedes de su clínica y fil
 
 | # | Decisión | Propuesta | Estado |
 |---|---|---|---|
-| D1 | La sede por defecto | Si la clínica tiene **una sola sede activa**, `branchId` es opcional en todos los cuerpos y se usa esa. Con varias, es obligatorio (`400` "Elige la sede"). Así una clínica de un solo local no ve ningún cambio. | 🔍 |
+| D1 | La sede por defecto | Si la clínica tiene **una sola sede activa**, `branchId` es opcional en todos los cuerpos y se usa esa. Con varias, es obligatorio (`400` "Elige la sede"). Así una clínica de un solo local no ve ningún cambio. | ✅ Aprobada (2026-12-01) |
 | D2 | Una sede inactiva | No recibe citas, consultorios, entradas de stock, órdenes, ciclos ni cobros nuevos (`409` "La sede está inactiva"). Lo que ya tiene se conserva y se puede consultar. | 🔍 |
 | D3 | Borrar una sede | Hoy una sede con personal no se borra. Además, no se borra si tiene consultorios, citas, stock, órdenes, ciclos, atenciones o cobros: `409`, y se pide desactivarla. | 🔍 |
 | D4 | La sede de la cita | La cita guarda su sede, **también sin consultorio**. Si tiene consultorio, debe ser de esa sede (`400` "El consultorio no es de esa sede"). | 🔍 |
-| D5 | Un médico en varias sedes (MC-00 P4) | Si el profesional tiene sedes asignadas en su ficha, solo recibe citas en ellas (`409` "El profesional no atiende en esa sede"). Sin sedes asignadas, en todas. | 🔍 Pendiente de P4 |
+| D5 | Un médico en varias sedes (MC-00 P4) | Se le puede dar una cita en **cualquier sede** de la clínica, tenga o no sedes asignadas en su ficha: así no se suman trámites. Las sedes asignadas no limitan su agenda. | ✅ Aprobada (2026-12-01) |
 | D6 | El choque de horario | El del profesional se revisa en **toda la clínica**, nunca por sede (como hoy). El del consultorio, por consultorio. | ✅ (MC-00) |
-| D7 | La sede de la atención y del tratamiento realizado | La atención guarda su sede: la de su cita o, sin cita, la que se envía (D1). El tratamiento realizado guarda la de su atención o, en el registro por pasos, la que se envía. Los insumos se descuentan de esa sede. | 🔍 |
+| D7 | La sede de la atención y del tratamiento realizado | La atención guarda su sede: la de su cita o, sin cita, la que se envía (D1). El tratamiento realizado guarda la de su atención o, en el registro por pasos, la que se envía. Los insumos se descuentan de esa sede. | ✅ Aprobada (2026-12-01) |
 | D8 | El stock por sede | Tabla nueva `inventory_stock` (insumo + sede). `inventory_items` queda como catálogo, sin `stock` ni `min_stock`. La regla central pasa a ser: el stock de un insumo en una sede es la suma de sus lotes en esa sede. | 🔍 |
-| D9 | El stock mínimo (MC-00 P5) | Por sede, en `inventory_stock`. El de hoy pasa a la sede principal. Una sede sin mínimo configurado tiene 0. | 🔍 Pendiente de P5 |
+| D9 | El stock mínimo (MC-00 P5) | Por sede, en `inventory_stock`. El de hoy pasa a la sede principal. Una sede sin mínimo configurado tiene 0. | ✅ Aprobada (2026-12-01) |
 | D10 | Lo que muestra un insumo | `stock` es la suma de las sedes, o la de una sede con `?branchId=`. Además trae `branches: [{ branchId, branchName, stock, minStock, critical }]`. Es "crítico" si **alguna** sede está en su mínimo o por debajo. | 🔍 |
 | D11 | Los cobros | El pago guarda la sede donde se cobró, para la caja de cada sede. La cartera sigue siendo por paciente y tratamiento, sin sede. | 🔍 |
 | D12 | Los mensajes a pacientes | Dos variables nuevas para las plantillas: `[sede]` (nombre) y `[direccion_sede]`, de la sede de la cita. Para el consultorio ya existe `[consultorio]`. | 🔍 |
@@ -56,7 +56,7 @@ back/tests/ClinicApp.Api.Tests/Integration/BranchStockTests.cs      ← stock, l
 | `Modules/Institution/InstitutionController.cs` | Borrar y desactivar una sede con las reglas de D2 y D3 |
 | `Modules/Appointments/Professional.cs` (`Room`), `CatalogConfiguration.cs`, `CatalogDtos.cs`, `RoomsController.cs` | `Room.BranchId`; nombre único por sede; `GET /rooms?branchId=` |
 | `Modules/Appointments/AppointmentEntities.cs`, `AppointmentConfiguration.cs`, `AppointmentDtos.cs`, `AppointmentsController.cs` | `Appointment.BranchId` y `ScheduleBlock.BranchId`; `?branchId=`; `branchId` y `branchName` en la respuesta |
-| `Modules/Appointments/AvailabilityService.cs` | El consultorio debe ser de la sede (D4); el profesional debe atender en ella (D5) |
+| `Modules/Appointments/AvailabilityService.cs` | El consultorio debe ser de la sede (D4). El profesional puede atender en cualquier sede (D5): solo se revisa su choque de horario en toda la clínica (D6) |
 | `Modules/Appointments/ScheduleBlocksController.cs` | El bloqueo de un consultorio toma su sede; el de un profesional vale en todas |
 | `Modules/Appointments/CatalogSeeder.cs` | Consultorios de desarrollo repartidos en dos sedes |
 | `Modules/ClinicalHistory/ClinicalHistoryEntities.cs`, `ClinicalHistoryConfiguration.cs`, `ClinicalHistoryDtos.cs`, `EncountersController.cs` | `ClinicalEncounter.BranchId` (D7); el registro de la atención descuenta de su sede |
@@ -130,7 +130,7 @@ Se quitan `stock` y `min_stock`: pasan a `inventory_stock`. Quedan el nombre, la
 | `GET /rooms` | `?branchId=`; cada consultorio trae `branchId` |
 | `POST`, `PUT /rooms` | `branchId` |
 | `GET /appointments` | `?branchId=`; cada cita trae `branchId` y `branchName` |
-| `POST`, `PUT /appointments` | `branchId`; reglas D4 y D5 |
+| `POST`, `PUT /appointments` | `branchId`; regla D4 |
 | `GET /schedule-blocks` | `?branchId=`: los de consultorios de esa sede y los de profesionales |
 | `POST /clinical-history/patients/:id/encounters` y `…/register` | `branchId`, que se ignora si la atención tiene cita (va la de la cita) |
 | `POST /treatment-assignments` | `branchId` (D7) |
@@ -155,7 +155,7 @@ Con la clínica A con dos sedes (Norte y Sur):
 - **Agenda:**
   - un consultorio de Sur en una cita de Norte, `400`;
   - un médico con una cita en Norte no puede tener otra a la misma hora en Sur (`409`);
-  - con sedes asignadas solo en Norte, una cita suya en Sur, `409` (D5);
+  - un médico con sedes asignadas solo en Norte puede recibir una cita en Sur (D5);
   - `?branchId=` devuelve solo las citas de esa sede.
 - **Stock (`BranchStockTests`):**
   - una entrada en Norte no cambia el stock de Sur;

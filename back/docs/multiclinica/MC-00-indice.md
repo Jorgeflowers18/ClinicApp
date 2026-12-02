@@ -14,7 +14,7 @@
 |---|---|---|---|
 | [MC-01](./MC-01-clinicas-y-aislamiento.md) | Clínicas, la ficha como vínculo persona–clínica, elegir la clínica al entrar y el aislamiento automático | [Plan 13](../../../front/docs/planes-implementacion/13-multiclinica-eleccion-de-clinica.md): elegir y cambiar de clínica | — |
 | [MC-02](./MC-02-sedes-en-los-datos.md) | La sede en consultorios, citas, atenciones, stock, órdenes, esterilización y cobros | Se planifica al retomar MC-02 | MC-01 |
-| [MC-03](./MC-03-roles-y-alcance.md) | El alcance por sede, el médico con sus pacientes y su agenda, y el Jefe de inventario | Se planifica al retomar MC-03 | MC-01 (el filtro de sede, también MC-02) |
+| [MC-03](./MC-03-roles-y-alcance.md) | El alcance por sede, las historias y la agenda del médico, y el Jefe de inventario | Se planifica al retomar MC-03 | MC-01 (el filtro de sede, también MC-02) |
 | [MC-04](./MC-04-mensajeria-por-clinica.md) | Cada clínica con su WhatsApp y su correo | Se planifica al retomar MC-04 | MC-01 |
 
 Al terminar cada plan se hace su commit. Al terminar los cuatro, lo vigente pasa a `estructura-base.md` y `endpoints-api.md`, lo pendiente a `backlog.md`, y se borra esta carpeta.
@@ -50,7 +50,7 @@ Ejemplo de aislamiento: la Dra. Torres trabaja en Clínica Sonrisa y en Clínica
 | C6 | **Qué es de la clínica y qué de la sede** (§ 5) | 🔍 Propuesta |
 | C7 | **Alcance por persona:** "toda la clínica" o "sus sedes asignadas". El administrador siempre tiene toda la clínica. | ✅ Aprobada la idea (2026-12-01); el detalle 🔍 |
 | C8 | **Roles de sistema:** Administrador, Recepción, Personal médico y el nuevo **Jefe de inventario** (§ 2.2) | ✅ Aprobada la lista (2026-12-01); los módulos de cada uno 🔍 |
-| C9 | **El médico ve solo a sus pacientes,** sus citas (sin poder agendar) y sus historias clínicas. No ve el inventario. **Su paciente** es aquel al que le hizo una práctica, una atención o una cita (§ 2.3). | ✅ Aprobada (2026-12-01) |
+| C9 | **El médico ve a todos los pacientes de la clínica, pero solo la historia clínica de los suyos.** Ve sus citas, sin poder agendar, y no ve el inventario. **Su paciente** es aquel al que le hizo una práctica, una atención o una cita (§ 2.3). Lo delicado es la historia: la lista y los datos del paciente no se limitan. | ✅ Aprobada (2026-12-01, ajustada ese mismo día) |
 | C10 | **Un tratamiento cuesta lo mismo en todas las sedes** | ✅ Aprobada (2026-12-01) |
 | C11 | **Stock por sede.** El catálogo de insumos es de la clínica; el stock, los lotes y los movimientos, de cada sede. Las transferencias entre sedes no se hacen ahora, pero el diseño las permite. | ✅ Aprobada la idea (2026-12-01); el detalle 🔍 |
 | C12 | **Zona horaria por clínica** (`institutions.time_zone`) | ✅ Aprobada (2026-11-16) |
@@ -81,11 +81,11 @@ Ejemplo de aislamiento: la Dra. Torres trabaja en Clínica Sonrisa y en Clínica
 Se mantienen los roles de acceso por módulos (ADM-03). Cada clínica tiene los suyos: los de sistema se siembran al crear la clínica, y el administrador puede crear roles propios. Se agrega:
 
 - **El alcance**, en la ficha (`staff_members.scope`): `clinica` (toda la clínica) o `sedes` (solo sus sedes asignadas). Solo limita lo que es de una sede (§ 5): stock, bodega, esterilización, agenda y cobros. **Los pacientes y su historia nunca se limitan por sede.**
-- **Dos módulos nuevos** para lo que ve el médico:
+- **Dos módulos nuevos:**
   - `mi_agenda`: ver solo sus propias citas, en todas las sedes, sin crearlas ni moverlas;
-  - `mis_pacientes`: ver solo sus pacientes (§ 2.3) y, con `historia_clinica`, sus historias.
+  - `historias_todas` ("Todas las historias clínicas"): con `historia_clinica`, ver la historia de **cualquier** paciente de la clínica. Sin él, `historia_clinica` da solo la historia de sus pacientes (§ 2.3).
 
-  Quien tiene `pacientes` ve todos los pacientes de la clínica.
+  La lista de pacientes y sus datos no se limitan: quien tiene `pacientes` ve a todos.
 - **El rol de sistema Jefe de inventario** (`builtin = 'inventario'`), con su **rol base** `inventario`.
   - Hoy las escrituras del inventario piden, además del módulo, el rol base `admin` o `recepcion`.
   - Esa regla pasa a aceptar también `inventario`: sin eso, el jefe de inventario no podría registrar entradas ni salidas.
@@ -94,12 +94,13 @@ Se mantienen los roles de acceso por módulos (ADM-03). Cada clínica tiene los 
 |---|---|---|
 | **Administrador** | Todos | Siempre `clinica` |
 | **Recepción** | `panel`, `pacientes`, `citas`, `tratamientos`, `inventario`, `mensajeria`, `finanzas` | `clinica` por defecto: ve todas las citas de la clínica. Con `sedes`, solo las de sus sedes. |
-| **Personal médico** | `panel`, `mis_pacientes`, `mi_agenda`, `historia_clinica`, `tratamientos` | No aplica: ve sus citas en todas las sedes |
+| **Personal médico** | `panel`, `pacientes`, `mi_agenda`, `historia_clinica`, `tratamientos` | No aplica: ve sus citas en todas las sedes |
 | **Jefe de inventario** | `panel`, `inventario` | `clinica`: todas las sedes. Con `sedes`: solo su bodega (el encargado de una bodega). |
 
 Respecto de hoy cambia lo siguiente:
 - **Recepción** conserva el inventario por ahora (aprobado el 2026-12-01).
-- **Personal médico** deja `pacientes` y `citas`, y recibe `mis_pacientes` y `mi_agenda`.
+- **Personal médico** deja `citas` y recibe `mi_agenda`. Conserva `pacientes`. Como no tiene `historias_todas`, su historia clínica se limita a sus pacientes.
+- **Administrador** recibe `historias_todas`, como todos los módulos. Una clínica puede dárselo también a otro rol, por ejemplo un director médico.
 
 **Quitarle el inventario a recepción** tiene que poder hacerse. **Hoy ya se puede,** porque solo el rol Administrador está protegido, y con multi-clínica cada clínica lo decide para sus roles:
 - **A toda recepción:** en *Personal y accesos → Roles*, se le quita el módulo Inventario al rol Recepción.
@@ -107,7 +108,14 @@ Respecto de hoy cambia lo siguiente:
 
 Las cuentas que hoy tienen esos roles se migran así (§ 6).
 
-### 2.3 Los pacientes del médico (C9)
+### 2.3 Las historias del médico (C9)
+
+**El médico ve a todos los pacientes** de la clínica: la lista, la ficha y los datos de contacto. **La historia clínica,** en cambio, solo la de sus pacientes, salvo que tenga `historias_todas`. La historia es:
+- los antecedentes (`clinical_records` y sus versiones);
+- las atenciones, con sus notas (`clinical_encounters`, `encounter_notes`);
+- los adjuntos, como las radiografías (`clinical_attachments`).
+
+Los tratamientos realizados **no** se limitan: también los usan finanzas y la ficha del paciente.
 
 **Un paciente es del médico** si tiene, con el profesional vinculado a su ficha en esa clínica, al menos una de estas:
 
@@ -117,31 +125,27 @@ Las cuentas que hoy tienen esos roles se migran así (§ 6).
 | **Una atención** | `clinical_encounters` | `professional_id` |
 | **Una práctica** (tratamiento realizado) | `treatment_assignments` | `professional_id` |
 
-- **Citas que cuentan:** también las futuras, así el médico ve al paciente antes de atenderlo. Las canceladas no cuentan, porque nunca se atendió.
-- **Se calcula al consultar, sin asignarlo a mano.** Cuando recepción agenda a un paciente con un médico, el paciente aparece en su lista. Hace falta un índice por profesional en las tres tablas: citas y atenciones ya lo tienen; los tratamientos realizados, no.
+- **Citas que cuentan:** también las futuras, así el médico puede revisar la historia antes de atender al paciente. Las canceladas no cuentan, porque nunca se atendió.
+- **Se calcula al consultar, sin asignarlo a mano.** Cuando recepción agenda a un paciente con un médico, el médico ya puede abrir su historia. Hace falta un índice por profesional en las tres tablas: citas y atenciones ya lo tienen; los tratamientos realizados, no.
 - **De su paciente ve la historia completa,** también las atenciones de otros médicos de la clínica, porque la historia es una sola.
+- **Atender a alguien sin cita:** recepción le agenda la cita, aunque sea para ese momento. Desde ahí es su paciente.
 - **No hay registro sin médico:**
-  - una cuenta con `mis_pacientes` sin profesional vinculado no ve ningún paciente;
+  - una cuenta limitada sin profesional vinculado no ve ninguna historia;
   - los tratamientos realizados por pasos, que hoy quedan sin profesional, no cuentan.
-- **Un paciente que no es suyo** responde `404`, igual que uno de otra clínica (§ 7).
+- **La historia de un paciente que no es suyo** responde `404`, igual que una de otra clínica (§ 7). El paciente sí aparece en la lista y en su ficha.
 
-## 3. Preguntas abiertas
+## 3. Preguntas
 
-**Respondidas (2026-12-01):**
+Todas respondidas (2026-12-01).
 
 | # | Pregunta | Respuesta |
 |---|---|---|
 | P1 | ¿Qué es un "paciente asignado" al médico? | El paciente al que le hizo una práctica, una atención o una cita. Detalle en § 2.3. |
 | P2 | Recepción, ¿deja el inventario? | No, por ahora lo conserva. Debe poder quitársele: ya se puede editando sus roles (§ 2.2). |
-| P6 | Mensajería: ¿cada clínica con su número y su remitente? | Sí: cada clínica administra sus medios de contacto con los pacientes (C16, MC-04). |
-
-**Pendientes:**
-
-| # | Pregunta | Propuesta |
-|---|---|---|
 | P3 | El encargado de una bodega, ¿es el mismo rol Jefe de inventario con alcance `sedes`, o un rol aparte? | El mismo rol: el alcance hace la diferencia. Si la clínica quiere otro nombre ("Bodega"), crea un rol propio con el módulo `inventario`. |
-| P4 | ¿Un médico se ofrece en la agenda de cualquier sede o solo en las suyas? | Solo en sus sedes asignadas; sin sedes asignadas, en todas |
+| P4 | ¿Un médico se ofrece en la agenda de cualquier sede o solo en las suyas? | **De cualquier sede de la clínica**, tenga o no sedes asignadas, para no sumar trámites. Lo único que se revisa es que no tenga otra cita a la misma hora. Las sedes asignadas del médico no limitan su agenda. |
 | P5 | ¿Cada sede tiene su propio stock mínimo de un insumo? | Sí: una sede pequeña necesita menos. El mínimo pasa del insumo al stock de cada sede. |
+| P6 | Mensajería: ¿cada clínica con su número y su remitente? | Sí: cada clínica administra sus medios de contacto con los pacientes (C16, MC-04). |
 | P7 | Solicitudes de acceso (`access_requests`): sin sesión no se sabe a qué clínica van | El formulario pide el **código de la clínica** (`slug`, por ejemplo `sonrisa`), que la clínica le da a su personal. La solicitud la ve el admin de esa clínica. |
 | P8 | Con la clínica elegida, ¿las demás pestañas del navegador cambian también? | Sí: una clínica a la vez por navegador, con un aviso y una recarga en las otras pestañas. Para trabajar en dos clínicas a la vez se usan dos navegadores. |
 
@@ -222,7 +226,8 @@ Más adelante, **toda tabla nueva de datos de una clínica lleva `institution_id
   - el alcance queda `clinica` para todas, así nadie pierde lo que hoy ve.
 - **Los roles de sistema:**
   - Recepción no cambia;
-  - Personal médico pasa a `mis_pacientes` y `mi_agenda`;
+  - Personal médico cambia `citas` por `mi_agenda`;
+  - Administrador recibe `mi_agenda` e `historias_todas`;
   - se siembra Jefe de inventario, sin asignárselo a nadie.
 - **El stock:** el de cada insumo pasa a `inventory_stock` de la sede principal, con su mínimo.
 - **Semillas de desarrollo** (solo en `Development`):
@@ -240,7 +245,7 @@ La migración se revisa con `dotnet ef migrations script` y se prueba en `clinic
 | `TenantContext` | La clínica, el alcance y las sedes de la petición, leídos del token. Sin sesión, la clínica es "ninguna". |
 | Filtro global (`HasQueryFilter`) | Toda entidad `ITenantEntity` se filtra por la clínica de la sesión, también en `Include`, `Count` y `Any`. **Sin sesión no devuelve nada.** |
 | Filtro de sede | Las entidades `IBranchEntity` se filtran además por las sedes de la sesión cuando el alcance es `sedes`. |
-| Filtro del médico | Con `mis_pacientes` y sin `pacientes`, los pacientes y sus historias se limitan a los suyos (§ 2.3). Con `mi_agenda` y sin `citas`, las citas se limitan a las suyas. |
+| Filtro del médico | Con `historia_clinica` y sin `historias_todas`, la historia clínica se limita a la de sus pacientes (§ 2.3). Con `mi_agenda` y sin `citas`, las citas se limitan a las suyas. |
 | Al guardar | Las filas nuevas reciben la clínica de la sesión. Si alguna trae otra clínica, o una sede fuera de su alcance, la API no guarda nada. |
 | SQL escrito a mano | Los `FOR UPDATE` del stock y los candados de la agenda agregan la clínica |
 | Lo que corre sin sesión | El login, la renovación, la recuperación de contraseña y las tareas en segundo plano (mensajería, limpieza de adjuntos) usan `IgnoreQueryFilters()` **a propósito**, con un comentario de por qué. Lo que hacen, lo hacen clínica por clínica. |
@@ -275,7 +280,7 @@ Cada fase es un plan de esta carpeta, con su lista exacta de archivos y entidade
 |---|---|---|---|
 | **MC-01: clínicas y aislamiento** | `institution_id` en las tablas de § 5; la ficha como vínculo (C5); login con elección de clínica; token; filtro global; zona horaria por clínica; numeración por clínica; semillas; migración de los datos existentes | `Common/Tenancy/` (nuevo), `AppDbContext`, `Auth/*`, `Staff/*`, `Institution/*`, las configuraciones de todos los módulos, `Program.cs` | Pantalla "¿A qué clínica quieres entrar?", "Cambiar de clínica" en el menú, aviso entre pestañas, clínica en el encabezado |
 | **MC-02: sedes en los datos** | `branch_id` en consultorios, citas, atenciones, stock, órdenes, ciclos y pagos; `inventory_stock`; `StockService` por sede; la agenda valida que el consultorio sea de la sede | `Appointments/*`, `Inventory/*`, `ClinicalHistory/*`, `Finance/*`, `Reports/*` | Selector de sede en agenda, inventario, esterilización y cobros; consultorios por sede en Administración |
-| **MC-03: roles y alcance** | Alcance en la ficha; filtro de sede; módulos `mi_agenda` y `mis_pacientes`; rol de sistema y rol base Jefe de inventario (las escrituras del inventario lo aceptan); filtro del médico (§ 2.3) con el índice por profesional en `treatment_assignments`; migración de los roles | `Auth/AccessModules.cs`, `Auth/Roles.cs`, `AccessRoles*`, `Inventory/*` (la regla del rol base), `Staff/*`, `Common/Tenancy/` | Alcance en la ficha del personal; agenda de solo lectura y lista "Mis pacientes" del médico; menú según los módulos nuevos |
+| **MC-03: roles y alcance** | Alcance en la ficha; filtro de sede; módulos `mi_agenda` e `historias_todas`; rol de sistema y rol base Jefe de inventario (las escrituras del inventario lo aceptan); filtro de la historia del médico (§ 2.3) con el índice por profesional en `treatment_assignments`; migración de los roles | `Auth/AccessModules.cs`, `Auth/Roles.cs`, `AccessRoles*`, `Inventory/*` (la regla del rol base), `Staff/*`, `ClinicalHistory/*`, `Common/Tenancy/` | Alcance en la ficha del personal; agenda de solo lectura del médico; aviso cuando abre la historia de un paciente que no es suyo; menú según los módulos nuevos |
 | **MC-04: mensajería por clínica** | Cada clínica administra sus medios de contacto con los pacientes (C16): <ul><li>la configuración de correo y WhatsApp pasa del `.env` del servidor a la base, por clínica, con los secretos cifrados (ASP.NET Data Protection);</li><li>cada clínica tiene su URL de webhook;</li><li>el despachador procesa clínica por clínica;</li><li>plantillas, historial e indicadores por clínica;</li><li>los correos al personal salen con el correo de la plataforma (VALO), que sigue en el servidor.</li></ul> | `Messaging/*` | En Administración, una pantalla para configurar los canales de la clínica (datos de Meta y del proveedor de correo) y probarlos |
 
 **El orden importa:**
@@ -300,8 +305,9 @@ Con **dos clínicas** (A = demo, B = prueba), y la A con dos sedes (Norte y Sur)
   - un consultorio de Sur no se usa en una cita de Norte (`400`);
   - recepción con alcance `clinica` ve las citas de las dos sedes.
 - **Médico:**
-  - ve solo sus pacientes (§ 2.3): con una cita (también futura), una atención o una práctica con él; uno con solo una cita cancelada, o de otro médico, responde `404`;
-  - de sus pacientes ve la historia completa;
+  - ve la lista de todos los pacientes y sus fichas;
+  - abre la historia de sus pacientes (§ 2.3): con una cita (también futura), una atención o una práctica con él. La de uno con solo una cita cancelada, o de otro médico, responde `404`;
+  - de sus pacientes ve la historia completa, también las atenciones de otros médicos;
   - sus citas en las dos sedes, sin poder crear, mover ni cancelar (`403`);
   - el inventario responde `403`.
 - **Jefe de inventario:** registra entradas y salidas. Una recepcionista con un rol sin `inventario` recibe `403`.

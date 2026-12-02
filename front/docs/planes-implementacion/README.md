@@ -31,7 +31,7 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 |---|---|---|---|
 | 13 | [`13-multiclinica-eleccion-de-clinica.md`](./13-multiclinica-eleccion-de-clinica.md): elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas | — | MC-01, que se implementa junto con este plan |
 
-Las fases MC-02 a MC-04 también cambian el frontend: selectores de sede, alcance en la ficha, "Mis pacientes" del médico y la configuración de la mensajería. Esos planes se escriben al retomar cada fase.
+Las fases MC-02 a MC-04 también cambian el frontend: selectores de sede, alcance en la ficha, la agenda y las historias del médico y la configuración de la mensajería. Esos planes se escriben al retomar cada fase.
 
 **El back ya no bloquea ningún plan del 0 al 12:** lo que los planes 2, 3, 7 y 8 le pedían está implementado, con pruebas, y documentado en `back/docs/endpoints-api.md`. Queda una sola decisión de la clínica que afecta al frontend: si el teléfono del paciente es opcional. La API ya lo acepta vacío.
 
