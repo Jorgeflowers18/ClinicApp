@@ -43,6 +43,9 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
 
     private bool AllBranches => Branch is null && !db.CurrentLimitsBranches;
 
+    /// <summary>MC-03 D7: la agenda propia (las citas de <see cref="OwnProfessional"/>) es de todas las sedes.</summary>
+    private bool AllAgendaBranches => Branch is null && !db.CurrentLimitsAgendaBranches;
+
     private Guid ProfessionalParameter => OwnProfessional ?? Guid.Empty;
 
     private bool AllProfessionals => OwnProfessional is null;
@@ -88,7 +91,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT (start AT TIME ZONE {clock.ZoneId})::date AS day, status AS status, count(*)::int AS count
             FROM appointments
             WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc}
-              AND ({AllBranches} OR branch_id = ANY({BranchArray}))
+              AND ({AllAgendaBranches} OR branch_id = ANY({BranchArray}))
               AND ({AllProfessionals} OR professional_id = {ProfessionalParameter})
             GROUP BY 1, 2
             """).ToListAsync(cancellationToken);
@@ -110,7 +113,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT room_id, count(*)::int AS count, COALESCE(sum(EXTRACT(EPOCH FROM ("end" - start)) / 60), 0)::int AS minutes
             FROM appointments
             WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc} AND status <> 'cancelada'
-              AND ({AllBranches} OR branch_id = ANY({BranchArray}))
+              AND ({AllAgendaBranches} OR branch_id = ANY({BranchArray}))
               AND ({AllProfessionals} OR professional_id = {ProfessionalParameter})
             GROUP BY room_id
             """).ToListAsync(cancellationToken);

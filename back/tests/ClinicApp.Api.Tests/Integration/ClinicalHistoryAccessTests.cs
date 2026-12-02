@@ -152,6 +152,21 @@ public class ClinicalHistoryAccessTests(ApiFactory api)
         await doctor.GetJson($"/api/schedule-blocks?from={setup.Date.Iso()}&to={setup.Date.Iso()}");
     }
 
+    /// <summary>D7: la agenda propia no tiene alcance de sede, aunque la ficha tenga "sus sedes".</summary>
+    [Fact]
+    public async Task Con_alcance_de_sedes_su_agenda_sigue_en_todas_las_sedes()
+    {
+        var setup = await SetupAsync();
+        var mine = await setup.Admin.ProfessionalIdAsync();
+        var doctor = (await api.StaffAccountAsync(setup.Admin, "medico", professionalId: mine, scope: "sedes", branches: [setup.Norte])).Client;
+        var patient = await setup.Admin.CreatePatientAsync();
+        var inSur = await setup.Admin.PostJson("/api/appointments", Appointment(patient, mine, setup.Date, "13:00", setup.Sur), HttpStatusCode.Created);
+
+        var agenda = (await doctor.GetJson($"/api/appointments?from={setup.Date.Iso()}&to={setup.Date.Iso()}"))!.AsArray();
+        Assert.Equal([inSur.Id()], agenda.Select(appointment => appointment.Id()));
+        await doctor.GetJson($"/api/appointments/{inSur.Id()}");
+    }
+
     [Fact]
     public async Task Sin_profesional_ninguna_historia_y_con_historias_todas_cualquiera()
     {

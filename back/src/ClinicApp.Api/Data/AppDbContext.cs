@@ -31,6 +31,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext?
 
     public List<Guid> CurrentBranchIds => [.. tenant?.BranchIds ?? []];
 
+    /// <summary>
+    /// MC-03 D7: las citas y los bloqueos, con el alcance de sede, salvo en la agenda propia ("Mi agenda" sin "Citas"):
+    /// el médico ve sus citas en todas las sedes.
+    /// </summary>
+    public bool CurrentLimitsAgendaBranches => CurrentLimitsBranches && !(tenant?.LimitsAgenda ?? false);
+
     /// <summary>MC-03 D6: la historia clínica se limita a <see cref="CurrentOwnPatientIds"/>.</summary>
     public bool CurrentLimitsHistory => tenant?.LimitsHistory ?? false;
 

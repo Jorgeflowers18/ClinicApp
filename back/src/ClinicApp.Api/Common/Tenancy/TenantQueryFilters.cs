@@ -34,10 +34,13 @@ public static class TenantQueryFilters
                 Expression.Property(parameter, nameof(ITenantEntity.InstitutionId)),
                 Expression.Property(self, nameof(AppDbContext.CurrentInstitutionId)));
 
-            // MC-03 D1: con alcance "sedes", solo las de la sesión.
+            // MC-03 D1: con alcance "sedes", solo las de la sesión. Las citas, salvo en la agenda propia (D7).
             if (typeof(IBranchEntity).IsAssignableFrom(entityType.ClrType))
             {
-                body = Expression.AndAlso(body, Limited(self, nameof(AppDbContext.CurrentLimitsBranches), nameof(AppDbContext.CurrentBranchIds),
+                var limits = entityType.ClrType == typeof(Modules.Appointments.Appointment)
+                    ? nameof(AppDbContext.CurrentLimitsAgendaBranches)
+                    : nameof(AppDbContext.CurrentLimitsBranches);
+                body = Expression.AndAlso(body, Limited(self, limits, nameof(AppDbContext.CurrentBranchIds),
                     Expression.Property(parameter, nameof(IBranchEntity.BranchId))));
             }
             // Los bloqueos: el de un profesional (sin sede) vale en todas.
@@ -46,7 +49,7 @@ public static class TenantQueryFilters
                 var branch = Expression.Property(parameter, nameof(Modules.Appointments.ScheduleBlock.BranchId));
                 body = Expression.AndAlso(body, Expression.OrElse(
                     Expression.Equal(branch, Expression.Constant(null, typeof(Guid?))),
-                    Limited(self, nameof(AppDbContext.CurrentLimitsBranches), nameof(AppDbContext.CurrentBranchIds), Expression.Property(branch, "Value"))));
+                    Limited(self, nameof(AppDbContext.CurrentLimitsAgendaBranches), nameof(AppDbContext.CurrentBranchIds), Expression.Property(branch, "Value"))));
             }
             // MC-03 D6: la historia clínica, solo la de sus pacientes.
             if (typeof(IClinicalHistoryEntity).IsAssignableFrom(entityType.ClrType))
