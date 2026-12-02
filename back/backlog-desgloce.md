@@ -282,7 +282,7 @@ Siguen por definir:
 - [x] `GET /institution/profile` y `GET /institution/public` (sin sesión, para el logo del inicio de sesión)
 - [x] `PUT /institution/profile` (solo `admin`)
 
-**Relación con otros módulos:** el perfil ya está en la tabla `institutions` (una fila), lista para la multi-clínica ([`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md), M1). Las notificaciones usan su nombre.
+**Relación con otros módulos:** el perfil ya está en la tabla `institutions` (una fila), lista para la multi-clínica ([`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md), C1). Las notificaciones usan su nombre.
 
 **Por definir:** si el grupo maneja una o varias sedes (ítem 2 del backlog de producto); cómo se sube el logo.
 

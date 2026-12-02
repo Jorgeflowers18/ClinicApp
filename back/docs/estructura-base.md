@@ -687,7 +687,7 @@ Los nombres no se repiten sin tildes ni mayúsculas: lo controla la API, con un 
 
 ### `institutions` (una sola fila por ahora)
 
-Si se aprueba la multi-clínica (`plan-multiclinica.md`, M1), esta misma tabla tendrá una fila por clínica.
+Si se aprueba la multi-clínica (`plan-multiclinica.md`, C1), esta misma tabla tendrá una fila por clínica.
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|

@@ -6,7 +6,7 @@ namespace ClinicApp.Api.Modules.Institution;
 
 /// <summary>
 /// Perfil de la clínica. Tabla <c>institutions</c>, con <b>una sola fila</b> por ahora (una clínica).
-/// Si se aprueba la multi-clínica (docs/plan-multiclinica.md, M1), esta misma tabla tendrá una fila por clínica.
+/// Si se aprueba la multi-clínica (docs/plan-multiclinica.md, C1), esta misma tabla tendrá una fila por clínica.
 /// </summary>
 public class InstitutionProfile
 {
