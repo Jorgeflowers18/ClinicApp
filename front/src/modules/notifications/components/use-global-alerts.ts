@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { format, isValid, parseISO } from "date-fns"
-import type { Role } from "@/shared/types/common"
+import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { hasModule } from "@/modules/auth/lib/modules"
 import { inventoryUnit } from "@/modules/inventory/lib/inventory-display"
 import { notificationsApi } from "../api/notifications.api"
 import type { AlertsSnapshot } from "../api/notifications.contract"
@@ -75,9 +76,14 @@ function useNow() {
   return now
 }
 
-/** Una sola petición cada 5 minutos (`GET /alerts`). El médico recibe vacíos el inventario y los envíos fallidos. */
-export function useGlobalAlerts(userId: string, role: Role) {
-  const canManage = role === "admin" || role === "recepcion"
+/**
+ * Una sola petición cada 5 minutos (`GET /alerts`). Las citas y los cumpleaños llegan a todos; el stock, solo con
+ * "Inventario", y los envíos y las plantillas con problemas, solo con "Mensajería" (MC-03: deciden los módulos).
+ */
+export function useGlobalAlerts(userId: string) {
+  const user = useAuthStore(state => state.user)
+  const canOpenMessaging = hasModule(user, "mensajeria")
+  const kinds: GlobalAlert["kind"][] = ["appointment", "birthday", ...(hasModule(user, "inventario") ? ["inventory" as const] : []), ...(canOpenMessaging ? ["delivery" as const, "template" as const] : [])]
   const now = useNow()
   const snapshot = useQuery({
     queryKey: [...notificationsKeys.all, "alerts", userId],
@@ -86,7 +92,7 @@ export function useGlobalAlerts(userId: string, role: Role) {
   })
   const alerts = useMemo(() => snapshot.data ? alertsFromSnapshot(snapshot.data, now) : [], [snapshot.data, now])
   return {
-    alerts, canManage, loading: snapshot.isPending, error: snapshot.isError, refreshing: snapshot.isFetching,
+    alerts, kinds, canOpenMessaging, loading: snapshot.isPending, error: snapshot.isError, refreshing: snapshot.isFetching,
     refresh: () => { void snapshot.refetch() },
   }
 }

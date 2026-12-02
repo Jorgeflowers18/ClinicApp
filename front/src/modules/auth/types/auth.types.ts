@@ -55,7 +55,13 @@ export interface AuthUser {
   institution?: CurrentInstitution | null
   /** Las clínicas en las que puede entrar; con más de una aparece "Cambiar de clínica". */
   institutions?: InstitutionChoice[]
+  /** MC-03: `clinica` (toda la clínica) o `sedes` (solo `branchIds`). Vacío en la demostración. */
+  scope?: StaffScope
+  branchIds?: string[]
 }
+
+/** El alcance de la ficha en la clínica (MC-03). */
+export type StaffScope = "clinica" | "sedes"
 
 /** `PUT /auth/me/identity`: lo que la persona cambia de sí misma (ADM-05). */
 export interface IdentityInput {

@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { formatDateTime, formatTime } from "@/shared/lib/date"
-import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { useHasModule } from "@/modules/auth/hooks/use-has-module"
 import { useAppointmentNotifications } from "@/modules/notifications/api/notifications.queries"
 
 import { useUpdateAppointmentStatus } from "../api/appointments.queries"
@@ -53,9 +53,8 @@ export function AppointmentDetailDialog({
   onEdit,
 }: AppointmentDetailDialogProps) {
   const navigate = useNavigate()
-  const canOpenClinicalHistory = useAuthStore(
-    (state) => state.user?.role === "admin" || state.user?.role === "medico"
-  )
+  // MC-03: decide el módulo, no el rol (un rol propio puede tener la historia clínica).
+  const canOpenClinicalHistory = useHasModule("historia_clinica")
   const updateStatus = useUpdateAppointmentStatus()
   const { data: notifications, isLoading: isLoadingNotifications } = useAppointmentNotifications(
     appointment?.id

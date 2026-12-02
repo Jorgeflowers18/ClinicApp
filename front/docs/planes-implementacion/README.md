@@ -25,12 +25,12 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 | 10 | ✅ Hecho (2026-11-22). `reports`: reportes e Inicio | 4–9 | No |
 | 12 | [`12-campos-sin-conectar.md`](./12-campos-sin-conectar.md): campos, selectores y controles que aún no usan datos reales. **Hechos** (2026-11-22): punto 1 (lecturas que no escalaban), 2.3, 2.6, 4.2 y 3.2 y 3.3 (administración de profesionales, consultorios y usuarios); 2.2, 2.3 y 3.1 (2026-11-23) | 0–10 | Sí (varios puntos) |
 
-**Multi-clínica (2026-12-01):** hecha en el back (MC-01 a MC-04; `back/docs/estructura-base.md` § 3.1). Lo que falta del front: los planes 14 y 15, y los selectores de sede de MC-02 (`back/backlog.md` § Multi-clínica).
+**Multi-clínica (2026-12-01):** hecha en el back (MC-01 a MC-04; `back/docs/estructura-base.md` § 3.1). Lo que falta del front: el plan 15 y los selectores de sede de MC-02 en cada pantalla (`back/backlog.md` § Multi-clínica).
 
 | # | Plan | Necesita | Cambios en el back |
 |---|---|---|---|
 | 13 | ✅ Hecho (2026-12-01). Elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas (`documentacion/arquitectura-frontend.md` § Varias clínicas) | — | ✅ MC-01 |
-| 14 | [`14-roles-y-alcance.md`](./14-roles-y-alcance.md): el alcance y las sedes en la ficha del personal, el aviso de la historia que no es suya, los selectores de sede según `/branches/mine` y el Jefe de inventario en las pantallas | 13 | ✅ MC-03 |
+| 14 | ✅ Hecho (2026-12-02). El alcance en la ficha del personal, el aviso de la historia que no es suya, los permisos por módulo, el selector de sede con `/branches/mine` y el Jefe de inventario (`documentacion/arquitectura-frontend.md` § Roles y alcance) | 13 | ✅ MC-03 |
 | 15 | [`15-mensajeria-por-clinica.md`](./15-mensajeria-por-clinica.md): la pantalla de Administración para el correo y el WhatsApp de cada clínica | 13 | ✅ MC-04 |
 
 

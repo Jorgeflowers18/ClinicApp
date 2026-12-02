@@ -16,6 +16,8 @@ import { usePatientFinancialSummary, useTreatmentFinancialSummary } from "@/modu
 import { RegisterPaymentDialog, VoidPaymentDialog } from "@/modules/finance/components/payment-dialogs"
 import type { FinancialPayment } from "@/modules/finance/types/finance.types"
 import { useClinicalHistory } from "@/modules/clinical-history/api/clinical-history.queries"
+import { HistoryAccessNotice } from "@/modules/clinical-history/components/history-access-notice"
+import { useHiddenHistory } from "@/modules/clinical-history/hooks/use-hidden-history"
 import { dataConsentStatusLabels } from "@/modules/clinical-history/types/clinical-history.types"
 import { resolveProfessionalName } from "@/modules/clinical-history/lib/record"
 import { PatientEmptyState, PatientStateBadge } from "./patient-ui"
@@ -112,5 +114,8 @@ export function PatientFinances({ patientId, canOpenPortfolio }: { patientId: st
 
 export function PatientDocuments({ patientId }: { patientId: string }) {
   const query = useClinicalHistory(patientId)
+  // MC-03 D6: el archivo clínico es parte de la historia; de un paciente que no es suyo, el aviso.
+  const hiddenHistory = useHiddenHistory(query.error)
+  if (hiddenHistory) return <div className="patient-related-tab"><HistoryAccessNotice /></div>
   return <div className="patient-related-tab"><p className="patient-field-help">Consentimiento de datos personales: {query.data ? <PatientStateBadge status={query.data.record.dataConsent.status}>{dataConsentStatusLabels[query.data.record.dataConsent.status]}</PatientStateBadge> : "Consultando"}. Se conserva por separado del consentimiento informado del paciente.</p><ClinicalFileManager patientId={patientId} /></div>
 }

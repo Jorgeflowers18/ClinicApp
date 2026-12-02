@@ -30,6 +30,8 @@ export const toAuthUser = (dto: AuthUserDto): AuthUser => ({
   phone: dto.phone ?? "",
   institution: dto.institution ? { ...dto.institution, logoImage: dto.institution.logoImage ?? null } : null,
   institutions: (dto.institutions ?? []).map(toInstitutionChoice),
+  scope: dto.scope === "sedes" ? "sedes" : "clinica",
+  branchIds: dto.branchIds ?? [],
 })
 
 const toInstitutionChoice = (dto: InstitutionChoiceDto): InstitutionChoice => ({

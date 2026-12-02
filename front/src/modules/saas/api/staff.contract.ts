@@ -1,4 +1,5 @@
 import type { ServerPerson } from "../lib/server-people"
+import type { StaffScope } from "@/modules/auth/types/auth.types"
 
 /** La ficha que se guarda (ADM-05, F5): datos personales, sedes y, si es profesional, su perfil profesional. */
 export interface StaffMemberInput {
@@ -8,6 +9,11 @@ export interface StaffMemberInput {
   documentNumber: string
   phone: string
   branchIds: string[]
+  /**
+   * MC-03: toda la clínica o solo sus sedes. Sin él, se conserva. El administrador siempre `clinica` y, con `sedes`,
+   * al menos una sede (`400` en `scope`). Cambiarlo cierra las sesiones de la persona en esta clínica.
+   */
+  scope?: StaffScope
   /**
    * Sin él, el profesional (si tiene) no cambia; con él, se crea si no tenía. `status`: ACTIVE, INACTIVE o RETIRED
    * (ADM-06); vacaciones y permisos son periodos aparte (`absencesApi`).

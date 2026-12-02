@@ -8,6 +8,7 @@ import type { InstitutionProfile } from "../types/institution.types"
 type InstitutionProfileDto = components["schemas"]["InstitutionProfileDto"]
 type InstitutionProfileRequest = components["schemas"]["InstitutionProfileRequest"]
 type PublicInstitutionDto = components["schemas"]["PublicInstitutionDto"]
+type InstitutionBranchDto = components["schemas"]["InstitutionBranchDto"]
 
 const toProfile = (dto: InstitutionProfileDto): InstitutionProfile => ({
   ...dto,
@@ -37,6 +38,9 @@ export const httpInstitutionApi: InstitutionApi = {
   },
   async saveProfile(profile) {
     return toProfile(await apiPut<InstitutionProfileDto>("/institution/profile", await toRequest(profile)))
+  },
+  async getMyBranches(signal) {
+    return (await apiGet<InstitutionBranchDto[]>("/branches/mine", { signal })).map((branch) => ({ ...branch }))
   },
   async setBranchActive(id, active) {
     await apiPatch(`/institution/branches/${id}/status`, { active })

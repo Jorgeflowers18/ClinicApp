@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { ConfirmDialog } from "@/shared/components/confirm-dialog"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { useHasModule } from "@/modules/auth/hooks/use-has-module"
 import { useDeletePatient, useUpdatePatient } from "../api/patients.queries"
 import { toPatientFormValues, type Patient } from "../types/patient.types"
 
@@ -20,7 +21,9 @@ export function PatientActionsProvider({ children }: { children: ReactNode }) {
 /** `allowRemoval`: "Dar de baja" solo en la ficha; en la lista, un menú más alto taparía la fila siguiente. */
 export function PatientActions({ patient, onSchedule, onEdit, allowRemoval = false }: { patient: Patient; onSchedule: () => void; onEdit?: (trigger: HTMLButtonElement | null) => void; allowRemoval?: boolean }) {
   const navigate = useNavigate()
-  const canSeeClinical = useAuthStore(state => state.user?.role === "admin" || state.user?.role === "medico")
+  // MC-03: deciden los módulos. El médico tiene la historia y no agenda (sin "Citas").
+  const canSeeClinical = useHasModule("historia_clinica")
+  const canSchedule = useHasModule("citas")
   // La baja la pueden dar admin y recepción (el médico recibe 403).
   const canRemove = useAuthStore(state => state.user?.role === "admin" || state.user?.role === "recepcion") && allowRemoval
   const [confirm, setConfirm] = useState(false)
@@ -55,7 +58,7 @@ export function PatientActions({ patient, onSchedule, onEdit, allowRemoval = fal
       <DropdownMenuContent align="end" sideOffset={8} className="patient-action-menu" aria-label={`Acciones de ${name}`} onClick={event => event.stopPropagation()}>
         <DropdownMenuItem onClick={() => navigate(`/pacientes/${patient.id}`)}><UserRound /><span>Ver perfil</span></DropdownMenuItem>
         <DropdownMenuItem onClick={() => onEdit ? onEdit(trigger.current) : navigate(`/pacientes/${patient.id}/editar`)}><Pencil /><span>Editar paciente</span></DropdownMenuItem>
-        <DropdownMenuItem onClick={onSchedule}><CalendarPlus /><span>Agendar cita</span></DropdownMenuItem>
+        {canSchedule && <DropdownMenuItem onClick={onSchedule}><CalendarPlus /><span>Agendar cita</span></DropdownMenuItem>}
         {canSeeClinical && <DropdownMenuItem onClick={() => navigate(`/historial-clinico/paciente/${patient.id}`)}><ClipboardList /><span>Consultar historia clínica</span></DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant={inactive ? "default" : "destructive"} onClick={() => setConfirm(true)}>{inactive ? <UserRoundCheck /> : <UserRoundX />}<span>{inactive ? "Reactivar paciente" : "Desactivar paciente"}</span></DropdownMenuItem>

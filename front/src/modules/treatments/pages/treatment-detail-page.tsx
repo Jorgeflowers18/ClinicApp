@@ -12,6 +12,7 @@ import { formatDateOnly } from "@/shared/lib/date"
 import { formatCurrency } from "@/shared/lib/number"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { useHasModule } from "@/modules/auth/hooks/use-has-module"
 import { getProfileInitials } from "@/modules/auth/components/profile-initials"
 import { useTreatmentPortfolio } from "@/modules/finance/api/finance.queries"
 import { useTreatment, useTreatmentAssignments } from "../api/treatments.queries"
@@ -40,7 +41,7 @@ export function TreatmentDetailPage() {
   const financial = useTreatmentPortfolio(id, { enabled: canSeeFinance })
   const [editing, setEditing] = useState(false)
   const returnFocus = useRef<HTMLElement | null>(null)
-  const canOpenHistory = useAuthStore(state => state.user?.role === "admin" || state.user?.role === "medico")
+  const canOpenHistory = useHasModule("historia_clinica")
   const received = [...(assignments.data ?? [])].sort((a, b) => b.startDate.localeCompare(a.startDate))
 
   if(treatmentQuery.isPending) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-48 w-full" /></div>

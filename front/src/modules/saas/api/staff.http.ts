@@ -21,6 +21,7 @@ export const toServerPerson = (dto: StaffMemberDto): ServerPerson => ({
     documentNumber: dto.documentNumber,
     phone: dto.phone,
     branchIds: dto.branchIds ?? [],
+    scope: dto.scope === "sedes" ? "sedes" : "clinica",
   },
 })
 
@@ -31,6 +32,7 @@ const toRequest = (input: StaffMemberInput) => ({
   documentNumber: input.documentNumber.trim(),
   phone: input.phone.trim(),
   branchIds: input.branchIds,
+  scope: input.scope ?? null,
   professional: input.professional
     ? { ...input.professional, registrationNumber: input.professional.registrationNumber.trim(), active: input.professional.status === "ACTIVE" }
     : null,

@@ -13,6 +13,8 @@ import { useClinicalHistory } from "../api/clinical-history.queries"
 import { countPerformedTreatments, latestEncounter, resolveProfessionalName } from "../lib/record"
 import { diagnosisSummary } from "../types/clinical-history.types"
 import { MedicalAlerts } from "./medical-alerts"
+import { HistoryAccessNotice } from "./history-access-notice"
+import { useHiddenHistory } from "../hooks/use-hidden-history"
 
 const longDate = (value: string) => formatDateOnly(value, { day: "2-digit", month: "long", year: "numeric" })
 
@@ -21,8 +23,11 @@ export function PatientClinicalSummary({ patientId }: { patientId: string }) {
   const navigate = useNavigate()
   const { data: history, isLoading, isError, error } = useClinicalHistory(patientId)
   const { data: professionals } = useProfessionals()
+  const hiddenHistory = useHiddenHistory(error)
 
   if (isLoading) return <Skeleton className="h-32 w-full" />
+  // MC-03 D6: en la ficha del paciente, sin el enlace a la ficha.
+  if (hiddenHistory) return <HistoryAccessNotice />
   if (isError || !history) {
     return (
       <Alert variant="destructive">

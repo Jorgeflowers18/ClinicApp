@@ -13,6 +13,8 @@ export type DirectoryPerson = {
  id:string; name:string; username:string; email:string; registration:string; typeId:string; typeName:string;
  specialtyIds:string[]; specialtyNames:string[]; roleIds:string[]; roleNames:string[]; siteIds:string[]; siteNames:string[];
  accountState?:AccountState; professionalState?:ProfessionalState; actions:ReactNode; createAccount?:ReactNode
+ /** MC-03: "Toda la clínica" o "Solo sus sedes", solo de quien tiene cuenta. */
+ scopeLabel?:string; limitedScope?:boolean
 }
 type Option = {id:string;name:string}
 export function StaffDirectory({people,roles,types,specialties,sites,loading,error}:{people:DirectoryPerson[];roles:Option[];types:Option[];specialties:Option[];sites:Option[];loading?:boolean;error?:string}) {
@@ -24,7 +26,7 @@ export function StaffDirectory({people,roles,types,specialties,sites,loading,err
  {key:"person",header:"Persona",cell:p=><div className={directory.person}><span className="saas-avatar">{p.name.split(" ").filter(Boolean).slice(0,2).map(part=>part[0]).join("")}</span><div><strong>{p.name}</strong><p className="saas-hint">{p.email||"Sin correo registrado"}</p><p className="saas-hint" title={p.siteNames.join(" · ")}>{p.siteNames.join(" · ")||"Sin sede asignada"}</p></div></div>},
  {key:"username",header:"Usuario",cell:p=>p.accountState?p.username||"Sin nombre de usuario":<div className="saas-stack saas-compact"><span className="saas-hint">Sin cuenta</span>{p.createAccount}</div>},
  {key:"type",header:"Tipo profesional",cell:p=><div>{p.typeName}<p className="saas-hint">{p.specialtyNames.join(" · ")||"—"}</p>{p.registration&&<p className="saas-hint">Registro: {p.registration}</p>}</div>},
- {key:"roles",header:"Rol",cell:p=><div className={`${styles.roleSummary} ${directory.roles}`}>{p.roleNames.slice(0,2).map((name,i)=><Badge key={p.roleIds[i]} variant="secondary">{name}</Badge>)}{p.roleNames.length>2&&<details><summary aria-label={"Ver "+(p.roleNames.length-2)+" roles adicionales de "+p.name}><Badge variant="outline">+{p.roleNames.length-2}</Badge></summary><div>{p.roleNames.slice(2).map((name,i)=><Badge key={p.roleIds[i+2]} variant="secondary">{name}</Badge>)}</div></details>}</div>},
+ {key:"roles",header:"Rol",cell:p=><div className={`${styles.roleSummary} ${directory.roles}`}>{p.roleNames.slice(0,2).map((name,i)=><Badge key={p.roleIds[i]} variant="secondary">{name}</Badge>)}{p.roleNames.length>2&&<details><summary aria-label={"Ver "+(p.roleNames.length-2)+" roles adicionales de "+p.name}><Badge variant="outline">+{p.roleNames.length-2}</Badge></summary><div>{p.roleNames.slice(2).map((name,i)=><Badge key={p.roleIds[i+2]} variant="secondary">{name}</Badge>)}</div></details>}{p.scopeLabel&&<p className="saas-hint" title="Alcance">{p.limitedScope?<Badge variant="outline">{p.scopeLabel}</Badge>:p.scopeLabel}</p>}</div>},
  {key:"state",header:"Estado",cell:p=><div className={directory.statuses}>{p.accountState&&<span className={directory.statusLine} title="Estado de cuenta"><small className="saas-hint">Cuenta: </small><AccountStatusBadge state={p.accountState}/></span>}{p.professionalState&&<span className={directory.statusLine} title="Estado profesional"><small className="saas-hint">Profesional: </small><ProfessionalStatusBadge state={p.professionalState}/></span>}</div>},
  {key:"actions",header:"",cell:p=>p.actions},
  ]

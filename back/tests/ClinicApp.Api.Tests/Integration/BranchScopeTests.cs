@@ -141,6 +141,26 @@ public class BranchScopeTests(ApiFactory api)
         Assert.True(unknown.HasError("scope"));
     }
 
+    /// <summary>El front siempre manda las sedes al guardar la ficha: sin cambiarlas ni el alcance, la sesión sigue.</summary>
+    [Fact]
+    public async Task Guardar_la_ficha_sin_cambiar_el_alcance_ni_las_sedes_no_cierra_la_sesion()
+    {
+        var clinic = await ClinicAsync();
+        var account = await api.StaffAccountAsync(clinic.Admin, "recepcion", scope: "sedes", branches: [clinic.Norte]);
+        var login = await api.CookieClient().PostAsJsonAsync("/api/auth/login", new { email = account.Email, password = account.Password });
+        var cookie = login.RefreshCookie()!;
+
+        await clinic.Admin.PutJson($"/api/staff/{account.StaffId}", ClinicKit.ScopeBody("sedes", [clinic.Norte]), HttpStatusCode.OK);
+        var renewed = await api.PostWithCookieAsync("/api/auth/refresh", cookie);
+        Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
+
+        // Con alcance "toda la clínica", cambiar las sedes no cambia lo que ve: tampoco cierra la sesión.
+        var all = await api.StaffAccountAsync(clinic.Admin, "recepcion", scope: "clinica", branches: [clinic.Norte]);
+        var allLogin = await api.CookieClient().PostAsJsonAsync("/api/auth/login", new { email = all.Email, password = all.Password });
+        await clinic.Admin.PutJson($"/api/staff/{all.StaffId}", ClinicKit.ScopeBody("clinica", [clinic.Norte, clinic.Sur]), HttpStatusCode.OK);
+        Assert.Equal(HttpStatusCode.OK, (await api.PostWithCookieAsync("/api/auth/refresh", allLogin.RefreshCookie()!)).StatusCode);
+    }
+
     [Fact]
     public async Task El_cambio_de_alcance_cierra_las_sesiones_y_se_aplica_en_la_nueva()
     {

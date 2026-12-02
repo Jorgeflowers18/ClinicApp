@@ -5,13 +5,16 @@ export const apiUrl = process.env.E2E_API_URL ?? "http://127.0.0.1:5100/api"
 
 /**
  * Las cuentas que crea el back en desarrollo (`UserSeeder`). Con la multi-clínica (MC-01), medico@clinica.com
- * trabaja también en "Clínica prueba" (como administrador), y admin2@clinica.com solo en ella.
+ * trabaja también en "Clínica prueba" (como administrador), y admin2@clinica.com solo en ella. bodega@clinica.com es el
+ * Jefe de inventario (MC-03).
  */
 export const accounts = {
   admin: { email: "admin@clinica.com", password: "admin123", name: "Ana Morales" },
   recepcion: { email: "recepcion@clinica.com", password: "recepcion123", name: "Luis Fernández" },
   medico: { email: "medico@clinica.com", password: "medico123", name: "Dra. Carla Ríos" },
   admin2: { email: "admin2@clinica.com", password: "admin123", name: "Sofía Paredes" },
+  // MC-03: Jefe de inventario con alcance "sus sedes" (la principal).
+  bodega: { email: "bodega@clinica.com", password: "bodega123", name: "Marta Bodega" },
 } as const
 
 /** El nombre de la primera clínica (la de siempre) en la base E2E. */

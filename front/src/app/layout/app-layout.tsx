@@ -112,7 +112,7 @@ export function AppLayout() {
             </span>}
             <OrganizationSelector />
             <HeaderThemeSwitch />
-            {user && <GlobalNotificationCenter key={user.id} userId={user.id} role={user.role} />}
+            {user && <GlobalNotificationCenter key={user.id} userId={user.id} />}
             <HeaderUserMenu />
           </div>
         </header>

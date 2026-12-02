@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PageHeader } from "@/shared/components/page-header"
 import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { useHasModule } from "@/modules/auth/hooks/use-has-module"
 import { userDisplayName } from "@/modules/auth/components/user-identity"
 import { useAgendaReport, useReportsSummary } from "@/modules/reports/api/reports.queries"
 import { KpiCard } from "@/modules/reports/components/kpi-card"
@@ -17,7 +18,7 @@ import styles from "./dashboard-page.module.css"
 
 export function DashboardPage() {
   const user = useAuthStore((state) => state.user)
-  const isAdmin = user?.role === "admin"
+  const canOpenReports = useHasModule("reportes")
 
   const period = useMemo(() => getPresetPeriod("month"), [])
   const { data: summary, isLoading: isLoadingSummary, isError: isSummaryError, refetch: refetchSummary } = useReportsSummary(period)
@@ -34,7 +35,7 @@ export function DashboardPage() {
         title={`Hola, ${userDisplayName(user).split(/\s+/)[0]}`}
         description="Resumen general de la actividad de la clínica."
         actions={
-          isAdmin ? (
+          canOpenReports ? (
             <Button className="clinic-pilot-primary-button" nativeButton={false} render={<Link to="/reportes" />}>
               <BarChart3 />
               Ver reportes

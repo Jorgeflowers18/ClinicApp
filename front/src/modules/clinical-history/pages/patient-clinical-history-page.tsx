@@ -9,6 +9,8 @@ import { usePatient } from "@/modules/patients/api/patients.queries"
 
 import { useClinicalHistory } from "../api/clinical-history.queries"
 import { RecordWorkspace, type RecordTab } from "../components/record-workspace"
+import { HistoryAccessNotice } from "../components/history-access-notice"
+import { useHiddenHistory } from "../hooks/use-hidden-history"
 import { registerEncounterPath } from "../lib/routes"
 
 /**
@@ -27,6 +29,7 @@ export function PatientClinicalHistoryPage() {
   const [resumeTab, setResumeTab] = useState<RecordTab | null>(null)
   const registering = Boolean(useMatch("/historial-clinico/paciente/:patientId/atencion/nueva"))
   const registrationWasOpen = useRef(registering)
+  const hiddenHistory = useHiddenHistory(historyError)
   useEffect(() => {
     // A successful registration returns to its immutable encounter, using fresh saved record values.
     if (registrationWasOpen.current && !registering && searchParams.get("atencion")) {
@@ -46,6 +49,7 @@ export function PatientClinicalHistoryPage() {
       </Alert>
     )
   }
+  if (hiddenHistory) return <HistoryAccessNotice patientId={patient.id} />
   if (!history || historyError) {
     return (
       <Alert variant="destructive">

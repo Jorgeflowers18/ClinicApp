@@ -107,10 +107,11 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
             if (professional is not null) professional.Name = member.FullName();
         }
 
+        var branchesChanged = false;
         if (request.BranchIds is { } branchIds)
         {
             if (await CheckBranchesAsync(branchIds, member.Id, cancellationToken) is { } branchError) return branchError;
-            await ApplyBranchesAsync(member, branchIds, cancellationToken);
+            branchesChanged = await ApplyBranchesAsync(member, branchIds, cancellationToken);
         }
         var branchCount = request.BranchIds?.Distinct().Count()
             ?? await db.StaffBranchAssignments.CountAsync(link => link.StaffMemberId == member.Id, cancellationToken);
@@ -118,8 +119,10 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         if (ApplyScope(member, request.Scope, branchCount) is { } scopeError) return scopeError;
 
         if (await SaveAsync(cancellationToken) is { } conflict) return conflict;
-        // MC-03 D11: con otro alcance o con otras sedes, la sesión de esta clínica se renueva con los nuevos.
-        if ((scopeChanged || request.BranchIds is not null) && member.UserId is { } account) await db.RevokeClinicSessionsAsync(account, cancellationToken);
+        // MC-03 D11: con otro alcance, o con otras sedes cuando el alcance es "sus sedes", la sesión de esta clínica
+        // se renueva con los nuevos. Guardar la ficha sin cambiarlos no cierra nada.
+        var sessionChanged = scopeChanged || (branchesChanged && member.Scope == StaffScopes.Sedes);
+        if (sessionChanged && member.UserId is { } account) await db.RevokeClinicSessionsAsync(account, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         var future = deactivated && professional is not null ? await ProfessionalAppointments.FutureCountAsync(db, clock, professional.Id, cancellationToken) : 0;
@@ -215,13 +218,17 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         return inactive is null ? null : this.FieldConflict("branchIds", string.IsNullOrWhiteSpace(inactive.Name) ? "Una de las sedes está inactiva. Elige una sede activa." : $"La sede «{inactive.Name}» está inactiva. Elige una sede activa.");
     }
 
-    private async Task ApplyBranchesAsync(StaffMember member, List<Guid> branchIds, CancellationToken cancellationToken)
+    /// <summary>Deja las sedes pedidas. Devuelve si cambiaron.</summary>
+    private async Task<bool> ApplyBranchesAsync(StaffMember member, List<Guid> branchIds, CancellationToken cancellationToken)
     {
         var wanted = branchIds.Distinct().ToList();
         var current = await db.StaffBranchAssignments.Where(link => link.StaffMemberId == member.Id).ToListAsync(cancellationToken);
-        db.StaffBranchAssignments.RemoveRange(current.Where(link => !wanted.Contains(link.BranchId)));
-        db.StaffBranchAssignments.AddRange(wanted.Where(branchId => current.All(link => link.BranchId != branchId))
-            .Select(branchId => new StaffBranchAssignment { StaffMemberId = member.Id, BranchId = branchId }));
+        var removed = current.Where(link => !wanted.Contains(link.BranchId)).ToList();
+        var added = wanted.Where(branchId => current.All(link => link.BranchId != branchId))
+            .Select(branchId => new StaffBranchAssignment { StaffMemberId = member.Id, BranchId = branchId }).ToList();
+        db.StaffBranchAssignments.RemoveRange(removed);
+        db.StaffBranchAssignments.AddRange(added);
+        return removed.Count > 0 || added.Count > 0;
     }
 
     /// <summary>Un documento repetido por dos guardados simultáneos responde el mismo 409.</summary>

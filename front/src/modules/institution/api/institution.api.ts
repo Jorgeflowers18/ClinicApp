@@ -9,4 +9,5 @@ export const institutionApi: InstitutionApi = {
   getPublic: signal => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).getPublic(signal),
   saveProfile: profile => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).saveProfile(profile),
   setBranchActive: (id, active) => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).setBranchActive(id, active),
+  getMyBranches: signal => (isDemonstrationActive() ? demoInstitutionApi : httpInstitutionApi).getMyBranches(signal),
 }

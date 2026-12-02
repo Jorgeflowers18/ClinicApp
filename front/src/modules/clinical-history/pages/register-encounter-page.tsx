@@ -8,6 +8,8 @@ import { usePatient } from "@/modules/patients/api/patients.queries"
 
 import { useClinicalHistory } from "../api/clinical-history.queries"
 import { RegisterEncounterForm } from "../components/register-encounter-form"
+import { HistoryAccessNotice } from "../components/history-access-notice"
+import { useHiddenHistory } from "../hooks/use-hidden-history"
 
 /** Página «Registrar atención» (`/historial-clinico/paciente/:patientId/atencion/nueva`). `?cita=` precarga la cita. */
 export function RegisterEncounterPage() {
@@ -15,8 +17,10 @@ export function RegisterEncounterPage() {
   const [searchParams] = useSearchParams()
   const { data: patient, isLoading: patientLoading, error: patientError } = usePatient(patientId)
   const { data: history, isLoading: historyLoading, error: historyError } = useClinicalHistory(patientId)
+  const hiddenHistory = useHiddenHistory(historyError)
 
   if (patientLoading || historyLoading) return <Skeleton className="h-96 w-full" />
+  if (patient && hiddenHistory) return <HistoryAccessNotice patientId={patient.id} />
   if (!patient || patientError || !history || historyError) {
     return (
       <Alert variant="destructive">

@@ -10,6 +10,7 @@ import { useSectionQueryState } from "@/shared/hooks/use-section-query-state"
 import { formatDateOnly, formatDateTime } from "@/shared/lib/date"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { useHasModule } from "@/modules/auth/hooks/use-has-module"
 import { PatientClinicalSummary } from "@/modules/clinical-history/components/patient-clinical-summary"
 import { AppointmentFormDialog } from "@/modules/appointments/components/appointment-form-dialog"
 import { usePatient, useRestorePatient } from "../api/patients.queries"
@@ -30,7 +31,9 @@ export function PatientDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const role = useAuthStore(state => state.user?.role)
-  const clinical = role === "admin" || role === "medico"
+  // MC-03: deciden los módulos. El médico tiene la historia y no agenda (sin "Citas").
+  const clinical = useHasModule("historia_clinica")
+  const canSchedule = useHasModule("citas")
   const query = usePatient(id)
   const restore = useRestorePatient()
   const lastVisit = usePatientLastVisit(id)
@@ -63,7 +66,7 @@ export function PatientDetailPage() {
     <Button variant="ghost" size="sm" onClick={() => navigate("/pacientes")}><ArrowLeft />Volver a pacientes</Button>
     <header className="patient-profile-header">
       <div className="patient-profile-identity"><PatientInitials patient={patient} /><div><h1>{patient.firstName} {patient.lastName}</h1><p>{documentTypes.find(item => item.value === patient.documentType)?.label ?? "Documento"} {patient.documentId}{age !== null && ` · ${age} ${age === 1 ? "año" : "años"}`} · {patient.clinicalRecordNumber}</p><PatientStatus status={patient.treatmentStatus} /></div></div>
-      {!removed && <div className="patient-profile-actions"><Button variant="outline" onClick={event => setEditing({ trigger: event.currentTarget })}><Pencil />Editar</Button><Button onClick={() => setScheduling(true)}><CalendarPlus />Agendar cita</Button><PatientActions patient={patient} allowRemoval onSchedule={() => setScheduling(true)} onEdit={trigger => setEditing({ trigger })} /></div>}
+      {!removed && <div className="patient-profile-actions"><Button variant="outline" onClick={event => setEditing({ trigger: event.currentTarget })}><Pencil />Editar</Button>{canSchedule && <Button onClick={() => setScheduling(true)}><CalendarPlus />Agendar cita</Button>}<PatientActions patient={patient} allowRemoval onSchedule={() => setScheduling(true)} onEdit={trigger => setEditing({ trigger })} /></div>}
     </header>
     {removed && <div role="status" className="patient-removed-notice">
       <p><Archive aria-hidden="true" /><span><strong>Paciente dado de baja</strong> el {formatDateTime(patient.deletedAt!, { year: "numeric", month: "long", day: "2-digit" })}. Sus registros se conservan; para editarlo o agendarle citas, un administrador debe reactivarlo.</span></p>

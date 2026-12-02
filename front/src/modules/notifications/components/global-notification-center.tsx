@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import type { Role } from "@/shared/types/common"
 import { useAlertReads } from "./use-alert-reads"
 import { useGlobalAlerts, type GlobalAlert } from "./use-global-alerts"
 import styles from "./global-notification-center.module.css"
@@ -14,7 +13,7 @@ import styles from "./global-notification-center.module.css"
 const icons = { inventory: Package, appointment: CalendarClock, birthday: Cake, delivery: MailWarning, template: FileWarning }
 const kindLabels = { inventory: "Inventario", appointment: "Citas", birthday: "Cumpleaños", delivery: "Mensajería", template: "Mensajería" }
 
-export function GlobalNotificationCenter({ userId, role }: { userId: string; role: Role }) {
+export function GlobalNotificationCenter({ userId }: { userId: string }) {
   const { pathname, search } = useLocation(), path = pathname + search
   const [panel, setPanel] = useState({ open: false, path })
   const [filter, setFilter] = useState<"unread" | "all" | "important">("unread")
@@ -22,7 +21,7 @@ export function GlobalNotificationCenter({ userId, role }: { userId: string; rol
   const [leaving, setLeaving] = useState<string[]>([])
   const timers = useRef(new Set<number>())
   useEffect(() => () => { timers.current.forEach(timer => window.clearTimeout(timer)) }, [])
-  const data = useGlobalAlerts(userId, role), reads = useAlertReads(userId)
+  const data = useGlobalAlerts(userId), reads = useAlertReads(userId)
   const unread = data.alerts.filter(alert => !reads.ids.has(alert.id))
   const unknown = data.error || reads.loadError, pending = data.loading && !data.error
   const important = unread.some(alert => alert.important)
@@ -53,7 +52,7 @@ export function GlobalNotificationCenter({ userId, role }: { userId: string; rol
       </div>
       <div className={styles.typeFilter}><Label className="sr-only" htmlFor="global-alert-kind">Tipo de notificación</Label>
         <Select value={kind} items={{all:"Todos los tipos",...kindLabels}} onValueChange={value => setKind((value ?? "all") as typeof kind)}>
-          <SelectTrigger id="global-alert-kind"><SelectValue /></SelectTrigger><SelectContent alignItemWithTrigger={false} align="end"><SelectItem value="all">Todos los tipos</SelectItem>{Object.entries(kindLabels).filter(([value]) => data.canManage || value === "appointment" || value === "birthday").map(([value,name]) => <SelectItem value={value} key={value}>{name}</SelectItem>)}</SelectContent>
+          <SelectTrigger id="global-alert-kind"><SelectValue /></SelectTrigger><SelectContent alignItemWithTrigger={false} align="end"><SelectItem value="all">Todos los tipos</SelectItem>{Object.entries(kindLabels).filter(([value]) => data.kinds.includes(value as GlobalAlert["kind"])).map(([value,name]) => <SelectItem value={value} key={value}>{name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       <div className={styles.body}>
@@ -70,7 +69,7 @@ export function GlobalNotificationCenter({ userId, role }: { userId: string; rol
           </li>
         })}</ul> : !unknown && <div className={styles.empty}><BellCheck aria-hidden="true" />{filter === "unread" && kind === "all" ? <><strong>Estás al día</strong><p>No tienes notificaciones sin leer</p></> : <p>No hay notificaciones de este tipo</p>}</div>}
       </div>
-      <div className={styles.footer}>{data.canManage && <Link to="/notificaciones" onClick={close}><MessagesSquare aria-hidden="true" />Ir a Mensajería</Link>}<p>La lectura se guarda en este navegador.</p></div>
+      <div className={styles.footer}>{data.canOpenMessaging && <Link to="/notificaciones" onClick={close}><MessagesSquare aria-hidden="true" />Ir a Mensajería</Link>}<p>La lectura se guarda en este navegador.</p></div>
     </PopoverContent>
   </Popover>
 }

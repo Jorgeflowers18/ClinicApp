@@ -1,4 +1,4 @@
-import type { InstitutionProfile, PublicInstitution } from "../types/institution.types"
+import type { InstitutionBranch, InstitutionProfile, PublicInstitution } from "../types/institution.types"
 
 /**
  * Perfil de la clínica. `institution.http.ts` lo cumple con la API.
@@ -14,5 +14,10 @@ export interface InstitutionApi {
    * perfil, el estado de cada sede se conserva. Quitar una sede con personal asignado da `409` en `saveProfile`.
    */
   setBranchActive(id: string, active: boolean): Promise<void>
+  /**
+   * MC-03: las sedes activas que puede usar la sesión (`GET /branches/mine`, cualquier sesión): todas con alcance
+   * "toda la clínica", las suyas con "solo sus sedes". Para los selectores de sede.
+   */
+  getMyBranches(signal?: AbortSignal): Promise<InstitutionBranch[]>
 }
 

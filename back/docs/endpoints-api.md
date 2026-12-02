@@ -916,7 +916,7 @@ Cada **persona** del personal tiene su ficha: nombres, apellidos, documento, tel
 - **al vincular** una cuenta con un profesional que tenía su propia ficha, queda la de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos;
 - **al desvincular**, la cuenta conserva su ficha y el profesional recibe una nueva con los mismos nombres (el documento no se copia: es único).
 
-**Persona (`StaffMember`):** `{ id, firstName, lastName, displayName, documentType, documentNumber, phone, branchIds, user, professional }`. `user` tiene la forma de `GET /api/users` y `professional` la de `GET /api/professionals` (o `null`). `displayName`: el nombre del profesional o, si no tiene, el de la cuenta.
+**Persona (`StaffMember`):** `{ id, firstName, lastName, displayName, documentType, documentNumber, phone, branchIds, scope, user, professional }`. `user` tiene la forma de `GET /api/users` y `professional` la de `GET /api/professionals` (o `null`). `displayName`: el nombre del profesional o, si no tiene, el de la cuenta.
 
 | Endpoint | Respuesta |
 |---|---|
@@ -925,13 +925,14 @@ Cada **persona** del personal tiene su ficha: nombres, apellidos, documento, tel
 | `POST /api/staff` | `201` persona. "Registrar profesional": crea la persona y su profesional; `professional` es obligatorio (`400`). |
 | `PUT /api/staff/:id` | `200` `{ person, futureAppointments }`. La ficha completa, **en una transacción**: si falla una regla, no cambia nada. `futureAppointments`: citas futuras del profesional si se desactivó. |
 
-**Body:** `{ firstName, lastName, documentType, documentNumber, phone, branchIds, professional }`.
+**Body:** `{ firstName, lastName, documentType, documentNumber, phone, branchIds, scope, professional }`.
 - `firstName` y `lastName`: obligatorios, hasta 80. Si cambian, la cuenta y el profesional pasan a mostrarse como "Nombres Apellidos".
 - `documentType`: `cedula`, `pasaporte`, `extranjero`, `ruc` u `otro` (por defecto). `documentNumber`: hasta 20, opcional.
   - La **cédula se valida** con el mismo algoritmo y los mismos mensajes del frontend (provincia, tercer dígito, código consular 30, secuencias y dígito verificador): `400` `errors.documentNumber`. Solo si el documento cambió: un dato viejo no bloquea la ficha.
   - Único por tipo cuando no está vacío: `409` `errors.documentNumber` "Ya existe una persona con ese documento".
 - `phone`: opcional, `^+?[d ()-]{7,20}$` (`400` `errors.phone`).
 - `branchIds`: sedes asignadas. Sin enviarlas, se conservan. Una que no existe: `409` `errors.branchIds`. Una inactiva que la persona no tenía, también (ADM-07); la que ya tenía se conserva.
+- `scope` (MC-03): `clinica` (toda la clínica) o `sedes` (solo sus sedes). Sin enviarlo, se conserva. `400` `errors.scope` "El administrador siempre ve toda la clínica" o "Asigna al menos una sede". Con otro alcance, o con otras sedes cuando el alcance es `sedes`, se cierran las sesiones de la persona **en esta clínica**; guardar sin cambiarlos no cierra nada.
 - `professional`: `{ registrationNumber (≤40), professionalTypeId, specialtyIds, status }` (`status`: `ACTIVE`, `INACTIVE` o `RETIRED`; se sigue aceptando `active`), con las reglas de especialidades y tipo de `/professionals`. Sin él, el profesional (si tiene) no cambia; con él, se actualiza o, si la persona no tenía, se crea y se vincula con su cuenta.
 
 **Migración `FichaPersonal`:** una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos. Documento `otro`, vacío.

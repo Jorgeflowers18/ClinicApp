@@ -22,7 +22,6 @@ import { catalogService } from "../catalog-services"
 import { useStaffInstitution } from "../lib/institution-scope"
 import { assignedRoles,builtinRoleId } from "../lib/access-catalogs"
 import { useRoleCatalog } from "../lib/role-catalog"
-import { serverBuiltinRoleIds } from "@/modules/auth/api/access-roles.http"
 import { initialPersonNames,serverAccountState } from "../lib/server-person-settings"
 import { usernameSchema,nameOf } from "../lib/identity"
 import { accountStates,type StaffUser,type StaffSettings,type AccessRequest } from "../types"
@@ -32,7 +31,11 @@ import styles from "./administrative-ui.module.css"
 const schema=z.object({firstName:z.string().trim(),lastName:z.string().trim(),username:usernameSchema,email:z.string().trim().email("Ingresa un correo válido."),accessRoleIds:z.array(z.string()).min(1,"Selecciona al menos un rol."),state:z.enum(["active","inactive","blocked","pending"]),activation:z.enum(["active","invitation","temporary"])})
 type Values=z.infer<typeof schema>
 type Props={demo?:boolean;member?:StaffUser|null;user?:ManagedUser|null;professional?:Professional;request?:AccessRequest;onClose:()=>void;onPasswordLink?:(value:{name:string;link:PasswordLink;email?:string;emailRequested?:boolean})=>void}
-export function AccountAccessDialog(props:Props){return <AccountForm key={(props.member?.id??props.user?.id??props.professional?.id??props.request?.id??"new")+Boolean(props.demo)} {...props}/>}
+export function AccountAccessDialog(props:Props){
+ // Con la API, el rol por defecto sale del catálogo de roles de la clínica (MC-01/MC-03: cada clínica tiene los suyos).
+ const roles=useRoleCatalog()
+ if(!props.demo&&roles.isPending)return null
+ return <AccountForm key={(props.member?.id??props.user?.id??props.professional?.id??props.request?.id??"new")+Boolean(props.demo)} {...props}/>}
 function AccountForm({demo=false,member,user,professional,request,onClose,onPasswordLink}:Props){
  const data=useSaasData(),{organizationId}=useStaffInstitution(),actor=useSessionUser(),catalog=useRoleCatalog().roles,root=useRef<HTMLDivElement>(null),lock=useRef(false)
  const apiUsers=useUsers({enabled:!demo}),create=useCreateUser(),update=useUpdateUser(),passwordLink=useCreatePasswordLink(),linkRequest=useLinkAccessRequest()
@@ -40,7 +43,7 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
  const previousSettings={...scopeSettings["professional:"+linkedProfessional?.id],...scopeSettings[user?.id??""]}
  const existing=demo?Boolean(member&&member.hasAccount!==false):Boolean(user),contextName=member?nameOf(member):user?.name??professional?.name??(request?nameOf(request):"")
  const names=member?{firstName:member.firstName,lastName:member.lastName}:request?{firstName:request.firstName,lastName:request.lastName}:initialPersonNames(contextName,previousSettings)
- const form=useValidatedForm<Values>({resolver:zodResolver(schema.superRefine((value,ctx)=>{if(!contextName){if(!value.firstName)ctx.addIssue({code:"custom",path:["firstName"],message:"Ingresa los nombres."});if(!value.lastName)ctx.addIssue({code:"custom",path:["lastName"],message:"Ingresa los apellidos."})}})),defaultValues:{...names,username:member?.username??user?.username??previousSettings.username??request?.username??data.identities.find(item=>item.id===user?.id)?.username??"",email:member?.email??user?.email??request?.email??"",accessRoleIds:member?assignedRoles(member,data,organizationId).map(item=>item.id):demo?previousSettings.accessRoleIds?.length?previousSettings.accessRoleIds:[builtinRoleId(organizationId,user?.role??(professional?"medico":"recepcion"))]:user?.accessRoleIds.length?user.accessRoleIds:[serverBuiltinRoleIds[user?.role??(professional?"medico":"recepcion")]],state:existing?member?.state??(user?serverAccountState(user,previousSettings):"pending"):"pending",activation:existing?member?.activation??previousSettings.activation??"active":"invitation"}},root)
+ const form=useValidatedForm<Values>({resolver:zodResolver(schema.superRefine((value,ctx)=>{if(!contextName){if(!value.firstName)ctx.addIssue({code:"custom",path:["firstName"],message:"Ingresa los nombres."});if(!value.lastName)ctx.addIssue({code:"custom",path:["lastName"],message:"Ingresa los apellidos."})}})),defaultValues:{...names,username:member?.username??user?.username??previousSettings.username??request?.username??data.identities.find(item=>item.id===user?.id)?.username??"",email:member?.email??user?.email??request?.email??"",accessRoleIds:member?assignedRoles(member,data,organizationId).map(item=>item.id):demo?previousSettings.accessRoleIds?.length?previousSettings.accessRoleIds:[builtinRoleId(organizationId,user?.role??(professional?"medico":"recepcion"))]:user?.accessRoleIds.length?user.accessRoleIds:catalog.filter(role=>role.builtin===(user?.role??(professional?"medico":"recepcion"))).map(role=>role.id).slice(0,1),state:existing?member?.state??(user?serverAccountState(user,previousSettings):"pending"):"pending",activation:existing?member?.activation??previousSettings.activation??"active":"invitation"}},root)
  const values=form.watch(),errors=form.formState.errors,[failure,setFailure]=useState(""),[done,setDone]=useState(""),[action,setAction]=useState<string|null>(null)
  // MSG-01 (C11): con la API, el enlace también sale por correo si se marca (por defecto sí). Si el correo no está
  // configurado en el servidor, el diálogo del enlace lo dice y el admin lo copia.

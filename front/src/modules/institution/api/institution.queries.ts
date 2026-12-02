@@ -13,6 +13,8 @@ export const institutionKeys = {
   public: ["institution", "public"] as const,
   profileFor: (scope: string) => ["institution", "profile", scope] as const,
   publicFor: (scope: string) => ["institution", "public", scope] as const,
+  myBranches: ["institution", "branches", "mine"] as const,
+  myBranchesFor: (scope: string) => ["institution", "branches", "mine", scope] as const,
 }
 
 /** El perfil cambia poco: no hace falta pedirlo en cada pantalla. */
@@ -68,6 +70,23 @@ export function usePublicInstitution(): PublicInstitution {
   return data ?? publicPart(initialInstitutionProfile)
 }
 
+/**
+ * MC-03: las sedes que puede usar la sesión, para los selectores de sede (`BranchSelect`). Cambian con el alcance de
+ * la persona, que se aplica al volver a iniciar sesión, y con las sedes del perfil.
+ */
+export function useMyBranches() {
+  const signedIn = useAuthStore((state) => state.status === "authenticated")
+  const userId = useAuthStore((state) => state.user?.id)
+  const context = useDemoContext()
+  const scope = context.userId ? context.organizationId : userId ?? "anonymous"
+  return useQuery({
+    queryKey: institutionKeys.myBranchesFor(scope),
+    queryFn: ({ signal }) => institutionApi.getMyBranches(signal),
+    enabled: signedIn || Boolean(context.userId),
+    staleTime: STALE_TIME,
+  })
+}
+
 /** Nombre institucional guardado. El perfil siempre existe en la API (`InstitutionSeeder`). */
 export function useSavedInstitutionName(): string | null {
   return useProfileQuery().data?.name.trim() || null
@@ -98,6 +117,7 @@ export function useSaveInstitutionProfile() {
     onSuccess: (saved) => {
       queryClient.setQueryData(institutionKeys.profileFor(scope), saved)
       queryClient.setQueryData(institutionKeys.publicFor(scope), publicPart(saved))
+      void queryClient.invalidateQueries({ queryKey: institutionKeys.myBranches })
     },
   })
 }
@@ -109,6 +129,7 @@ export function useSetBranchActive() {
   return useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) => institutionApi.setBranchActive(id, active),
     onSuccess: (_, { id, active }) => {
+      void queryClient.invalidateQueries({ queryKey: institutionKeys.myBranches })
       if (context.userId) return
       queryClient.setQueryData<InstitutionProfile>(institutionKeys.profileFor(scope), profile =>
         profile && { ...profile, branches: profile.branches.map(branch => branch.id === id ? { ...branch, active } : branch) })
