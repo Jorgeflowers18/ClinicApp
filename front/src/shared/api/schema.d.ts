@@ -799,6 +799,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -839,6 +840,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -879,6 +881,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -919,6 +922,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -959,6 +963,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1618,6 +1623,7 @@ export interface paths {
                     Search?: string;
                     SafePage?: number;
                     SafePageSize?: number;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1719,7 +1725,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    branchId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -1797,6 +1805,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inventory/items/{id}/branches/{branchId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    branchId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BranchMinStockRequest"];
+                    "text/json": components["schemas"]["BranchMinStockRequest"];
+                    "application/*+json": components["schemas"]["BranchMinStockRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InventoryItemDto"];
+                        "application/json": components["schemas"]["InventoryItemDto"];
+                        "text/json": components["schemas"]["InventoryItemDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory/items/{id}/movements": {
         parameters: {
             query?: never;
@@ -1806,7 +1860,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    branchId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -1874,7 +1930,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    branchId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -1913,7 +1971,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    branchId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2055,7 +2115,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    branchId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -4249,6 +4311,7 @@ export interface paths {
                     to?: string;
                     patientId?: string;
                     professionalId?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4558,7 +4621,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    branchId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -4670,6 +4735,7 @@ export interface paths {
                 query?: {
                     from?: string;
                     to?: string;
+                    branchId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4920,6 +4986,9 @@ export interface components {
             /** Format: int32 */
             minStock: number;
             unit: string;
+            /** Format: uuid */
+            branchId: string;
+            branchName: string;
         };
         AlertFailedDeliveryDto: {
             /** Format: uuid */
@@ -4983,12 +5052,15 @@ export interface components {
             notes: null | string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: uuid */
+            branchId: string;
         };
         AppointmentRequest: {
             patientId: string;
             professionalId: string;
             treatmentId?: null | string;
             roomId?: null | string;
+            branchId?: null | string;
             notes?: null | string;
             date: string;
             startTime: string;
@@ -5068,6 +5140,10 @@ export interface components {
             institution: null | components["schemas"]["CurrentInstitutionDto"];
             institutions: components["schemas"]["InstitutionChoiceDto"][];
         };
+        BranchMinStockRequest: {
+            /** Format: int32 */
+            minStock?: number;
+        };
         BranchStatusRequest: {
             active: null | boolean;
         };
@@ -5098,6 +5174,8 @@ export interface components {
             legacyProfessionalName: null | string;
             /** Format: uuid */
             appointmentId: null | string;
+            /** Format: uuid */
+            branchId: string;
             reason: string;
             presentIllness: string;
             vitals: components["schemas"]["Vitals"];
@@ -5232,6 +5310,7 @@ export interface components {
             sourceKey?: null | string;
             /** Format: double */
             price?: null | number;
+            branchId?: null | string;
         };
         CreateEncounterRequest: {
             /** Format: uuid */
@@ -5241,6 +5320,7 @@ export interface components {
             professionalId: null | string;
             /** Format: uuid */
             appointmentId?: null | string;
+            branchId?: null | string;
             reason?: string;
             presentIllness?: string;
             vitals: components["schemas"]["Vitals"];
@@ -5280,6 +5360,9 @@ export interface components {
             /** Format: int32 */
             minStock: number;
             unit: string;
+            /** Format: uuid */
+            branchId: string;
+            branchName: string;
         };
         CurrentInstitutionDto: {
             /** Format: uuid */
@@ -5370,6 +5453,8 @@ export interface components {
             observations: string;
             status: string;
             voidReason: null | string;
+            /** Format: uuid */
+            branchId: string;
         };
         FinancialPortfolioRowDto: {
             /** Format: uuid */
@@ -5502,6 +5587,16 @@ export interface components {
             hours?: null | string;
             branches?: components["schemas"]["InstitutionBranchRequest"][];
         };
+        InventoryBranchStockDto: {
+            /** Format: uuid */
+            branchId: string;
+            branchName: string;
+            /** Format: int32 */
+            stock: number;
+            /** Format: int32 */
+            minStock: number;
+            critical: boolean;
+        };
         InventoryItemDto: {
             /** Format: uuid */
             id: string;
@@ -5518,6 +5613,7 @@ export interface components {
             stock: number;
             /** Format: date-time */
             createdAt: string;
+            branches: components["schemas"]["InventoryBranchStockDto"][];
         };
         InventoryItemOptionDto: {
             /** Format: uuid */
@@ -5709,6 +5805,7 @@ export interface components {
             quantity?: number;
             reason: string;
             expirationDate?: null | string;
+            branchId?: null | string;
         };
         PagedResultOfEncounterListItemDto: {
             items: components["schemas"]["EncounterListItemDto"][];
@@ -5862,6 +5959,7 @@ export interface components {
             method: string;
             reference?: null | string;
             observations?: null | string;
+            branchId?: null | string;
         };
         PerformedTreatment: {
             id?: string;
@@ -5999,6 +6097,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             supplierId: string;
+            /** Format: uuid */
+            branchId: string;
             status: string;
             notes: null | string;
             lines: components["schemas"]["PurchaseOrderLineDto"][];
@@ -6031,6 +6131,7 @@ export interface components {
             supplierId: null | string;
             lines: components["schemas"]["PurchaseOrderLineRequest"][];
             notes?: null | string;
+            branchId?: null | string;
         };
         PurchaseReportRow: {
             /** Format: uuid */
@@ -6083,6 +6184,8 @@ export interface components {
             id: string;
             name: string;
             active: boolean;
+            /** Format: uuid */
+            branchId: string;
         };
         RoomOccupancyRow: {
             roomId: string;
@@ -6097,6 +6200,7 @@ export interface components {
         RoomRequest: {
             name: string;
             active?: boolean;
+            branchId?: null | string;
         };
         SaveRecordRequest: {
             /** Format: int32 */
@@ -6201,6 +6305,8 @@ export interface components {
         SterilizationCycleDto: {
             /** Format: uuid */
             id: string;
+            /** Format: uuid */
+            branchId: string;
             itemIds: string[];
             /** Format: date */
             performedAt: string;
@@ -6218,12 +6324,15 @@ export interface components {
             /** Format: uuid */
             responsibleProfessionalId: null | string;
             notes?: null | string;
+            branchId?: null | string;
         };
         StockLotDto: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             itemId: string;
+            /** Format: uuid */
+            branchId: string;
             /** Format: int32 */
             quantity: number;
             /** Format: date */
@@ -6238,6 +6347,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             itemId: string;
+            /** Format: uuid */
+            branchId: string;
             type: string;
             /** Format: int32 */
             quantity: number;

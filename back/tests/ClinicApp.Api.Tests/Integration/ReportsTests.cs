@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Text.Json.Nodes;
 using ClinicApp.Api.Modules.Appointments;
@@ -59,13 +60,15 @@ public class ReportsTests(ApiFactory api)
             End = new DateTime(2031, 3, 9, 7, 0, 0, DateTimeKind.Utc),    // lun 9, 02:00 en Ecuador
             Reason = "Mantenimiento", CreatedAt = DateTime.UtcNow,
         });
+        // MC-02: en la sede principal.
+        var main = await scope.Context.InstitutionBranches.Where(branch => branch.IsMain).Select(branch => branch.Id).FirstAsync(CancellationToken.None);
         // Tratamientos realizados con fecha en el periodo (la API no acepta fechas futuras: se insertan directo).
         scope.Context.TreatmentAssignments.AddRange(
-            new TreatmentAssignment { Id = Guid.CreateVersion7(), TreatmentId = treatment.Id(), PatientId = patient.Id(), StartDate = new DateOnly(2031, 3, 10), Price = 35, CreatedAt = DateTime.UtcNow },
-            new TreatmentAssignment { Id = Guid.CreateVersion7(), TreatmentId = treatment.Id(), PatientId = patient.Id(), StartDate = new DateOnly(2031, 3, 11), Price = null, CreatedAt = DateTime.UtcNow },
+            new TreatmentAssignment { Id = Guid.CreateVersion7(), BranchId = main, TreatmentId = treatment.Id(), PatientId = patient.Id(), StartDate = new DateOnly(2031, 3, 10), Price = 35, CreatedAt = DateTime.UtcNow },
+            new TreatmentAssignment { Id = Guid.CreateVersion7(), BranchId = main, TreatmentId = treatment.Id(), PatientId = patient.Id(), StartDate = new DateOnly(2031, 3, 11), Price = null, CreatedAt = DateTime.UtcNow },
             new TreatmentAssignment
             {
-                Id = Guid.CreateVersion7(), TreatmentId = treatment.Id(), PatientId = patient.Id(), StartDate = new DateOnly(2031, 3, 12),
+                Id = Guid.CreateVersion7(), BranchId = main, TreatmentId = treatment.Id(), PatientId = patient.Id(), StartDate = new DateOnly(2031, 3, 12),
                 Status = AssignmentStatuses.EnProgreso, TotalSessions = 3, CompletedSessions = 1, Price = 100, CreatedAt = DateTime.UtcNow,
             });
         await scope.Context.SaveChangesAsync();

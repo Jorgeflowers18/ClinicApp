@@ -88,4 +88,9 @@ public class CreateAssignmentRequest
     [Range(typeof(decimal), "0", "99999999.99", ParseLimitsInInvariantCulture = true,
         ErrorMessage = "El costo debe estar entre 0 y 99 999 999,99")]
     public decimal? Price { get; set; }
+
+    /// <summary>
+    /// La sede donde se hizo (MC-02 D7): sus insumos se descuentan de ahí. Opcional con una sola sede activa (D1).
+    /// </summary>
+    public string? BranchId { get; set; }
 }

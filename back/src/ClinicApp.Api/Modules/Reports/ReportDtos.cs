@@ -29,7 +29,8 @@ public record TreatmentReportRow(
 
 public record TreatmentsReport(List<TreatmentReportRow> ByTreatment);
 
-public record CriticalItemRow(Guid ItemId, string Name, string Category, int Stock, int MinStock, string Unit);
+/// <summary>Un insumo crítico en una sede (MC-02): el stock y el mínimo son los de esa sede.</summary>
+public record CriticalItemRow(Guid ItemId, string Name, string Category, int Stock, int MinStock, string Unit, Guid BranchId, string BranchName);
 
 public record PurchaseReportRow(Guid OrderId, string SupplierName, string Status, string StatusLabel, decimal Total, DateTime CreatedAt);
 

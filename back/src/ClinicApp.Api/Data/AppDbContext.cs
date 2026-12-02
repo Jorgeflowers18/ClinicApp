@@ -47,6 +47,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext?
 
     // inventory
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<InventoryStock> InventoryStocks => Set<InventoryStock>();
     public DbSet<StockLot> StockLots => Set<StockLot>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();

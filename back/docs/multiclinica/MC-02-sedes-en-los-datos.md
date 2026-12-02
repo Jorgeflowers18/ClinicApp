@@ -1,9 +1,9 @@
 # MC-02: la sede en los datos
 
 - **Responsable:** Jorge Flores
-- **Estado:** 📝 propuesta, pendiente de aprobación (2026-12-01). **No se implementa hasta que lo indiques.**
+- **Estado:** ✅ aprobado e implementado el 2026-12-01 (back), con los cambios de § 8. El front no cambió: sin `branchId` todo va a la sede principal.
 - **Depende de:** [MC-01](./MC-01-clinicas-y-aislamiento.md). Diseño general en [MC-00](./MC-00-indice.md) § 5.
-- **Front:** selectores de sede en la agenda, el inventario, la esterilización y los cobros. Su plan se escribe al retomar este; con una sola sede, el front no necesita cambios (D1).
+- **Front:** los selectores de sede (agenda, inventario, esterilización y cobros) quedan pendientes en `back/backlog.md`. Mientras tanto, lo que crea el front va a la sede principal (D1, § 8).
 
 ## Objetivo
 
@@ -174,3 +174,23 @@ Con la clínica A con dos sedes (Norte y Sur):
 - Commit "sedes en los datos (MC-02)", con el plan del front de los selectores de sede.
 - `docs/pruebas.md` con las pruebas nuevas.
 - Marcar este plan como implementado, con lo que cambió respecto de lo aprobado.
+
+## 8. Implementación
+
+**Commit:** "sedes en los datos (MC-02)". Migración `SedesEnLosDatos`.
+
+**Cambios respecto de lo aprobado:**
+- **D1, la sede por defecto:** sin `branchId` va la **sede principal** (o, si no hubiera, la primera activa), también con varias sedes. Lo aprobado pedía `400` "Elige la sede" con varias. Se cambió porque el perfil institucional ya permite registrar varias sedes y el front todavía no tiene selector: con la regla aprobada, cada cita, movimiento o cobro del front habría fallado en una clínica con dos sedes. "Elige la sede" queda solo para una clínica sin ninguna sede activa.
+- **D8, el stock:** `inventory_items.stock` **se conserva** como el total de la clínica (la suma de las sedes, que mantiene `StockService`), y `min_stock` como el **mínimo por defecto**. Así todas las lecturas que ya usaban el total siguen igual. Cada sede tiene su stock y su mínimo en `inventory_stock`.
+- **D9, el mínimo:** al crear un insumo, cada sede recibe una fila con el mínimo por defecto; al cambiar el mínimo del insumo, se aplica a todas las sedes. El de una sede se cambia con `PUT /inventory/items/{id}/branches/{branchId}`. Cada sede nueva (al guardar el perfil) recibe una fila por insumo.
+- **Bloqueo del stock:** `StockService` sigue bloqueando la fila del insumo (no la de la sede). Las salidas de dos sedes del mismo insumo se atienden de a una, que es más simple y evita bloqueos cruzados.
+- **D3, borrar una sede:** las filas de stock en cero se borran con la sede; con stock, consultorios, citas, bloqueos, lotes, movimientos, órdenes, ciclos, atenciones, tratamientos o cobros, `409`.
+- **La cita:** sin `branchId`, la sede del consultorio; al editar, la que tenía. `AppointmentDto` trae `branchId` (sin `branchName`: el front lo toma del perfil).
+- **D12, las variables:** `[sede]` y `[dirección de la sede]` (con las variantes `{sede}` y `{direccion_sede}`), con respaldo vacío.
+- **Reportes:** `?branchId=` en los 5. La productividad cuenta las citas de la sede.
+- **Semillas de desarrollo:** una sola sede por ahora (la principal, con los consultorios). La segunda sede de prueba se agrega cuando el front tenga el selector.
+- **Pruebas que cambian las sedes:** `InstitutionTests` usa una clínica nueva por prueba (`ClinicKit.NewClinicAdminAsync`): la sede principal de la primera clínica tiene consultorios y stock, y ya no se puede borrar.
+
+**Migración:** se comprobó en `clinicapp_migcheck` (copia de la base de desarrollo, borrada después): la clínica sin sedes recibió "Sede principal"; consultorios, citas, lotes y movimientos quedaron en ella; el stock por sede (65) coincide con el de los insumos y con los lotes; al revertir y volver a aplicar se conserva. `Down` no se puede aplicar si una clínica tiene lotes o citas en más de una sede.
+
+**Pruebas:** back 583 (`BranchDataTests` y `BranchStockTests` nuevas; ajustadas las de variables, alertas, reportes e institución). Front: `tsc` y lint sin cambios.

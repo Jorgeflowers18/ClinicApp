@@ -1,6 +1,7 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
+using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Inventory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -87,10 +88,13 @@ public class TreatmentAssignmentsController(AppDbContext db, ClinicClock clock, 
         if (date > clock.Today) ModelState.AddModelError("date", "La fecha no puede ser futura");
 
         if (!ModelState.IsValid) return this.ValidationError(ModelState);
+        var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
 
         var assignment = new TreatmentAssignment
         {
             Id = Guid.CreateVersion7(),
+            BranchId = branch.BranchId,
             TreatmentId = treatment.Id,
             PatientId = request.PatientId!.Value,
             TotalSessions = 1,
@@ -117,7 +121,7 @@ public class TreatmentAssignmentsController(AppDbContext db, ClinicClock clock, 
             foreach (var line in treatment.Consumption)
             {
                 var item = items.First(entry => entry.Id == line.ItemId);
-                await stock.ConsumeAsync(item, line.Quantity, info, cancellationToken);
+                await stock.ConsumeAsync(item, branch.BranchId, line.Quantity, info, cancellationToken);
             }
         }
 

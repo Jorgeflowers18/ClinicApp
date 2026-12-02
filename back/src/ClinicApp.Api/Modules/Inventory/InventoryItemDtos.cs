@@ -3,7 +3,11 @@ using ClinicApp.Api.Common;
 
 namespace ClinicApp.Api.Modules.Inventory;
 
-/// <summary>Insumo: la forma de <c>InventoryItem</c> en el frontend (inventory.types.ts).</summary>
+/// <summary>
+/// Insumo: la forma de <c>InventoryItem</c> en el frontend (inventory.types.ts). MC-02 D10: <c>Stock</c> es la suma de
+/// las sedes (o la de una sede, con <c>?branchId=</c>), <c>MinStock</c> es el mínimo por defecto y <c>Branches</c>, el
+/// stock y el mínimo de cada sede.
+/// </summary>
 public record InventoryItemDto(
     Guid Id,
     string Name,
@@ -14,11 +18,25 @@ public record InventoryItemDto(
     decimal UnitCost,
     string? Supplier,
     int Stock,
-    DateTime CreatedAt)
+    DateTime CreatedAt,
+    List<InventoryBranchStockDto> Branches)
 {
-    public static InventoryItemDto FromEntity(InventoryItem item) => new(
-        item.Id, item.Name, item.Category, item.Unit, item.Kind,
-        item.MinStock, item.UnitCost, item.Supplier, item.Stock, item.CreatedAt);
+    public static InventoryItemDto FromEntity(InventoryItem item, List<InventoryBranchStockDto>? branches = null, Guid? branchId = null)
+    {
+        branches ??= [];
+        var stock = branchId is { } id ? branches.FirstOrDefault(branch => branch.BranchId == id)?.Stock ?? 0 : item.Stock;
+        return new(item.Id, item.Name, item.Category, item.Unit, item.Kind, item.MinStock, item.UnitCost, item.Supplier, stock, item.CreatedAt, branches);
+    }
+}
+
+/// <summary>El stock de un insumo en una sede (MC-02). <c>Critical</c>: <c>Stock &lt;= MinStock</c>.</summary>
+public record InventoryBranchStockDto(Guid BranchId, string BranchName, int Stock, int MinStock, bool Critical);
+
+/// <summary>PUT /api/inventory/items/{id}/branches/{branchId}: el mínimo del insumo en esa sede (MC-02 D9).</summary>
+public class BranchMinStockRequest
+{
+    [Range(0, 1_000_000, ErrorMessage = "No puede ser negativo")]
+    public int MinStock { get; set; }
 }
 
 /// <summary>Insumo para los selectores (tratamientos, órdenes de compra, esterilización): solo lo que muestran.</summary>
@@ -49,6 +67,7 @@ public class InventoryItemRequest
     [AllowedValues(ItemKinds.Consumible, ItemKinds.Instrumental, ErrorMessage = "Selecciona un tipo de insumo")]
     public string Kind { get; set; } = "";
 
+    /// <summary>El mínimo por defecto (MC-02): al guardarlo, se aplica a todas las sedes.</summary>
     [Range(0, 1_000_000, ErrorMessage = "No puede ser negativo")]
     public int MinStock { get; set; }
 
@@ -75,6 +94,7 @@ public class InventoryItemRequest
 public record StockMovementDto(
     Guid Id,
     Guid ItemId,
+    Guid BranchId,
     string Type,
     int Quantity,
     string Reason,
@@ -85,7 +105,7 @@ public record StockMovementDto(
     DateTime CreatedAt)
 {
     public static StockMovementDto FromEntity(StockMovement movement) => new(
-        movement.Id, movement.ItemId, movement.Type, movement.Quantity, movement.Reason,
+        movement.Id, movement.ItemId, movement.BranchId, movement.Type, movement.Quantity, movement.Reason,
         movement.LotId, movement.TreatmentAssignmentId, movement.PatientId, movement.PurchaseOrderId,
         movement.CreatedAt);
 }
@@ -108,17 +128,21 @@ public class MovementRequest
     /// <summary>"YYYY-MM-DD" o vacío. Solo se usa en las entradas (vencimiento del lote nuevo).</summary>
     [IsoDate]
     public string? ExpirationDate { get; set; }
+
+    /// <summary>La sede (MC-02). Opcional con una sola sede activa (D1).</summary>
+    public string? BranchId { get; set; }
 }
 
 /// <summary>Lote de stock: la forma de <c>StockLot</c>. DateOnly sale en el JSON como "YYYY-MM-DD".</summary>
 public record StockLotDto(
     Guid Id,
     Guid ItemId,
+    Guid BranchId,
     int Quantity,
     DateOnly? ExpirationDate,
     Guid? PurchaseOrderId,
     DateTime ReceivedAt)
 {
     public static StockLotDto FromEntity(StockLot lot) => new(
-        lot.Id, lot.ItemId, lot.Quantity, lot.ExpirationDate, lot.PurchaseOrderId, lot.ReceivedAt);
+        lot.Id, lot.ItemId, lot.BranchId, lot.Quantity, lot.ExpirationDate, lot.PurchaseOrderId, lot.ReceivedAt);
 }

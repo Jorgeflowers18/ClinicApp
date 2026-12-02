@@ -120,6 +120,7 @@ public record ClinicalEncounterDto(
     Guid ProfessionalId,
     string? LegacyProfessionalName,
     Guid? AppointmentId,
+    Guid BranchId,
     string Reason,
     string PresentIllness,
     Vitals Vitals,
@@ -154,6 +155,7 @@ public record ClinicalEncounterDto(
         encounter.ProfessionalId,
         encounter.LegacyProfessionalName,
         encounter.AppointmentId,
+        encounter.BranchId,
         encounter.Reason,
         encounter.PresentIllness,
         encounter.Vitals,
@@ -217,6 +219,12 @@ public class CreateEncounterRequest : IValidatableObject
     public Guid? ProfessionalId { get; set; }
 
     public Guid? AppointmentId { get; set; }
+
+    /// <summary>
+    /// La sede donde se atendió (MC-02 D7). Con cita se ignora: va la de la cita. Sin cita, opcional con una sola sede
+    /// activa (D1).
+    /// </summary>
+    public string? BranchId { get; set; }
 
     [MaxLength(500, ErrorMessage = "Máximo 500 caracteres")]
     public string Reason { get; set; } = "";

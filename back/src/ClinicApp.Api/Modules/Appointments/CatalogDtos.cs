@@ -105,9 +105,10 @@ public class ProfessionalRequest
 }
 
 /// <summary>Consultorio: la forma de <c>Room</c> del frontend, más <c>active</c>.</summary>
-public record RoomDto(Guid Id, string Name, bool Active)
+/// <summary>Consultorio, con su sede (MC-02).</summary>
+public record RoomDto(Guid Id, string Name, bool Active, Guid BranchId)
 {
-    public static RoomDto FromEntity(Room room) => new(room.Id, room.Name, room.Active);
+    public static RoomDto FromEntity(Room room) => new(room.Id, room.Name, room.Active, room.BranchId);
 }
 
 public class RoomRequest
@@ -118,4 +119,7 @@ public class RoomRequest
     public string Name { get; set; } = "";
 
     public bool Active { get; set; } = true;
+
+    /// <summary>La sede (MC-02). Opcional con una sola sede activa (D1); al editar, sin ella se conserva.</summary>
+    public string? BranchId { get; set; }
 }

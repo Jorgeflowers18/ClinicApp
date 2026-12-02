@@ -37,7 +37,7 @@ public class ClinicalHistoryTests(ApiFactory api)
     private static Task<JsonNode?> SaveAsync(HttpClient client, Guid patientId, JsonObject record, HttpStatusCode expected = HttpStatusCode.OK) =>
         client.PutJson($"/api/clinical-history/patients/{patientId}", record, expected);
 
-    private static Dictionary<string, object?> EncounterBody(Guid professionalId, Guid? id = null, string? date = null) => new()
+    internal static Dictionary<string, object?> EncounterBody(Guid professionalId, Guid? id = null, string? date = null) => new()
     {
         ["id"] = id ?? Guid.NewGuid(),
         ["date"] = date ?? TestData.TodayInClinic().Iso(),

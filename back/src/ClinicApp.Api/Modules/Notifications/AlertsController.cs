@@ -15,7 +15,8 @@ public record AlertAppointmentDto(
 
 public record AlertBirthdayDto(Guid PatientId, string PatientName, string BirthDate);
 
-public record AlertCriticalItemDto(Guid ItemId, string Name, int Stock, int MinStock, string Unit);
+/// <summary>Un insumo en su mínimo o por debajo en una sede (MC-02): el stock y el mínimo son los de esa sede.</summary>
+public record AlertCriticalItemDto(Guid ItemId, string Name, int Stock, int MinStock, string Unit, Guid BranchId, string BranchName);
 
 public record AlertFailedDeliveryDto(Guid Id, Guid PatientId, string PatientName, Guid? AppointmentId, string Channel, string Type, DateTime? SentAt);
 
@@ -91,10 +92,14 @@ public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingServ
         List<AlertTemplateProblemDto> templateProblems = [];
         if (modules.Contains(AccessModules.Inventario))
         {
-            critical = await db.InventoryItems.AsNoTracking()
-                .Where(item => item.Stock <= item.MinStock)
-                .OrderBy(item => item.Stock).ThenBy(item => item.Name)
-                .Select(item => new AlertCriticalItemDto(item.Id, item.Name, item.Stock, item.MinStock, item.Unit))
+            // Por sede (MC-02 D9), solo las sedes activas.
+            critical = await db.InventoryStocks.AsNoTracking()
+                .Where(stock => stock.Stock <= stock.MinStock)
+                .Join(db.InventoryItems, stock => stock.ItemId, item => item.Id, (stock, item) => new { stock, item })
+                .Join(db.InstitutionBranches.Where(branch => branch.Active), row => row.stock.BranchId, branch => branch.Id,
+                    (row, branch) => new { row.stock, row.item, BranchName = branch.Name })
+                .OrderBy(row => row.stock.Stock).ThenBy(row => row.item.Name)
+                .Select(row => new AlertCriticalItemDto(row.item.Id, row.item.Name, row.stock.Stock, row.stock.MinStock, row.item.Unit, row.stock.BranchId, row.BranchName))
                 .ToListAsync(cancellationToken);
         }
 

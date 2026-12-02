@@ -99,9 +99,9 @@ public class MessagingRulesTests
     {
         var values = TemplateRenderer.AppointmentValues("Ana", "Sonrisas", new DateTime(2026, 9, 12, 15, 0, 0, DateTimeKind.Utc), "Dr. Paz", Clock);
 
-        Assert.Equal("Hola Ana, 10:00 am con Dr. Paz en Sonrisas. {sede}",
-            TemplateRenderer.Render("Hola {nombre_paciente}, {hora_cita} con {profesional} en {nombre_institucion}. {sede}", values, Fallbacks));
-        Assert.Equal("Hola [nombre del cliente], [consultorio] {sede}", TemplateVariables.Normalize("Hola {nombre_paciente}, {consultorio} {sede}"));
+        Assert.Equal("Hola Ana, 10:00 am con Dr. Paz en Sonrisas. {piso}",
+            TemplateRenderer.Render("Hola {nombre_paciente}, {hora_cita} con {profesional} en {nombre_institucion}. {piso}", values, Fallbacks));
+        Assert.Equal("Hola [nombre del cliente], [consultorio] {piso}", TemplateVariables.Normalize("Hola {nombre_paciente}, {consultorio} {piso}"));
     }
 
     [Fact]
@@ -117,8 +117,8 @@ public class MessagingRulesTests
     }
 
     [Theory]
-    [InlineData(MessageTypes.Recordatorio, "Hola [sede]", "La variable [sede] no existe. Usa las variables del editor.")]
-    [InlineData(MessageTypes.Recordatorio, "Hola {sede}", "La variable {sede} no existe. Usa las variables del editor.")]
+    [InlineData(MessageTypes.Recordatorio, "Hola [piso]", "La variable [piso] no existe. Usa las variables del editor.")]
+    [InlineData(MessageTypes.Recordatorio, "Hola {piso}", "La variable {piso} no existe. Usa las variables del editor.")]
     [InlineData(MessageTypes.Confirmacion, "Abre [enlace]", "La variable [enlace] no se puede usar en esta plantilla.")]
     [InlineData(MessageTypes.Recordatorio, "Antes: [fecha anterior]", "La variable [fecha anterior] no se puede usar en esta plantilla.")]
     [InlineData(MessageTypes.Reprogramacion, "Antes: [fecha anterior], ahora [fecha de la cita] en [nombre de la clínica]", null)]

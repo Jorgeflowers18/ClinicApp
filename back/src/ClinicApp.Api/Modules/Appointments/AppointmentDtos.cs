@@ -19,11 +19,12 @@ public record AppointmentDto(
     DateTime End,
     string Status,
     string? Notes,
-    DateTime CreatedAt)
+    DateTime CreatedAt,
+    Guid BranchId)
 {
     public static AppointmentDto FromEntity(Appointment appointment, string patientName) => new(
         appointment.Id, appointment.PatientId, patientName, appointment.ProfessionalId, appointment.TreatmentId, appointment.RoomId,
-        appointment.Start, appointment.End, appointment.Status, appointment.Notes, appointment.CreatedAt);
+        appointment.Start, appointment.End, appointment.Status, appointment.Notes, appointment.CreatedAt, appointment.BranchId);
 }
 
 /// <summary>Bloqueo: la forma de <c>ScheduleBlock</c> del frontend.</summary>
@@ -99,6 +100,11 @@ public class AppointmentRequest : TimeSlotRequest
     public string? TreatmentId { get; set; }
 
     public string? RoomId { get; set; }
+
+    /// <summary>
+    /// La sede (MC-02 D4). Sin ella: la del consultorio, o al editar la que tenía, o la única sede activa (D1).
+    /// </summary>
+    public string? BranchId { get; set; }
 
     [MaxLength(1000, ErrorMessage = "Máximo 1000 caracteres")]
     public string? Notes { get; set; }

@@ -66,6 +66,9 @@ public class ClinicalEncounter : ITenantEntity
 
     /// <summary>Lo genera el frontend antes de registrar los tratamientos (idempotencia).</summary>
     public Guid Id { get; set; }
+
+    /// <summary>La sede donde se atendió: la de su cita o, sin cita, la que se envía (D7) (MC-02).</summary>
+    public Guid BranchId { get; set; }
     public Guid PatientId { get; set; }
     public DateOnly Date { get; set; }
     public Guid ProfessionalId { get; set; }

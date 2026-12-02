@@ -20,6 +20,9 @@ public class FinancialPayment : ITenantEntity
     public Guid InstitutionId { get; set; }
 
     public Guid Id { get; set; }
+
+    /// <summary>La sede donde se cobró (D11) (MC-02).</summary>
+    public Guid BranchId { get; set; }
     public Guid PatientId { get; set; }
     public Guid TreatmentId { get; set; }
     public DateOnly Date { get; set; }
@@ -73,5 +76,7 @@ public class FinancialPaymentConfiguration : IEntityTypeConfiguration<FinancialP
 
         builder.HasIndex(payment => new { payment.PatientId, payment.TreatmentId });
         builder.HasIndex(payment => payment.Date);
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(payment => payment.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }

@@ -221,6 +221,7 @@ Quedó fuera del servicio de mensajería (2026-11-30), para decidir cuando haga 
 - [ ] Cuánto tiempo se guarda el historial de mensajes (protección de datos): hoy se guarda todo, sin plazo.
 - [ ] SMS u otro canal nuevo.
 - [ ] Separar el servicio en otro contenedor: ver [`docs/estructura-base.md`](./docs/estructura-base.md) § 13 ("Separarlo en otro contenedor").
+- [ ] **Front de la multi-clínica, sedes (MC-02):** selector de sede en la agenda, el inventario (movimientos, mínimo por sede y stock de cada sede), las órdenes de compra, la esterilización y los cobros; consultorios por sede en Administración; filtro de sede en los reportes. Mientras tanto, el back usa la sede principal.
 - [ ] Varias clínicas con su propio número y remitente: va con [`docs/multiclinica/MC-04-mensajeria-por-clinica.md`](./docs/multiclinica/MC-04-mensajeria-por-clinica.md).
 
 ## `finance`

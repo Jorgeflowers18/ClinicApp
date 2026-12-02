@@ -13,35 +13,35 @@ namespace ClinicApp.Api.Modules.Reports;
 /// </summary>
 [ApiController]
 [Route("api/reports")]
-public class ReportsController(ReportQueries reports, ClinicClock clock) : ControllerBase
+public class ReportsController(ReportQueries reports, ClinicClock clock, Data.AppDbContext db) : ControllerBase
 {
     [HttpGet("summary")]
     [RequireModule(AccessModules.Panel, AccessModules.Reportes)]
-    public Task<ActionResult<ReportsSummary>> Summary([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
-        Run(from, to, period => reports.SummaryAsync(period, cancellationToken));
+    public Task<ActionResult<ReportsSummary>> Summary([FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken) =>
+        Run(from, to, branchId, cancellationToken, period => reports.SummaryAsync(period, cancellationToken));
 
     [HttpGet("agenda")]
     [RequireModule(AccessModules.Panel, AccessModules.Reportes)]
-    public Task<ActionResult<AgendaReport>> Agenda([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
-        Run(from, to, period => reports.AgendaAsync(period, cancellationToken));
+    public Task<ActionResult<AgendaReport>> Agenda([FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken) =>
+        Run(from, to, branchId, cancellationToken, period => reports.AgendaAsync(period, cancellationToken));
 
     [HttpGet("productivity")]
     [RequireModule(AccessModules.Reportes)]
-    public Task<ActionResult<ProductivityReport>> Productivity([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
-        Run(from, to, period => reports.ProductivityAsync(period, cancellationToken));
+    public Task<ActionResult<ProductivityReport>> Productivity([FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken) =>
+        Run(from, to, branchId, cancellationToken, period => reports.ProductivityAsync(period, cancellationToken));
 
     [HttpGet("treatments")]
     [RequireModule(AccessModules.Reportes)]
-    public Task<ActionResult<TreatmentsReport>> Treatments([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
-        Run(from, to, period => reports.TreatmentsAsync(period, cancellationToken));
+    public Task<ActionResult<TreatmentsReport>> Treatments([FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken) =>
+        Run(from, to, branchId, cancellationToken, period => reports.TreatmentsAsync(period, cancellationToken));
 
     [HttpGet("inventory")]
     [RequireModule(AccessModules.Reportes)]
-    public Task<ActionResult<InventoryReport>> Inventory([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken) =>
-        Run(from, to, period => reports.InventoryAsync(period, cancellationToken));
+    public Task<ActionResult<InventoryReport>> Inventory([FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken) =>
+        Run(from, to, branchId, cancellationToken, period => reports.InventoryAsync(period, cancellationToken));
 
-    /// <summary>Valida el periodo (400 por campo) y calcula el reporte.</summary>
-    private async Task<ActionResult<T>> Run<T>(string? from, string? to, Func<ReportPeriod, Task<T>> build)
+    /// <summary>Valida el periodo (400 por campo) y la sede (MC-02: sin ella, toda la clínica), y calcula el reporte.</summary>
+    private async Task<ActionResult<T>> Run<T>(string? from, string? to, Guid? branchId, CancellationToken cancellationToken, Func<ReportPeriod, Task<T>> build)
     {
         var period = ReportPeriod.TryCreate(from, to, clock, out var errors);
         if (period is null)
@@ -49,6 +49,9 @@ public class ReportsController(ReportQueries reports, ClinicClock clock) : Contr
             foreach (var (field, message) in errors) ModelState.AddModelError(field, message);
             return this.ValidationError(ModelState);
         }
+        var (branch, branchError) = await Institution.BranchRules.FilterAsync(db, this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
+        reports.Branch = branch;
         return await build(period);
     }
 }

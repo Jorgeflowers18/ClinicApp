@@ -44,7 +44,10 @@ public class StockLotConfiguration : IEntityTypeConfiguration<StockLot>
         builder.HasOne<PurchaseOrder>().WithMany().HasForeignKey(lot => lot.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
 
         // Para recorrer los lotes de un insumo en orden FEFO.
-        builder.HasIndex(lot => new { lot.ItemId, lot.ExpirationDate });
+        // FEFO dentro de la sede (MC-02).
+        builder.HasIndex(lot => new { lot.ItemId, lot.BranchId, lot.ExpirationDate });
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(lot => lot.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }
 
@@ -70,7 +73,9 @@ public class StockMovementConfiguration : IEntityTypeConfiguration<StockMovement
         builder.HasOne<Patient>().WithMany().HasForeignKey(movement => movement.PatientId).OnDelete(DeleteBehavior.Restrict);
 
         // Historial de un insumo, del más reciente al más antiguo.
-        builder.HasIndex(movement => new { movement.ItemId, movement.CreatedAt });
+        builder.HasIndex(movement => new { movement.ItemId, movement.BranchId, movement.CreatedAt });
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(movement => movement.BranchId).OnDelete(DeleteBehavior.Restrict);
+
         // Reporte de inventario: salidas de un periodo.
         builder.HasIndex(movement => new { movement.Type, movement.CreatedAt });
     }
@@ -108,6 +113,8 @@ public class PurchaseOrderConfiguration : IEntityTypeConfiguration<PurchaseOrder
         builder.HasMany(order => order.Lines).WithOne().HasForeignKey(line => line.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(order => order.CreatedAt);
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(order => order.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }
 
@@ -141,6 +148,8 @@ public class SterilizationCycleConfiguration : IEntityTypeConfiguration<Steriliz
         builder.HasMany(cycle => cycle.Items).WithOne().HasForeignKey(item => item.CycleId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(cycle => cycle.PerformedAt);
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(cycle => cycle.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }
 

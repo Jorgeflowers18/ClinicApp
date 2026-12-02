@@ -79,11 +79,11 @@ public class MessageTemplatesTests(ApiFactory api)
         Assert.Equal([1, 2, 3], recovery["variables"]!.AsArray().Select(variable => variable!["position"]!.GetValue<int>()));
 
         var variables = result["variables"]!.AsArray();
-        Assert.Equal(13, variables.Count);
+        Assert.Equal(15, variables.Count); // MC-02: [sede] y [dirección de la sede]
         var room = variables.Single(variable => variable.Str("token") == "[consultorio]")!;
         Assert.Equal("por confirmar", room.Str("fallback"));
         Assert.Equal("cita", room.Str("scope"));
-        Assert.DoesNotContain(variables, variable => variable.Str("token") == "[sede]");
+        Assert.Contains(variables, variable => variable.Str("token") == "[sede]");
 
         Assert.Equal(["email", "whatsapp", "sms"], result["channels"]!.AsArray().Select(channel => channel.Str("code")));
     }
@@ -123,7 +123,7 @@ public class MessageTemplatesTests(ApiFactory api)
         });
 
     [Theory]
-    [InlineData("Hola [sede], tu cita.", "body", "La variable [sede] no existe. Usa las variables del editor.")]
+    [InlineData("Hola [piso], tu cita.", "body", "La variable [piso] no existe. Usa las variables del editor.")]
     [InlineData("Hola [inventada], tu cita.", "body", "La variable [inventada] no existe. Usa las variables del editor.")]
     [InlineData("Abre [enlace] para tu cita.", "body", "La variable [enlace] no se puede usar en esta plantilla.")]
     [InlineData("Antes: [fecha anterior], tu cita.", "body", "La variable [fecha anterior] no se puede usar en esta plantilla.")]

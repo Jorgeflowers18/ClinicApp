@@ -32,8 +32,20 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
 
     private static double Ratio(int numerator, int denominator) => denominator > 0 ? (double)numerator / denominator : 0;
 
+    /// <summary>La sede del reporte (MC-02, <c>?branchId=</c>); null: toda la clínica.</summary>
+    public Guid? Branch { get; set; }
+
+    /// <summary>Para el SQL escrito a mano: la sede, o el uuid vacío para toda la clínica.</summary>
+    private Guid BranchParameter => Branch ?? Guid.Empty;
+
     private IQueryable<Appointment> AppointmentsIn(ReportPeriod period) =>
-        db.Appointments.AsNoTracking().Where(appointment => appointment.Start >= period.StartUtc && appointment.Start < period.EndUtc);
+        db.Appointments.AsNoTracking().Where(appointment => appointment.Start >= period.StartUtc && appointment.Start < period.EndUtc
+            && (Branch == null || appointment.BranchId == Branch));
+
+    /// <summary>Los insumos en su mínimo o por debajo, por sede (MC-02 D9).</summary>
+    private IQueryable<Inventory.InventoryStock> CriticalStock() =>
+        db.InventoryStocks.AsNoTracking().Where(stock => stock.Stock <= stock.MinStock && (Branch == null || stock.BranchId == Branch)
+            && db.InstitutionBranches.Any(branch => branch.Id == stock.BranchId && branch.Active));
 
     public async Task<ReportsSummary> SummaryAsync(ReportPeriod period, CancellationToken cancellationToken)
     {
@@ -52,8 +64,9 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             AppointmentsNoShow: noShow,
             NoShowRate: Ratio(noShow, completed + noShow),
             TreatmentsPerformed: await db.TreatmentAssignments.CountAsync(assignment =>
-                assignment.Status == AssignmentStatuses.Completado && assignment.StartDate >= period.From && assignment.StartDate <= period.To, cancellationToken),
-            CriticalStockItems: await db.InventoryItems.CountAsync(item => item.Stock <= item.MinStock, cancellationToken),
+                assignment.Status == AssignmentStatuses.Completado && assignment.StartDate >= period.From && assignment.StartDate <= period.To
+                && (Branch == null || assignment.BranchId == Branch), cancellationToken),
+            CriticalStockItems: await CriticalStock().Select(stock => stock.ItemId).Distinct().CountAsync(cancellationToken),
             // El servicio de mensajería da el conteo: fuera de él nadie lee sus tablas (MSG-01, C17).
             NotificationsSent: await messaging.CountSentAsync(period.StartUtc, period.EndUtc, cancellationToken));
     }
@@ -65,6 +78,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT (start AT TIME ZONE {clock.ZoneId})::date AS day, status AS status, count(*)::int AS count
             FROM appointments
             WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc}
+              AND ({BranchParameter} = '00000000-0000-0000-0000-000000000000'::uuid OR branch_id = {BranchParameter})
             GROUP BY 1, 2
             """).ToListAsync(cancellationToken);
 
@@ -85,6 +99,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT room_id, count(*)::int AS count, COALESCE(sum(EXTRACT(EPOCH FROM ("end" - start)) / 60), 0)::int AS minutes
             FROM appointments
             WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc} AND status <> 'cancelada'
+              AND ({BranchParameter} = '00000000-0000-0000-0000-000000000000'::uuid OR branch_id = {BranchParameter})
             GROUP BY room_id
             """).ToListAsync(cancellationToken);
 
@@ -93,10 +108,11 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
                    COALESCE(sum(EXTRACT(EPOCH FROM (LEAST("end", {period.EndUtc}) - GREATEST(start, {period.StartUtc}))) / 60), 0)::int AS minutes
             FROM schedule_blocks
             WHERE institution_id = {db.CurrentInstitutionId} AND room_id IS NOT NULL AND start < {period.EndUtc} AND "end" > {period.StartUtc}
+              AND ({BranchParameter} = '00000000-0000-0000-0000-000000000000'::uuid OR branch_id = {BranchParameter})
             GROUP BY room_id
             """).ToListAsync(cancellationToken);
 
-        var rooms = await db.Rooms.AsNoTracking().OrderBy(room => room.Name).ToListAsync(cancellationToken);
+        var rooms = await db.Rooms.AsNoTracking().Where(room => Branch == null || room.BranchId == Branch).OrderBy(room => room.Name).ToListAsync(cancellationToken);
         var occupancy = rooms
             .Where(room => room.Active || booked.Any(entry => entry.RoomId == room.Id) || blocked.Any(entry => entry.RoomId == room.Id))
             .Select(room =>
@@ -150,7 +166,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             .ToDictionaryAsync(entry => entry.TreatmentId, entry => entry.Count, cancellationToken);
 
         var assignments = await db.TreatmentAssignments.AsNoTracking()
-            .Where(assignment => assignment.StartDate >= period.From && assignment.StartDate <= period.To)
+            .Where(assignment => assignment.StartDate >= period.From && assignment.StartDate <= period.To && (Branch == null || assignment.BranchId == Branch))
             .Join(db.Treatments, assignment => assignment.TreatmentId, treatment => treatment.Id,
                 (assignment, treatment) => new { assignment.TreatmentId, assignment.Status, assignment.TotalSessions, assignment.CompletedSessions, Price = assignment.Price ?? treatment.Price })
             .GroupBy(entry => entry.TreatmentId)
@@ -181,14 +197,16 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
 
     public async Task<InventoryReport> InventoryAsync(ReportPeriod period, CancellationToken cancellationToken)
     {
-        var critical = await db.InventoryItems.AsNoTracking()
-            .Where(item => item.Stock <= item.MinStock)
-            .OrderBy(item => item.Name)
-            .Select(item => new CriticalItemRow(item.Id, item.Name, item.Category, item.Stock, item.MinStock, item.Unit))
+        // Por sede (MC-02 D9): un insumo puede estar crítico en una sede y no en otra.
+        var critical = await CriticalStock()
+            .Join(db.InventoryItems, stock => stock.ItemId, item => item.Id, (stock, item) => new { stock, item })
+            .Join(db.InstitutionBranches, row => row.stock.BranchId, branch => branch.Id, (row, branch) => new { row.stock, row.item, BranchName = branch.Name })
+            .OrderBy(row => row.item.Name).ThenBy(row => row.BranchName)
+            .Select(row => new CriticalItemRow(row.item.Id, row.item.Name, row.item.Category, row.stock.Stock, row.stock.MinStock, row.item.Unit, row.stock.BranchId, row.BranchName))
             .ToListAsync(cancellationToken);
 
         var orders = await db.PurchaseOrders.AsNoTracking()
-            .Where(order => order.CreatedAt >= period.StartUtc && order.CreatedAt < period.EndUtc)
+            .Where(order => order.CreatedAt >= period.StartUtc && order.CreatedAt < period.EndUtc && (Branch == null || order.BranchId == Branch))
             .Join(db.Suppliers, order => order.SupplierId, supplier => supplier.Id, (order, supplier) => new
             {
                 order.Id,
@@ -205,7 +223,8 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             .ToList();
 
         var consumption = await db.StockMovements.AsNoTracking()
-            .Where(movement => movement.Type == MovementTypes.Salida && movement.CreatedAt >= period.StartUtc && movement.CreatedAt < period.EndUtc)
+            .Where(movement => movement.Type == MovementTypes.Salida && movement.CreatedAt >= period.StartUtc && movement.CreatedAt < period.EndUtc
+                && (Branch == null || movement.BranchId == Branch))
             .Join(db.InventoryItems, movement => movement.ItemId, item => item.Id, (movement, item) => new { item.Id, item.Name, item.Unit, movement.Quantity })
             .GroupBy(entry => new { entry.Id, entry.Name, entry.Unit })
             .Select(group => new { group.Key.Id, group.Key.Name, group.Key.Unit, Quantity = group.Sum(entry => entry.Quantity) })

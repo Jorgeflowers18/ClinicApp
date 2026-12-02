@@ -302,9 +302,12 @@ public sealed partial class MessagingService(
         var treatment = appointment.TreatmentId is { } treatmentId
             ? await db.Treatments.AsNoTracking().Where(entry => entry.Id == treatmentId).Select(entry => entry.Name).FirstOrDefaultAsync(cancellationToken)
             : null;
+        // MC-02 D12: la sede de la cita.
+        var branch = await db.InstitutionBranches.AsNoTracking().Where(entry => entry.Id == appointment.BranchId)
+            .Select(entry => new { entry.Name, entry.Address }).FirstOrDefaultAsync(cancellationToken);
 
         return TemplateRenderer.AppointmentValues(patientName, await ClinicNameAsync(cancellationToken) ?? "", start,
-            professional?.Name ?? "", clock, previousStart, professional?.Specialty, room, treatment);
+            professional?.Name ?? "", clock, previousStart, professional?.Specialty, room, treatment, branch?.Name, branch?.Address);
     }
 
     /// <summary>La plantilla del tipo y canal, con sus variables (activa o no).</summary>

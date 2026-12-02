@@ -55,8 +55,24 @@ public class StockService(AppDbContext db, ILogger<StockService> logger)
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>Entrada: crea un lote, suma al stock y registra el movimiento enlazado al lote.</summary>
-    public StockMovement AddEntry(InventoryItem item, int quantity, DateOnly? expirationDate, MovementInfo info)
+    /// <summary>
+    /// El stock del insumo en la sede (MC-02), para cambiarlo. Si la sede todavía no lo tiene, lo crea en 0 con el
+    /// mínimo por defecto del insumo. Llamarlo con el insumo ya bloqueado (<see cref="LockItemsAsync"/>).
+    /// </summary>
+    public async Task<InventoryStock> StockAtAsync(InventoryItem item, Guid branchId, CancellationToken cancellationToken)
+    {
+        var stock = db.InventoryStocks.Local.FirstOrDefault(entry => entry.ItemId == item.Id && entry.BranchId == branchId)
+            ?? await db.InventoryStocks.FirstOrDefaultAsync(entry => entry.ItemId == item.Id && entry.BranchId == branchId, cancellationToken);
+        if (stock is not null) return stock;
+
+        stock = new InventoryStock { ItemId = item.Id, BranchId = branchId, MinStock = item.MinStock, UpdatedAt = DateTime.UtcNow };
+        db.InventoryStocks.Add(stock);
+        return stock;
+    }
+
+    /// <summary>Entrada en una sede: crea un lote, suma al stock de la sede y al total, y registra el movimiento.</summary>
+    public async Task<StockMovement> AddEntryAsync(
+        InventoryItem item, Guid branchId, int quantity, DateOnly? expirationDate, MovementInfo info, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         EnsureTransaction();
@@ -66,13 +82,17 @@ public class StockService(AppDbContext db, ILogger<StockService> logger)
         {
             Id = Guid.CreateVersion7(),
             ItemId = item.Id,
+            BranchId = branchId,
             Quantity = quantity,
             ExpirationDate = expirationDate,
             PurchaseOrderId = info.PurchaseOrderId,
             ReceivedAt = now,
         };
-        var movement = NewMovement(item.Id, MovementTypes.Entrada, quantity, lot.Id, info, now);
+        var movement = NewMovement(item.Id, branchId, MovementTypes.Entrada, quantity, lot.Id, info, now);
 
+        var stock = await StockAtAsync(item, branchId, cancellationToken);
+        stock.Stock += quantity;
+        stock.UpdatedAt = now;
         item.Stock += quantity;
         db.StockLots.Add(lot);
         db.StockMovements.Add(movement);
@@ -80,20 +100,21 @@ public class StockService(AppDbContext db, ILogger<StockService> logger)
     }
 
     /// <summary>
-    /// Salida por FEFO: descuenta de los lotes que vencen primero y crea un movimiento por cada lote tocado.
+    /// Salida por FEFO en una sede (MC-02): descuenta de los lotes de esa sede que vencen primero y crea un movimiento por
+    /// cada lote tocado.
     ///
     /// Es <b>tolerante</b>: si el stock no alcanza, descuenta lo que hay y deja un aviso en el log,
     /// porque el consumo de un tratamiento ya realizado no debe bloquearse por un descuadre de inventario.
     /// La salida manual valida antes que la cantidad no supere <c>item.Stock</c> (ver InventoryItemsController).
     /// </summary>
     public async Task<IReadOnlyList<StockMovement>> ConsumeAsync(
-        InventoryItem item, int quantity, MovementInfo info, CancellationToken cancellationToken)
+        InventoryItem item, Guid branchId, int quantity, MovementInfo info, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(quantity);
         EnsureTransaction();
 
         var lots = await db.StockLots
-            .Where(lot => lot.ItemId == item.Id && lot.Quantity > 0)
+            .Where(lot => lot.ItemId == item.Id && lot.BranchId == branchId && lot.Quantity > 0)
             .OrderByFefo()
             .ToListAsync(cancellationToken);
 
@@ -109,11 +130,14 @@ public class StockService(AppDbContext db, ILogger<StockService> logger)
             lot.Quantity -= taken;
             remaining -= taken;
 
-            var movement = NewMovement(item.Id, MovementTypes.Salida, taken, lot.Id, info, now);
+            var movement = NewMovement(item.Id, branchId, MovementTypes.Salida, taken, lot.Id, info, now);
             db.StockMovements.Add(movement);
             movements.Add(movement);
         }
 
+        var stock = await StockAtAsync(item, branchId, cancellationToken);
+        stock.Stock -= quantity - remaining;
+        stock.UpdatedAt = now;
         item.Stock -= quantity - remaining;
 
         if (remaining > 0)
@@ -126,10 +150,11 @@ public class StockService(AppDbContext db, ILogger<StockService> logger)
         return movements;
     }
 
-    private static StockMovement NewMovement(Guid itemId, string type, int quantity, Guid lotId, MovementInfo info, DateTime now) => new()
+    private static StockMovement NewMovement(Guid itemId, Guid branchId, string type, int quantity, Guid lotId, MovementInfo info, DateTime now) => new()
     {
         Id = Guid.CreateVersion7(),
         ItemId = itemId,
+        BranchId = branchId,
         Type = type,
         Quantity = quantity,
         Reason = info.Reason,

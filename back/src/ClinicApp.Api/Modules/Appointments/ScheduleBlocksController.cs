@@ -18,9 +18,13 @@ public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, Availa
     /// Con rango, los que se cruzan con esos días (en hora de la clínica).
     /// </summary>
     [HttpGet]
-    public async Task<ActionResult<List<ScheduleBlockDto>>> List([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken)
+    public async Task<ActionResult<List<ScheduleBlockDto>>> List(
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
-        var blocks = db.ScheduleBlocks.AsNoTracking();
+        var (branch, branchError) = await Institution.BranchRules.FilterAsync(db, this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
+        // MC-02: con ?branchId=, los de consultorios de esa sede y los de profesionales (sin sede: valen en todas).
+        var blocks = db.ScheduleBlocks.AsNoTracking().Where(block => branch == null || block.BranchId == null || block.BranchId == branch);
 
         if (!string.IsNullOrWhiteSpace(from) || !string.IsNullOrWhiteSpace(to))
         {
@@ -52,7 +56,10 @@ public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, Availa
 
         if (ModelState.IsValid && professionalId is not null && !await db.Professionals.AnyAsync(entry => entry.Id == professionalId, cancellationToken))
             ModelState.AddModelError("professionalId", "El profesional no existe");
-        if (ModelState.IsValid && roomId is not null && !await db.Rooms.AnyAsync(entry => entry.Id == roomId, cancellationToken))
+        // El bloqueo de un consultorio toma su sede (MC-02).
+        var roomBranch = roomId is null ? null
+            : await db.Rooms.Where(entry => entry.Id == roomId).Select(entry => (Guid?)entry.BranchId).FirstOrDefaultAsync(cancellationToken);
+        if (ModelState.IsValid && roomId is not null && roomBranch is null)
             ModelState.AddModelError("roomId", "El consultorio no existe");
 
         if (!ModelState.IsValid) return this.ValidationError(ModelState);
@@ -70,6 +77,7 @@ public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, Availa
             Id = Guid.CreateVersion7(),
             ProfessionalId = professionalId,
             RoomId = roomId,
+            BranchId = roomBranch,
             Start = start,
             End = end,
             Reason = request.Reason.Trim(),

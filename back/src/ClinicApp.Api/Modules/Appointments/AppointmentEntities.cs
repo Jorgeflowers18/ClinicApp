@@ -8,6 +8,9 @@ public class Appointment : ITenantEntity
     public Guid InstitutionId { get; set; }
 
     public Guid Id { get; set; }
+
+    /// <summary>La sede de la cita, también sin consultorio (D4). Si tiene consultorio, es la de él (MC-02).</summary>
+    public Guid BranchId { get; set; }
     public Guid PatientId { get; set; }
     public Guid ProfessionalId { get; set; }
     public Guid? TreatmentId { get; set; }
@@ -33,6 +36,9 @@ public class ScheduleBlock : ITenantEntity
     public Guid InstitutionId { get; set; }
 
     public Guid Id { get; set; }
+
+    /// <summary>La sede del consultorio bloqueado; null en el bloqueo de un profesional, que vale en todas las sedes (MC-02).</summary>
+    public Guid? BranchId { get; set; }
     public Guid? ProfessionalId { get; set; }
     public Guid? RoomId { get; set; }
     public DateTime Start { get; set; }

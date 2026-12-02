@@ -1,6 +1,7 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
+using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Inventory;
 using ClinicApp.Api.Modules.Patients;
 using ClinicApp.Api.Modules.Treatments;
@@ -97,8 +98,10 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
         {
             return this.FieldConflict("appointmentId", "La cita ya está vinculada a otra atención");
         }
+        var branch = await BranchOfAsync(request, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
 
-        var encounter = ToEntity(patientId, request);
+        var encounter = ToEntity(patientId, request, branch.BranchId);
         db.ClinicalEncounters.Add(encounter);
 
         try
@@ -161,6 +164,8 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
         {
             return this.FieldConflict("appointmentId", "La cita ya está vinculada a otra atención");
         }
+        var encounterBranch = await BranchOfAsync(request, cancellationToken);
+        if (encounterBranch.Error is not null) return encounterBranch.Error;
 
         var date = Validation.ParseDate(request.Date)!.Value;
         var userId = User.GetUserId();
@@ -197,6 +202,7 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
                 Tooth = item.Tooth.Trim(),
                 SourceEncounterId = id,
                 SourceKey = sourceKey,
+                BranchId = encounterBranch.BranchId,
                 Price = item.Cost,
                 ProfessionalId = request.ProfessionalId,
                 CreatedAt = now,
@@ -210,12 +216,12 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
                 var items = await stock.LockItemsAsync(treatment.Consumption.Select(line => line.ItemId).ToList(), cancellationToken);
                 var info = new MovementInfo($"Tratamiento realizado: {treatment.Name}", userId, TreatmentAssignmentId: assignment.Id, PatientId: patientId);
                 foreach (var line in treatment.Consumption)
-                    await stock.ConsumeAsync(items.First(entry => entry.Id == line.ItemId), line.Quantity, info, cancellationToken);
+                    await stock.ConsumeAsync(items.First(entry => entry.Id == line.ItemId), encounterBranch.BranchId, line.Quantity, info, cancellationToken);
             }
         }
 
         // 2. La atención.
-        var created = ToEntity(patientId, request);
+        var created = ToEntity(patientId, request, encounterBranch.BranchId);
         db.ClinicalEncounters.Add(created);
 
         // 3. La historia: sin los propuestos registrados y con los exámenes solicitados como pendientes.
@@ -376,7 +382,18 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
         }
     }
 
-    private ClinicalEncounter ToEntity(Guid patientId, CreateEncounterRequest request)
+    /// <summary>La sede de la atención (MC-02 D7): la de su cita o, sin cita, la del cuerpo (o la única activa).</summary>
+    private async Task<BranchRules.Resolution> BranchOfAsync(CreateEncounterRequest request, CancellationToken cancellationToken)
+    {
+        if (request.AppointmentId is { } appointmentId
+            && await db.Appointments.Where(appointment => appointment.Id == appointmentId).Select(appointment => (Guid?)appointment.BranchId).FirstOrDefaultAsync(cancellationToken) is { } branchId)
+        {
+            return new(branchId, null);
+        }
+        return await db.ResolveAsync(this, request.BranchId, cancellationToken);
+    }
+
+    private ClinicalEncounter ToEntity(Guid patientId, CreateEncounterRequest request, Guid branchId)
     {
         foreach (var item in request.PerformedTreatments.Where(item => item.TreatmentId is not null)) item.Description = "";
 
@@ -387,6 +404,7 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
             Date = Validation.ParseDate(request.Date)!.Value,
             ProfessionalId = request.ProfessionalId!.Value,
             AppointmentId = request.AppointmentId,
+            BranchId = branchId,
             Reason = request.Reason.Trim(),
             PresentIllness = request.PresentIllness.Trim(),
             Vitals = request.Vitals,

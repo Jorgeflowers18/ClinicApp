@@ -173,6 +173,9 @@ public static class MessageTemplateSeed
         new() { Token = TemplateRenderer.UserName, Label = "Nombre del usuario", Source = "Nombre de la cuenta del personal", Example = "Ana Torres", Scope = VariableScopes.Personal, SortOrder = 11 },
         new() { Token = TemplateRenderer.Link, Label = "Enlace", Source = "Enlace para elegir la contraseña", Example = "https://clinicapp.ec/restablecer?token=…", Scope = VariableScopes.Personal, SortOrder = 12 },
         new() { Token = TemplateRenderer.Validity, Label = "Vigencia", Source = "Cuánto vale el enlace", Example = "60 minutos", Scope = VariableScopes.Personal, SortOrder = 13 },
+        // MC-02 D12: la sede de la cita.
+        new() { Token = TemplateRenderer.Branch, Label = "Sede", Source = "Nombre de la sede de la cita", Example = "Sede Norte", Fallback = "", Scope = VariableScopes.Cita, SortOrder = 14 },
+        new() { Token = TemplateRenderer.BranchAddress, Label = "Dirección de la sede", Source = "Dirección de la sede de la cita", Example = "Av. Amazonas N24-03", Fallback = "", Scope = VariableScopes.Cita, SortOrder = 15 },
     ];
 
     public static readonly MessageTemplate[] Templates =

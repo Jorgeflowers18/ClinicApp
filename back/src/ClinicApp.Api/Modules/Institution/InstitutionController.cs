@@ -86,7 +86,16 @@ public class InstitutionController(AppDbContext db, ClinicClock clock, Instituti
             {
                 return this.FieldConflict("branches", $"La sede «{LabelOf(profile, staffed)}» tiene personal asignado. Desactívala para conservar su historial.");
             }
+
+            // MC-02 D3: tampoco con consultorios, citas, stock, órdenes, ciclos, atenciones o cobros.
+            if (await BranchWithDataAsync(removed, cancellationToken) is { } used)
+            {
+                return this.FieldConflict("branches", $"La sede «{LabelOf(profile, used)}» tiene consultorios, citas, stock u otros registros. Desactívala para conservar su historial.");
+            }
+            // Las filas de stock en cero no son historia: se borran con la sede.
+            await db.InventoryStocks.Where(stock => removed.Contains(stock.BranchId) && stock.Stock == 0).ExecuteDeleteAsync(cancellationToken);
         }
+        var previousBranches = profile.Branches.Select(branch => branch.Id).ToHashSet();
 
         // ADM-07 (B2): una sede inactiva no puede ser la principal.
         for (var index = 0; index < request.Branches.Count; index++)
@@ -113,6 +122,16 @@ public class InstitutionController(AppDbContext db, ClinicClock clock, Instituti
         await db.SaveChangesAsync(cancellationToken);
         mains.ForEach(branch => branch.IsMain = true);
         await db.SaveChangesAsync(cancellationToken);
+
+        // MC-02: cada sede nueva recibe una fila de stock por insumo, con el mínimo por defecto.
+        var added = profile.Branches.Where(branch => !previousBranches.Contains(branch.Id)).Select(branch => branch.Id).ToList();
+        if (added.Count > 0)
+        {
+            var items = await db.InventoryItems.AsNoTracking().Select(item => new { item.Id, item.MinStock }).ToListAsync(cancellationToken);
+            db.InventoryStocks.AddRange(added.SelectMany(branchId => items.Select(item =>
+                new Inventory.InventoryStock { ItemId = item.Id, BranchId = branchId, MinStock = item.MinStock, UpdatedAt = DateTime.UtcNow })));
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         timeZones.Invalidate(profile.Id);
 
@@ -193,6 +212,31 @@ public class InstitutionController(AppDbContext db, ClinicClock clock, Instituti
             branch.Phone = Validation.Clean(request.Phone);
             branch.Hours = Validation.Clean(request.Hours);
             branch.IsMain = request.IsMain;
+        }
+        return null;
+    }
+
+    /// <summary>La primera de esas sedes que ya tiene registros propios (MC-02 D3), o null.</summary>
+    private async Task<Guid?> BranchWithDataAsync(IReadOnlyCollection<Guid> branchIds, CancellationToken cancellationToken)
+    {
+        IQueryable<Guid>[] uses =
+        [
+            db.Rooms.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.Appointments.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.ScheduleBlocks.Where(row => row.BranchId != null && branchIds.Contains(row.BranchId.Value)).Select(row => row.BranchId!.Value),
+            db.StockLots.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.StockMovements.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.InventoryStocks.Where(row => branchIds.Contains(row.BranchId) && row.Stock != 0).Select(row => row.BranchId),
+            db.PurchaseOrders.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.SterilizationCycles.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.ClinicalEncounters.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.TreatmentAssignments.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+            db.FinancialPayments.Where(row => branchIds.Contains(row.BranchId)).Select(row => row.BranchId),
+        ];
+        foreach (var use in uses)
+        {
+            var found = await use.Select(id => (Guid?)id).FirstOrDefaultAsync(cancellationToken);
+            if (found is not null) return found;
         }
         return null;
     }

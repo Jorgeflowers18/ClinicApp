@@ -1,6 +1,7 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
+using ClinicApp.Api.Modules.Institution;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,9 +21,12 @@ public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBas
     /// <summary>GET /api/rooms → todos, también los inactivos, por nombre.</summary>
     [HttpGet]
     [AnyAuthenticated]
-    public async Task<List<RoomDto>> List(CancellationToken cancellationToken)
+    public async Task<ActionResult<List<RoomDto>>> List([FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
-        var rooms = await db.Rooms.AsNoTracking().OrderBy(room => room.Name).ToListAsync(cancellationToken);
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
+        var rooms = await db.Rooms.AsNoTracking().Where(room => branch == null || room.BranchId == branch)
+            .OrderBy(room => room.Name).ToListAsync(cancellationToken);
         return rooms.Select(RoomDto.FromEntity).ToList();
     }
 
@@ -31,13 +35,15 @@ public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBas
     [RequireModule(AccessModules.Administracion)]
     public async Task<ActionResult<RoomDto>> Create(RoomRequest request, CancellationToken cancellationToken)
     {
+        var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
         var name = request.Name.Trim();
-        if (request.Active && await NameInUseAsync(name, exceptId: null, cancellationToken))
+        if (request.Active && await NameInUseAsync(name, branch.BranchId, exceptId: null, cancellationToken))
         {
             return this.FieldConflict("name", DuplicateName);
         }
 
-        var room = new Room { Id = Guid.CreateVersion7(), Name = name, Active = request.Active, CreatedAt = clock.UtcNow };
+        var room = new Room { Id = Guid.CreateVersion7(), BranchId = branch.BranchId, Name = name, Active = request.Active, CreatedAt = clock.UtcNow };
         db.Rooms.Add(room);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -52,12 +58,20 @@ public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBas
         var room = await db.Rooms.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (room is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Consultorio no encontrado");
 
+        var branchId = room.BranchId;
+        if (!string.IsNullOrWhiteSpace(request.BranchId) && request.BranchId != room.BranchId.ToString())
+        {
+            var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+            if (branch.Error is not null) return branch.Error;
+            branchId = branch.BranchId;
+        }
         var name = request.Name.Trim();
-        if (request.Active && await NameInUseAsync(name, exceptId: id, cancellationToken))
+        if (request.Active && await NameInUseAsync(name, branchId, exceptId: id, cancellationToken))
         {
             return this.FieldConflict("name", DuplicateName);
         }
 
+        room.BranchId = branchId;
         room.Name = name;
         room.Active = request.Active;
         await db.SaveChangesAsync(cancellationToken);
@@ -66,9 +80,10 @@ public class RoomsController(AppDbContext db, ClinicClock clock) : ControllerBas
     }
 
     /// <summary>¿Hay otro consultorio activo con ese nombre? (sin distinguir mayúsculas)</summary>
-    private Task<bool> NameInUseAsync(string name, Guid? exceptId, CancellationToken cancellationToken)
+    /// <summary>El nombre no se repite entre los consultorios activos de la sede (MC-02).</summary>
+    private Task<bool> NameInUseAsync(string name, Guid branchId, Guid? exceptId, CancellationToken cancellationToken)
     {
         var lowered = name.ToLower();
-        return db.Rooms.AnyAsync(room => room.Active && room.Id != exceptId && room.Name.ToLower() == lowered, cancellationToken);
+        return db.Rooms.AnyAsync(room => room.Active && room.BranchId == branchId && room.Id != exceptId && room.Name.ToLower() == lowered, cancellationToken);
     }
 }

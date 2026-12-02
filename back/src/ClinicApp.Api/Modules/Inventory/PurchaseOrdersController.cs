@@ -1,4 +1,5 @@
 using ClinicApp.Api.Common;
+using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -15,9 +16,12 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
 {
     /// <summary>GET /api/inventory/purchase-orders → de la más reciente a la más antigua, con sus líneas.</summary>
     [HttpGet]
-    public async Task<List<PurchaseOrderDto>> List(CancellationToken cancellationToken)
+    public async Task<ActionResult<List<PurchaseOrderDto>>> List([FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
         var orders = await db.PurchaseOrders.AsNoTracking()
+            .Where(order => branch == null || order.BranchId == branch)
             .Include(order => order.Lines) // trae las líneas en la misma consulta (JOIN)
             .OrderByDescending(order => order.CreatedAt)
             .ToListAsync(cancellationToken);
@@ -52,11 +56,14 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
         }
 
         if (!ModelState.IsValid) return this.ValidationError(ModelState);
+        var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
 
         var order = new PurchaseOrder
         {
             Id = Guid.CreateVersion7(),
             SupplierId = supplierId,
+            BranchId = branch.BranchId,
             Status = PurchaseOrderStatuses.Pendiente,
             Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim(),
             CreatedByUserId = User.GetUserId(),
@@ -102,7 +109,8 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
         var info = new MovementInfo($"Recepción de orden de compra #{order.Id}", User.GetUserId(), PurchaseOrderId: order.Id);
         foreach (var line in order.Lines.OrderBy(line => line.Position))
         {
-            stock.AddEntry(items[line.ItemId], line.Quantity, line.ExpirationDate, info);
+            // Los lotes se crean en la sede de la orden (MC-02).
+            await stock.AddEntryAsync(items[line.ItemId], order.BranchId, line.Quantity, line.ExpirationDate, info, cancellationToken);
         }
 
         order.Status = PurchaseOrderStatuses.Recibida;

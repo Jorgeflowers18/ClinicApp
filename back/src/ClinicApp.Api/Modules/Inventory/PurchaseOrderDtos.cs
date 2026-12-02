@@ -7,6 +7,7 @@ namespace ClinicApp.Api.Modules.Inventory;
 public record PurchaseOrderDto(
     Guid Id,
     Guid SupplierId,
+    Guid BranchId,
     string Status,
     string? Notes,
     IReadOnlyList<PurchaseOrderLineDto> Lines,
@@ -16,6 +17,7 @@ public record PurchaseOrderDto(
     public static PurchaseOrderDto FromEntity(PurchaseOrder order) => new(
         order.Id,
         order.SupplierId,
+        order.BranchId,
         order.Status,
         order.Notes,
         order.Lines.OrderBy(line => line.Position).Select(PurchaseOrderLineDto.FromEntity).ToList(),
@@ -44,6 +46,9 @@ public class PurchaseOrderRequest
 
     [MaxLength(1000, ErrorMessage = "Máximo 1000 caracteres")]
     public string? Notes { get; set; }
+
+    /// <summary>La sede (MC-02). Opcional con una sola sede activa (D1).</summary>
+    public string? BranchId { get; set; }
 }
 
 public class PurchaseOrderLineRequest

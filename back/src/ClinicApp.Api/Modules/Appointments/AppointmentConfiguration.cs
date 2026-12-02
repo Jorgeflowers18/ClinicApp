@@ -33,6 +33,9 @@ public class AppointmentConfiguration : IEntityTypeConfiguration<Appointment>
         builder.HasIndex(appointment => new { appointment.PatientId, appointment.Start });
         builder.HasIndex(appointment => new { appointment.ProfessionalId, appointment.Start });
         builder.HasIndex(appointment => new { appointment.RoomId, appointment.Start });
+        builder.HasIndex(appointment => new { appointment.BranchId, appointment.Start });
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(appointment => appointment.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }
 
@@ -53,5 +56,7 @@ public class ScheduleBlockConfiguration : IEntityTypeConfiguration<ScheduleBlock
         builder.HasOne<User>().WithMany().HasForeignKey(block => block.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(block => block.Start);
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(block => block.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }

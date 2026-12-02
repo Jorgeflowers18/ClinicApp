@@ -6,6 +6,7 @@ namespace ClinicApp.Api.Modules.Inventory;
 /// <summary>Ciclo de esterilización: la forma de <c>SterilizationCycle</c> en el frontend.</summary>
 public record SterilizationCycleDto(
     Guid Id,
+    Guid BranchId,
     IReadOnlyList<Guid> ItemIds,
     DateOnly PerformedAt,
     string Result,
@@ -15,6 +16,7 @@ public record SterilizationCycleDto(
 {
     public static SterilizationCycleDto FromEntity(SterilizationCycle cycle) => new(
         cycle.Id,
+        cycle.BranchId,
         cycle.Items.Select(item => item.ItemId).ToList(),
         cycle.PerformedAt,
         cycle.Result,
@@ -45,4 +47,7 @@ public class SterilizationCycleRequest
 
     [MaxLength(1000, ErrorMessage = "Máximo 1000 caracteres")]
     public string? Notes { get; set; }
+
+    /// <summary>La sede (MC-02). Opcional con una sola sede activa (D1).</summary>
+    public string? BranchId { get; set; }
 }

@@ -66,6 +66,9 @@ public class Room : ITenantEntity
 
     public Guid Id { get; set; }
 
+    /// <summary>La sede del consultorio (MC-02).</summary>
+    public Guid BranchId { get; set; }
+
     public string Name { get; set; } = "";
 
     public bool Active { get; set; } = true;

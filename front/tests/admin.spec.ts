@@ -45,9 +45,9 @@ test("las plantillas por tipo validan sus variables en el servidor y las del per
     ["confirmacion_cita", "recordatorio_cita", "reprogramacion_cita", "cancelacion_cita", "recuperacion_contrasena", "invitacion"])
   const confirmation = email[0], recovery = email[4]
 
-  const unknown = await api.put(`messaging/templates/${confirmation.id}`, { data: { subject: confirmation.subject, body: "Hola [sede], tu cita.", active: true } })
+  const unknown = await api.put(`messaging/templates/${confirmation.id}`, { data: { subject: confirmation.subject, body: "Hola [piso], tu cita.", active: true } })
   expect(unknown.status()).toBe(400)
-  expect((await unknown.json()).errors.body[0]).toBe("La variable [sede] no existe. Usa las variables del editor.")
+  expect((await unknown.json()).errors.body[0]).toBe("La variable [piso] no existe. Usa las variables del editor.")
   expect((await api.put(`messaging/templates/${recovery.id}`, { data: { subject: recovery.subject, body: recovery.body, active: true } })).status()).toBe(409)
 
   await login(page, "admin")

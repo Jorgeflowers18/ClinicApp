@@ -6,6 +6,7 @@ using ClinicApp.Api.Modules.Auth;
 using ClinicApp.Api.Modules.Institution;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ClinicApp.Api.Tests.Infrastructure;
 
@@ -23,6 +24,61 @@ public static class ClinicKit
         await using var scope = api.Db();
         return await scope.Context.Institutions.Where(institution => institution.Slug == SecondSlug).Select(institution => institution.Id).SingleAsync();
     }
+
+    /// <summary>
+    /// Una clínica nueva y vacía (con su sede principal, sus roles y sus plantillas) y su administrador. Para las
+    /// pruebas que cambian las sedes: la sede principal de la primera clínica tiene consultorios y stock, y no se puede
+    /// borrar (MC-02 D3).
+    /// </summary>
+    public static async Task<HttpClient> NewClinicAdminAsync(this ApiFactory api)
+    {
+        var tag = TestData.Next();
+        var email = $"admin.clinica{tag}@clinica.com";
+        const string password = "Clave-segura-123";
+        await using (var scope = api.Db())
+        {
+            var tenant = scope.Services.GetRequiredService<Common.Tenancy.TenantContext>();
+            var db = scope.Context;
+            var institution = await InstitutionProvisioning.CreateAsync(db, tenant, $"Clínica {tag}", $"clinica-{tag}", Common.ClinicClock.DefaultTimeZone, CancellationToken.None);
+            var hasher = scope.Services.GetRequiredService<Microsoft.AspNetCore.Identity.IPasswordHasher<User>>();
+            var user = new User { Id = Guid.CreateVersion7(), Email = email, Name = $"Admin {tag}", CreatedAt = DateTime.UtcNow, PasswordSetAt = DateTime.UtcNow };
+            user.PasswordHash = hasher.HashPassword(user, password);
+            db.Users.Add(user);
+            await db.SaveChangesAsync();
+            var member = await Modules.Staff.StaffPeople.AddForUserAsync(db, user, Roles.Admin, null, null, CancellationToken.None);
+            db.StaffMemberAccessRoles.Add(new StaffMemberAccessRole { StaffMemberId = member.Id, AccessRoleId = (await db.BuiltinRoleIdAsync(Roles.Admin, CancellationToken.None))!.Value });
+            await db.SaveChangesAsync();
+        }
+        return api.Bearer((await api.SessionAsync(email, password, null)).Str("accessToken"));
+    }
+
+    /// <summary>
+    /// Deja la clínica del admin con estas sedes, en este orden; la primera es la principal (la "Sede principal" que ya
+    /// tenía, renombrada). Devuelve el id de cada una por su nombre.
+    /// </summary>
+    public static async Task<Dictionary<string, Guid>> SetBranchesAsync(this HttpClient admin, params string[] names)
+    {
+        var profile = (await admin.GetJson("/api/institution/profile"))!;
+        var main = profile["branches"]!.AsArray().Single(branch => branch!["isMain"]!.GetValue<bool>())!;
+        var body = ProfileBody(profile, keep: []);
+        body["branches"] = names.Select((name, index) => new
+        {
+            id = index == 0 ? main.Str("id") : null, name, address = $"Dirección {name}", phone = "", hours = "", isMain = index == 0,
+        }).ToArray();
+        var saved = await admin.PutJson("/api/institution/profile", body, HttpStatusCode.OK);
+        return saved!["branches"]!.AsArray().ToDictionary(branch => branch.Str("name"), branch => branch.Id());
+    }
+
+    /// <summary>El cuerpo de <c>PUT /institution/profile</c> con el perfil actual y solo las sedes de <paramref name="keep"/>.</summary>
+    public static Dictionary<string, object?> ProfileBody(JsonNode profile, IReadOnlyCollection<Guid> keep) => new()
+    {
+        ["name"] = profile.Str("name"), ["subtitle"] = profile.Str("subtitle"), ["legalName"] = "", ["ruc"] = "", ["phone"] = "", ["email"] = "",
+        ["address"] = "", ["website"] = "", ["logoText"] = profile.Str("logoText"), ["logoImage"] = null, ["notes"] = "", ["hours"] = "",
+        ["branches"] = profile["branches"]!.AsArray().Where(branch => keep.Contains(branch.Id())).Select(branch => new
+        {
+            id = branch.Str("id"), name = branch.Str("name"), address = branch.Str("address"), phone = "", hours = "", isMain = branch!["isMain"]!.GetValue<bool>(),
+        }).ToArray(),
+    };
 
     /// <summary>El administrador de la segunda clínica.</summary>
     public static async Task<HttpClient> SecondAdminAsync(this ApiFactory api) =>

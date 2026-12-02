@@ -52,8 +52,11 @@ public class AlertsTests(ApiFactory api)
         Assert.Equal(appointment.Str("id"), row.Str("id"));
         Assert.Equal($"Lucía {patient.Str("lastName")}", row.Str("patientName"));
         Assert.Contains(alerts["birthdaysToday"]!.AsArray(), entry => entry.Str("patientId") == patient.Str("id"));
-        var critical = Assert.Single(alerts["criticalItems"]!.AsArray(), entry => entry.Str("itemId") == item.Str("id"));
-        Assert.Equal(0, critical!["stock"]!.GetValue<int>());
+        // MC-02: una fila por sede donde está en su mínimo (la clínica de pruebas tiene varias sedes).
+        var critical = alerts["criticalItems"]!.AsArray().Where(entry => entry.Str("itemId") == item.Str("id")).ToList();
+        Assert.NotEmpty(critical);
+        Assert.Equal(critical.Count, critical.Select(entry => entry.Str("branchId")).Distinct().Count());
+        Assert.All(critical, entry => Assert.Equal(0, entry!["stock"]!.GetValue<int>()));
         Assert.Contains(alerts["failedDeliveries"]!.AsArray(), entry => entry.Str("id") == failedId.ToString());
 
         // El médico ve citas y cumpleaños, pero no stock ni envíos.

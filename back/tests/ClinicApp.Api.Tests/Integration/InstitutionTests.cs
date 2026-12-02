@@ -46,7 +46,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task Guardar_sedes_reordenar_quitar_y_cambiar_la_principal()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
 
         // Las sedes nuevas van sin id: el servidor les da un UUID.
         var saved = await admin.PutJson("/api/institution/profile",
@@ -75,7 +75,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task Sede_sin_nombre_se_muestra_como_Sede_N_segun_su_lugar()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
 
         var saved = await admin.PutJson("/api/institution/profile",
             Body(Branch(null, "Matriz"), Branch(null, ""), Branch(null, "  ")), HttpStatusCode.OK);
@@ -92,7 +92,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task Ids_de_sede_invalidos_repetidos_o_ajenos_dan_400()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
         var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz")), HttpStatusCode.OK);
         var id = saved!["branches"]![0].Str("id");
 
@@ -122,7 +122,7 @@ public class InstitutionTests(ApiFactory api)
     [InlineData("subtitle", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")]
     public async Task Validacion_del_perfil(string field, string value)
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
         var body = Body();
         body[field] = value;
 
@@ -134,7 +134,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task Dos_sedes_principales_o_nombre_largo_dan_400()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
 
         var twoMain = await admin.PutJson("/api/institution/profile",
             Body(Branch(null, "Uno", isMain: true), Branch(null, "Dos", isMain: true)), HttpStatusCode.BadRequest);
@@ -154,8 +154,12 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task El_endpoint_publico_no_pide_sesion_y_solo_trae_nombre_y_logo()
     {
-        var admin = await api.As("admin");
-        await admin.PutJson("/api/institution/profile", Body(), HttpStatusCode.OK);
+        // El perfil de la primera clínica, sin tocar sus sedes (tienen consultorios y stock).
+        await using (var scope = api.Db())
+        {
+            await scope.Context.Institutions.Where(institution => institution.Id == ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(institution => institution.Name, "Clínica Sonrisas").SetProperty(institution => institution.Subtitle, "Odontología integral"));
+        }
 
         // MC-01 D3: con varias clínicas activas (la base de pruebas tiene dos), el login no sabe cuál mostrar.
         var several = (await (await api.Anonymous().GetAsync("/api/institution/public")).JsonAsync()).AsObject();
@@ -179,10 +183,11 @@ public class InstitutionTests(ApiFactory api)
         }
     }
 
+    /// <summary>Activa o desactiva todas las clínicas menos la primera.</summary>
     private async Task SetSecondClinicActiveAsync(bool active)
     {
         await using var scope = api.Db();
-        await scope.Context.Institutions.Where(institution => institution.Slug == "prueba")
+        await scope.Context.Institutions.Where(institution => institution.Id != ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(institution => institution.Active, active));
     }
 
@@ -191,7 +196,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task Desactivar_y_activar_una_sede_sin_tocar_el_resto_del_perfil()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
         var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz", isMain: true), Branch(null, "Norte")), HttpStatusCode.OK);
         var created = saved!["branches"]!.AsArray();
         Assert.All(created, branch => Assert.True(branch!["active"]!.GetValue<bool>())); // las nuevas, activas
@@ -218,7 +223,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task La_principal_no_se_desactiva_y_una_inactiva_no_es_principal()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
         var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz", isMain: true), Branch(null, "Norte")), HttpStatusCode.OK);
         var matrizId = saved!["branches"]![0].Str("id");
         var norteId = saved["branches"]![1].Str("id");
@@ -243,7 +248,7 @@ public class InstitutionTests(ApiFactory api)
     [Fact]
     public async Task Cambiar_el_estado_pide_el_modulo_una_sede_que_existe_y_el_campo()
     {
-        var admin = await api.As("admin");
+        var admin = await api.NewClinicAdminAsync();
         var saved = await admin.PutJson("/api/institution/profile", Body(Branch(null, "Matriz", isMain: true), Branch(null, "Norte")), HttpStatusCode.OK);
         var norteId = saved!["branches"]![1].Str("id");
 

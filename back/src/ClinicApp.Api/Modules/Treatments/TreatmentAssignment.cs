@@ -19,6 +19,9 @@ public class TreatmentAssignment : ITenantEntity
     public Guid InstitutionId { get; set; }
 
     public Guid Id { get; set; }
+
+    /// <summary>La sede de su atención (D7): sus insumos se descuentan de ahí (MC-02).</summary>
+    public Guid BranchId { get; set; }
     public Guid TreatmentId { get; set; }
     public Guid PatientId { get; set; }
     public int TotalSessions { get; set; } = 1;
@@ -81,6 +84,8 @@ public class TreatmentAssignmentConfiguration : IEntityTypeConfiguration<Treatme
         builder.HasIndex(assignment => assignment.SourceKey).IsUnique().HasFilter("source_key IS NOT NULL");
         builder.HasIndex(assignment => new { assignment.PatientId, assignment.StartDate });
         builder.HasIndex(assignment => new { assignment.TreatmentId, assignment.StartDate });
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(assignment => assignment.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }
 

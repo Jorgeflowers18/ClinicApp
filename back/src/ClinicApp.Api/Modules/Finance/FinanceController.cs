@@ -1,6 +1,7 @@
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
+using ClinicApp.Api.Modules.Institution;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -101,6 +102,8 @@ public class FinanceController(AppDbContext db, ClinicClock clock, FinanceCalcul
         var date = Validation.ParseDate(request.Date)!.Value;
         if (date > clock.Today) ModelState.AddModelError("date", "La fecha no puede ser futura");
         if (!ModelState.IsValid) return this.ValidationError(ModelState);
+        var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
 
         var patientId = request.PatientId!.Value;
         var treatmentId = request.TreatmentId!.Value;
@@ -123,6 +126,7 @@ public class FinanceController(AppDbContext db, ClinicClock clock, FinanceCalcul
         var payment = new FinancialPayment
         {
             Id = Guid.CreateVersion7(),
+            BranchId = branch.BranchId,
             PatientId = patientId,
             TreatmentId = treatmentId,
             Date = date,

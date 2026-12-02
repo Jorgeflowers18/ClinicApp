@@ -25,6 +25,8 @@ public static class TemplateRenderer
     public const string UserName = "[nombre del usuario]";
     public const string Link = "[enlace]";
     public const string Validity = "[vigencia]";
+    public const string Branch = "[sede]";
+    public const string BranchAddress = "[dirección de la sede]";
 
     /// <summary>
     /// Reemplaza cada variable, en una sola pasada (un valor nunca se interpreta como otra variable). Las variantes
@@ -47,7 +49,7 @@ public static class TemplateRenderer
     /// </summary>
     public static Dictionary<string, string> AppointmentValues(
         string patientName, string clinicName, DateTime startUtc, string professionalName, ClinicClock clock, DateTime? previousStartUtc = null,
-        string? specialty = null, string? room = null, string? treatment = null)
+        string? specialty = null, string? room = null, string? treatment = null, string? branch = null, string? branchAddress = null)
     {
         var start = clock.ToLocal(startUtc);
         var values = new Dictionary<string, string>
@@ -60,6 +62,8 @@ public static class TemplateRenderer
             [Specialty] = specialty ?? "",
             [Room] = room ?? "",
             [Treatment] = treatment ?? "",
+            [Branch] = branch ?? "",
+            [BranchAddress] = branchAddress ?? "",
         };
         if (previousStartUtc is { } previousUtc)
         {

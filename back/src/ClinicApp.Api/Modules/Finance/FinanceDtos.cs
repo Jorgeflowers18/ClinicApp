@@ -6,11 +6,11 @@ namespace ClinicApp.Api.Modules.Finance;
 /// <summary>Pago: la forma de <c>FinancialPayment</c> del frontend (finance.types.ts).</summary>
 public record FinancialPaymentDto(
     Guid Id, Guid PatientId, Guid TreatmentId, string Date, decimal Amount, string Method, string Reference,
-    string RegisteredBy, string Observations, string Status, string? VoidReason)
+    string RegisteredBy, string Observations, string Status, string? VoidReason, Guid BranchId)
 {
     public static FinancialPaymentDto FromEntity(FinancialPayment payment, string registeredBy) => new(
         payment.Id, payment.PatientId, payment.TreatmentId, payment.Date.ToString(IsoDateAttribute.Format), payment.Amount,
-        payment.Method, payment.Reference, registeredBy, payment.Observations, payment.Status, payment.VoidReason);
+        payment.Method, payment.Reference, registeredBy, payment.Observations, payment.Status, payment.VoidReason, payment.BranchId);
 }
 
 /// <summary>Una fila de la cartera (<c>FinancialPortfolioRow</c>): un paciente + un tratamiento.</summary>
@@ -56,6 +56,9 @@ public class PaymentRequest
 
     [MaxLength(500, ErrorMessage = "Máximo 500 caracteres")]
     public string? Observations { get; set; }
+
+    /// <summary>La sede donde se cobra (MC-02 D11). Opcional con una sola sede activa (D1).</summary>
+    public string? BranchId { get; set; }
 }
 
 public class VoidPaymentRequest

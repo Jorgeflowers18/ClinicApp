@@ -97,6 +97,8 @@ public class ClinicalEncounterConfiguration : IEntityTypeConfiguration<ClinicalE
         builder.HasIndex(encounter => new { encounter.PatientId, encounter.Date });
         builder.HasIndex(encounter => encounter.Date);
         builder.HasIndex(encounter => encounter.ProfessionalId);
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(encounter => encounter.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }
 

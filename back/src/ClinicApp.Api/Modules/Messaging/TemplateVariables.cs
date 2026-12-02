@@ -28,6 +28,8 @@ public static class TemplateVariables
         ["{especialidad}"] = TemplateRenderer.Specialty,
         ["{tratamiento}"] = TemplateRenderer.Treatment,
         ["{consultorio}"] = TemplateRenderer.Room,
+        ["{sede}"] = TemplateRenderer.Branch,
+        ["{direccion_sede}"] = TemplateRenderer.BranchAddress,
     };
 
     /// <summary>La forma con corchetes de una variable (la misma, si no es una variante con llaves).</summary>

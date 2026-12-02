@@ -34,6 +34,9 @@ public class RoomConfiguration : IEntityTypeConfiguration<Room>
         builder.Property(room => room.Active).HasDefaultValue(true);
 
         // Dos consultorios activos no pueden llamarse igual (sin distinguir mayúsculas).
-        builder.HasIndex(room => new { room.InstitutionId, room.Name }).IsUnique().HasFilter("active").HasDatabaseName("ix_rooms_name_active");
+        // El nombre no se repite entre los activos de la sede (MC-02).
+        builder.HasIndex(room => new { room.BranchId, room.Name }).IsUnique().HasFilter("active").HasDatabaseName("ix_rooms_name_active");
+        builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(room => room.BranchId).OnDelete(DeleteBehavior.Restrict);
+
     }
 }

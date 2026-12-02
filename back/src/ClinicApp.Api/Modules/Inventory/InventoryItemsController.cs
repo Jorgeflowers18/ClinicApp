@@ -1,4 +1,5 @@
 using ClinicApp.Api.Common;
+using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -22,8 +23,10 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// <summary>GET /api/inventory/items?page=1&amp;pageSize=10&amp;search=guantes</summary>
     [HttpGet]
     [RequireModule(AccessModules.Inventario, AccessModules.HistoriaClinica)]
-    public async Task<PagedResult<InventoryItemDto>> List([FromQuery] PageQuery query, CancellationToken cancellationToken)
+    public async Task<ActionResult<PagedResult<InventoryItemDto>>> List([FromQuery] PageQuery query, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
         var items = db.InventoryItems.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -37,9 +40,10 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
         }
 
         var page = await items.OrderBy(item => item.Name).ThenBy(item => item.Id).ToPagedResultAsync(query, cancellationToken);
+        var stocks = await InventoryBranches.LoadAsync(db, page.Items.Select(item => item.Id).ToList(), cancellationToken);
 
         return new PagedResult<InventoryItemDto>(
-            page.Items.Select(InventoryItemDto.FromEntity).ToList(),
+            page.Items.Select(item => InventoryItemDto.FromEntity(item, stocks.GetValueOrDefault(item.Id), branch)).ToList(),
             page.Page, page.PageSize, page.TotalItems, page.TotalPages);
     }
 
@@ -58,12 +62,14 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// <summary>GET /api/inventory/items/{id}</summary>
     [HttpGet("{id:guid}")]
     [RequireModule(AccessModules.Inventario, AccessModules.HistoriaClinica)]
-    public async Task<ActionResult<InventoryItemDto>> Get(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<InventoryItemDto>> Get(Guid id, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
         var item = await db.InventoryItems.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (item is null) return ItemNotFound();
 
-        return InventoryItemDto.FromEntity(item);
+        return await ToDtoAsync(item, branch, cancellationToken);
     }
 
     /// <summary>POST /api/inventory/items → 201. El insumo nace con stock 0.</summary>
@@ -76,9 +82,14 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
         request.ApplyTo(item);
 
         db.InventoryItems.Add(item);
+        // MC-02: una fila de stock en cada sede, con el mínimo por defecto.
+        foreach (var branchId in await db.InstitutionBranches.Select(branch => branch.Id).ToListAsync(cancellationToken))
+        {
+            db.InventoryStocks.Add(new InventoryStock { ItemId = item.Id, BranchId = branchId, MinStock = item.MinStock, UpdatedAt = DateTime.UtcNow });
+        }
         await db.SaveChangesAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(Get), new { id = item.Id }, InventoryItemDto.FromEntity(item));
+        return CreatedAtAction(nameof(Get), new { id = item.Id }, await ToDtoAsync(item, null, cancellationToken));
     }
 
     /// <summary>
@@ -93,10 +104,43 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
         var item = await db.InventoryItems.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (item is null) return ItemNotFound();
 
+        var previousMin = item.MinStock;
         request.ApplyTo(item);
         await db.SaveChangesAsync(cancellationToken);
+        // MC-02: el mínimo por defecto se aplica a todas las sedes; el de una sede se cambia con su endpoint.
+        if (item.MinStock != previousMin)
+        {
+            await db.InventoryStocks.Where(stock => stock.ItemId == id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(stock => stock.MinStock, item.MinStock), cancellationToken);
+        }
 
-        return InventoryItemDto.FromEntity(item);
+        return await ToDtoAsync(item, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// PUT /api/inventory/items/{id}/branches/{branchId} → el mínimo del insumo en esa sede (MC-02 D9). Devuelve el
+    /// insumo.
+    /// </summary>
+    [HttpPut("{id:guid}/branches/{branchId:guid}")]
+    [RequireModule(AccessModules.Inventario)]
+    [Authorize(Roles = Roles.AdminYRecepcion)]
+    public async Task<ActionResult<InventoryItemDto>> UpdateBranchMinimum(Guid id, Guid branchId, BranchMinStockRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var item = await stock.LockItemAsync(id, cancellationToken);
+        if (item is null) return ItemNotFound();
+        if (!await db.InstitutionBranches.AnyAsync(branch => branch.Id == branchId, cancellationToken))
+        {
+            return Problem(statusCode: StatusCodes.Status404NotFound, title: BranchRules.NotFound);
+        }
+
+        var row = await stock.StockAtAsync(item, branchId, cancellationToken);
+        row.MinStock = request.MinStock;
+        row.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return await ToDtoAsync(item, null, cancellationToken);
     }
 
     /// <summary>
@@ -138,12 +182,14 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// <summary>GET /api/inventory/items/{id}/movements → del más reciente al más antiguo.</summary>
     [HttpGet("{id:guid}/movements")]
     [RequireModule(AccessModules.Inventario)]
-    public async Task<ActionResult<List<StockMovementDto>>> ListMovements(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<List<StockMovementDto>>> ListMovements(Guid id, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
         if (!await db.InventoryItems.AnyAsync(item => item.Id == id, cancellationToken)) return ItemNotFound();
 
         var movements = await db.StockMovements.AsNoTracking()
-            .Where(movement => movement.ItemId == id)
+            .Where(movement => movement.ItemId == id && (branch == null || movement.BranchId == branch))
             .OrderByDescending(movement => movement.CreatedAt)
             .ThenByDescending(movement => movement.Id) // UUID v7: crece con el tiempo
             .ToListAsync(cancellationToken);
@@ -164,24 +210,27 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var item = await stock.LockItemAsync(id, cancellationToken);
         if (item is null) return ItemNotFound();
+        var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
 
         var info = new MovementInfo(request.Reason.Trim(), User.GetUserId());
         StockMovement movement;
 
         if (request.Type == MovementTypes.Entrada)
         {
-            movement = stock.AddEntry(item, request.Quantity, Validation.ParseDate(request.ExpirationDate), info);
+            movement = await stock.AddEntryAsync(item, branch.BranchId, request.Quantity, Validation.ParseDate(request.ExpirationDate), info, cancellationToken);
         }
         else
         {
-            // Salida manual: estricta. Con la fila bloqueada, item.Stock es el valor real en este momento.
-            if (request.Quantity > item.Stock)
+            // Salida manual: estricta, con el stock de esa sede (MC-02). Con el insumo bloqueado, es el valor real.
+            var available = (await stock.StockAtAsync(item, branch.BranchId, cancellationToken)).Stock;
+            if (request.Quantity > available)
             {
-                ModelState.AddModelError("quantity", $"No puede superar el stock disponible ({item.Stock})");
-                return this.ValidationError(ModelState, $"Stock insuficiente. Disponible: {item.Stock}");
+                ModelState.AddModelError("quantity", $"No puede superar el stock disponible ({available})");
+                return this.ValidationError(ModelState, $"Stock insuficiente. Disponible: {available}");
             }
 
-            var movements = await stock.ConsumeAsync(item, request.Quantity, info, cancellationToken);
+            var movements = await stock.ConsumeAsync(item, branch.BranchId, request.Quantity, info, cancellationToken);
             movement = movements[0];
         }
 
@@ -194,17 +243,22 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// <summary>GET /api/inventory/items/{id}/lots → en orden FEFO (el próximo a salir primero).</summary>
     [HttpGet("{id:guid}/lots")]
     [RequireModule(AccessModules.Inventario)]
-    public async Task<ActionResult<List<StockLotDto>>> ListLots(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<List<StockLotDto>>> ListLots(Guid id, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
         if (!await db.InventoryItems.AnyAsync(item => item.Id == id, cancellationToken)) return ItemNotFound();
 
         var lots = await db.StockLots.AsNoTracking()
-            .Where(lot => lot.ItemId == id)
+            .Where(lot => lot.ItemId == id && (branch == null || lot.BranchId == branch))
             .OrderByFefo()
             .ToListAsync(cancellationToken);
 
         return lots.Select(StockLotDto.FromEntity).ToList();
     }
+
+    private async Task<InventoryItemDto> ToDtoAsync(InventoryItem item, Guid? branchId, CancellationToken cancellationToken) =>
+        InventoryItemDto.FromEntity(item, (await InventoryBranches.LoadAsync(db, [item.Id], cancellationToken)).GetValueOrDefault(item.Id), branchId);
 
     private ObjectResult ItemNotFound() =>
         Problem(statusCode: StatusCodes.Status404NotFound, title: "Insumo no encontrado");

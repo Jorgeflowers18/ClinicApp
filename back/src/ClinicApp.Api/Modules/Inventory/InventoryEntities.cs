@@ -73,6 +73,9 @@ public class StockLot : ITenantEntity
     public Guid ItemId { get; set; }
     public InventoryItem Item { get; set; } = null!;
 
+    /// <summary>La sede donde está el lote (MC-02). Debe ser una sede de la misma clínica.</summary>
+    public Guid BranchId { get; set; }
+
     /// <summary>Cantidad que todavía queda en el lote.</summary>
     public int Quantity { get; set; }
 
@@ -91,6 +94,10 @@ public class StockMovement : ITenantEntity
 
     public Guid Id { get; set; }
     public Guid ItemId { get; set; }
+
+    /// <summary>La sede del movimiento (MC-02). Debe ser una sede de la misma clínica.</summary>
+    public Guid BranchId { get; set; }
+
     public string Type { get; set; } = MovementTypes.Entrada;
     public int Quantity { get; set; }
     public string Reason { get; set; } = "";
@@ -132,6 +139,10 @@ public class PurchaseOrder : ITenantEntity
 
     public Guid Id { get; set; }
     public Guid SupplierId { get; set; }
+
+    /// <summary>La sede que recibe la mercadería: sus lotes se crean ahí (MC-02). Debe ser una sede de la misma clínica.</summary>
+    public Guid BranchId { get; set; }
+
     public string Status { get; set; } = PurchaseOrderStatuses.Pendiente;
     public string? Notes { get; set; }
 
@@ -166,6 +177,10 @@ public class SterilizationCycle : ITenantEntity
 
     public Guid Id { get; set; }
     public DateOnly PerformedAt { get; set; }
+
+    /// <summary>La sede donde se hizo el ciclo (MC-02). Debe ser una sede de la misma clínica.</summary>
+    public Guid BranchId { get; set; }
+
     public string Result { get; set; } = SterilizationResults.Aprobado;
 
     /// <summary>Profesional responsable. Sin llave foránea hasta que exista el catálogo de profesionales.</summary>

@@ -60,7 +60,9 @@ public static class CatalogSeeder
 
             if (!await db.Rooms.AnyAsync())
             {
-                db.Rooms.AddRange(DevelopmentRooms.Select(name => new Room { Id = Guid.CreateVersion7(), Name = name, CreatedAt = now }));
+                // En la sede principal (MC-02).
+                var main = await db.InstitutionBranches.Where(branch => branch.IsMain).Select(branch => branch.Id).FirstAsync();
+                db.Rooms.AddRange(DevelopmentRooms.Select(name => new Room { Id = Guid.CreateVersion7(), BranchId = main, Name = name, CreatedAt = now }));
             }
 
             await db.SaveChangesAsync();

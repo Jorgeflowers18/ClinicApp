@@ -1,4 +1,5 @@
 using ClinicApp.Api.Common;
+using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -15,9 +16,12 @@ public class SterilizationCyclesController(AppDbContext db, ClinicClock clock) :
 {
     /// <summary>GET /api/inventory/sterilization-cycles → por fecha, del más reciente al más antiguo.</summary>
     [HttpGet]
-    public async Task<List<SterilizationCycleDto>> List(CancellationToken cancellationToken)
+    public async Task<ActionResult<List<SterilizationCycleDto>>> List([FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
+        var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
+        if (branchError is not null) return branchError;
         var cycles = await db.SterilizationCycles.AsNoTracking()
+            .Where(cycle => branch == null || cycle.BranchId == branch)
             .Include(cycle => cycle.Items)
             .OrderByDescending(cycle => cycle.PerformedAt)
             .ThenByDescending(cycle => cycle.CreatedAt)
@@ -69,10 +73,13 @@ public class SterilizationCyclesController(AppDbContext db, ClinicClock clock) :
         }
 
         if (!ModelState.IsValid) return this.ValidationError(ModelState);
+        var branch = await db.ResolveAsync(this, request.BranchId, cancellationToken);
+        if (branch.Error is not null) return branch.Error;
 
         var cycle = new SterilizationCycle
         {
             Id = Guid.CreateVersion7(),
+            BranchId = branch.BranchId,
             PerformedAt = performedAt,
             Result = request.Result,
             ResponsibleProfessionalId = request.ResponsibleProfessionalId!.Value,

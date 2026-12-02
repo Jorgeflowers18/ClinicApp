@@ -31,6 +31,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -107,6 +111,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("TreatmentId")
                         .HasDatabaseName("ix_appointments_treatment_id");
+
+                    b.HasIndex("BranchId", "Start")
+                        .HasDatabaseName("ix_appointments_branch_id_start");
 
                     b.HasIndex("PatientId", "Start")
                         .HasDatabaseName("ix_appointments_patient_id_start");
@@ -207,6 +214,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("active");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -224,7 +235,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_rooms");
 
-                    b.HasIndex("InstitutionId", "Name")
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_rooms_institution_id");
+
+                    b.HasIndex("BranchId", "Name")
                         .IsUnique()
                         .HasDatabaseName("ix_rooms_name_active")
                         .HasFilter("active");
@@ -238,6 +252,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -275,6 +293,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_schedule_blocks");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_schedule_blocks_branch_id");
 
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_schedule_blocks_created_by_user_id");
@@ -1033,6 +1054,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("asa");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<string>("CariesRisk")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1193,6 +1218,9 @@ namespace ClinicApp.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_clinical_encounters_appointment_id")
                         .HasFilter("appointment_id IS NOT NULL");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_clinical_encounters_branch_id");
 
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_clinical_encounters_created_by_user_id");
@@ -1398,6 +1426,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("amount");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1461,6 +1493,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_financial_payments");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_financial_payments_branch_id");
 
                     b.HasIndex("Date")
                         .HasDatabaseName("ix_financial_payments_date");
@@ -1757,12 +1792,59 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.InventoryStock", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<int>("MinStock")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_stock");
+
+                    b.Property<int>("Stock")
+                        .HasColumnType("integer")
+                        .HasColumnName("stock");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ItemId", "BranchId")
+                        .HasName("pk_inventory_stock");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_inventory_stock_branch_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_inventory_stock_institution_id");
+
+                    b.ToTable("inventory_stock", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_stock_min_stock", "min_stock >= 0");
+
+                            t.HasCheckConstraint("ck_inventory_stock_stock", "stock >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.PurchaseOrder", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1797,6 +1879,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_purchase_orders");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_purchase_orders_branch_id");
 
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_purchase_orders_created_at");
@@ -1872,6 +1957,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1905,6 +1994,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_sterilization_cycles");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_sterilization_cycles_branch_id");
 
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_sterilization_cycles_created_by_user_id");
@@ -1950,6 +2042,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateOnly?>("ExpirationDate")
                         .HasColumnType("date")
                         .HasColumnName("expiration_date");
@@ -1977,14 +2073,17 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_stock_lots");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_stock_lots_branch_id");
+
                     b.HasIndex("InstitutionId")
                         .HasDatabaseName("ix_stock_lots_institution_id");
 
                     b.HasIndex("PurchaseOrderId")
                         .HasDatabaseName("ix_stock_lots_purchase_order_id");
 
-                    b.HasIndex("ItemId", "ExpirationDate")
-                        .HasDatabaseName("ix_stock_lots_item_id_expiration_date");
+                    b.HasIndex("ItemId", "BranchId", "ExpirationDate")
+                        .HasDatabaseName("ix_stock_lots_item_id_branch_id_expiration_date");
 
                     b.ToTable("stock_lots", null, t =>
                         {
@@ -1998,6 +2097,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2050,6 +2153,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_stock_movements");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_stock_movements_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_stock_movements_created_by_user_id");
 
@@ -2068,11 +2174,11 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("TreatmentAssignmentId")
                         .HasDatabaseName("ix_stock_movements_treatment_assignment_id");
 
-                    b.HasIndex("ItemId", "CreatedAt")
-                        .HasDatabaseName("ix_stock_movements_item_id_created_at");
-
                     b.HasIndex("Type", "CreatedAt")
                         .HasDatabaseName("ix_stock_movements_type_created_at");
+
+                    b.HasIndex("ItemId", "BranchId", "CreatedAt")
+                        .HasDatabaseName("ix_stock_movements_item_id_branch_id_created_at");
 
                     b.ToTable("stock_movements", null, t =>
                         {
@@ -3043,6 +3149,26 @@ namespace ClinicApp.Api.Data.Migrations
                             Scope = "personal",
                             SortOrder = 13,
                             Source = "Cuánto vale el enlace"
+                        },
+                        new
+                        {
+                            Token = "[sede]",
+                            Example = "Sede Norte",
+                            Fallback = "",
+                            Label = "Sede",
+                            Scope = "cita",
+                            SortOrder = 14,
+                            Source = "Nombre de la sede de la cita"
+                        },
+                        new
+                        {
+                            Token = "[dirección de la sede]",
+                            Example = "Av. Amazonas N24-03",
+                            Fallback = "",
+                            Label = "Dirección de la sede",
+                            Scope = "cita",
+                            SortOrder = 15,
+                            Source = "Dirección de la sede de la cita"
                         });
                 });
 
@@ -3836,6 +3962,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<int>("CompletedSessions")
                         .HasColumnType("integer")
                         .HasColumnName("completed_sessions");
@@ -3901,6 +4031,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_treatment_assignments");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_treatment_assignments_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_treatment_assignments_created_by_user_id");
 
@@ -3959,6 +4092,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Appointment", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_appointments_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -4023,6 +4163,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Room", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rooms_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
                         .WithMany()
                         .HasForeignKey("InstitutionId")
@@ -4033,6 +4180,12 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.ScheduleBlock", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_schedule_blocks_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -4298,6 +4451,13 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_clinical_encounters_appointments_appointment_id");
 
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_clinical_encounters_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -4383,6 +4543,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Finance.FinancialPayment", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_payments_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
                         .WithMany()
                         .HasForeignKey("InstitutionId")
@@ -4446,8 +4613,39 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_inventory_items_institutions_institution_id");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.InventoryStock", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_stock_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_stock_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Inventory.InventoryItem", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_stock_inventory_items_item_id");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.PurchaseOrder", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -4488,6 +4686,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.SterilizationCycle", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sterilization_cycles_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -4528,6 +4733,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.StockLot", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_lots_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
                         .WithMany()
                         .HasForeignKey("InstitutionId")
@@ -4553,6 +4765,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.StockMovement", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_movements_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -4874,6 +5093,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.TreatmentAssignment", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_treatment_assignments_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
