@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Messaging.Channels;
 using Microsoft.AspNetCore.Hosting;
@@ -101,6 +103,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         if (Directory.Exists(AttachmentsRoot)) Directory.Delete(AttachmentsRoot, recursive: true);
     }
 
+    /// <summary>El reloj de la primera clínica (MC-01: ClinicClock es por petición; las dos clínicas de prueba están en Guayaquil).</summary>
+    public Common.ClinicClock Clock => Common.ClinicClock.For(Common.ClinicClock.DefaultTimeZone, Services.GetRequiredService<TimeProvider>());
+
     /// <summary>Cliente sin sesión.</summary>
     public HttpClient Anonymous() => CreateClient();
 
@@ -127,7 +132,15 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             var response = await client.PostAsJsonAsync("/api/auth/login", new { email = $"{role}@clinica.com", password = $"{role}123" });
             response.EnsureSuccessStatusCode();
             var body = await response.Content.ReadFromJsonAsync<LoginBody>();
-            return _tokens[role] = body!.AccessToken;
+            // MC-01: medico@clinica.com trabaja en dos clínicas; las pruebas entran a la primera.
+            if (body!.RequiresInstitution)
+            {
+                response = await client.PostAsJsonAsync("/api/auth/select-institution",
+                    new { institutionId = InstitutionProfile.DemoId, selectionToken = body.SelectionToken });
+                response.EnsureSuccessStatusCode();
+                body = await response.Content.ReadFromJsonAsync<LoginBody>();
+            }
+            return _tokens[role] = body!.AccessToken!;
         }
         finally
         {
@@ -135,18 +148,32 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         }
     }
 
-    /// <summary>Contexto de base de datos para preparar o revisar datos directamente.</summary>
-    public AsyncServiceScopeDb Db() => new(Services.CreateAsyncScope());
+    /// <summary>
+    /// Contexto de base de datos para preparar o revisar datos directamente, en la primera clínica (MC-01) o en la
+    /// pedida.
+    /// </summary>
+    public AsyncServiceScopeDb Db(Guid? institutionId = null) => new(Services.CreateAsyncScope(), institutionId ?? InstitutionProfile.DemoId);
 
-    private sealed record LoginBody(string AccessToken);
+    private sealed record LoginBody(string? AccessToken, bool RequiresInstitution, string? SelectionToken);
 }
 
-/// <summary>Un AppDbContext con su scope: <c>await using var scope = factory.Db();</c>.</summary>
-public sealed class AsyncServiceScopeDb(AsyncServiceScope scope) : IAsyncDisposable
+/// <summary>Un AppDbContext con su scope y su clínica: <c>await using var scope = factory.Db();</c>.</summary>
+public sealed class AsyncServiceScopeDb : IAsyncDisposable
 {
-    public AppDbContext Context { get; } = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    private readonly AsyncServiceScope _scope;
 
-    public ValueTask DisposeAsync() => scope.DisposeAsync();
+    public AsyncServiceScopeDb(AsyncServiceScope scope, Guid institutionId)
+    {
+        _scope = scope;
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Use(institutionId);
+        Context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    }
+
+    public AppDbContext Context { get; }
+
+    public IServiceProvider Services => _scope.ServiceProvider;
+
+    public ValueTask DisposeAsync() => _scope.DisposeAsync();
 }
 
 /// <summary>Todas las pruebas de integración comparten la misma API y la misma base.</summary>

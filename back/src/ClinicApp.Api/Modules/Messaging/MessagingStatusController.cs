@@ -98,7 +98,8 @@ public class MessagingStatusController(
             return this.ValidationError(ModelState);
         }
 
-        var clinic = await db.Institutions.AsNoTracking().Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken) ?? "ClinicApp";
+        var clinic = await db.Institutions.AsNoTracking().Where(entry => entry.Id == db.CurrentInstitutionId)
+            .Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken) ?? "ClinicApp";
 
         if (request.Channel == MessageChannels.WhatsApp)
         {

@@ -29,7 +29,7 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 
 | # | Plan | Necesita | Cambios en el back |
 |---|---|---|---|
-| 13 | [`13-multiclinica-eleccion-de-clinica.md`](./13-multiclinica-eleccion-de-clinica.md): elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas | — | MC-01, que se implementa junto con este plan |
+| 13 | ✅ Hecho (2026-12-01). Elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas (`documentacion/arquitectura-frontend.md` § Varias clínicas) | — | ✅ MC-01 |
 
 Las fases MC-02 a MC-04 también cambian el frontend: selectores de sede, alcance en la ficha, la agenda y las historias del médico y la configuración de la mensajería. Esos planes se escriben al retomar cada fase.
 

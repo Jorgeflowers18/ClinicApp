@@ -143,5 +143,5 @@ public sealed class AccessRolesController(AppDbContext db) : ControllerBase
             role.Active,
             role.Builtin,
             role.Modules.ToArray(),
-            db.UserAccessRoles.Count(link => link.AccessRoleId == role.Id)));
+            db.StaffMemberAccessRoles.Count(link => link.AccessRoleId == role.Id)));
 }

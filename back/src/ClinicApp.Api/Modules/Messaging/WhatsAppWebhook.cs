@@ -51,7 +51,8 @@ public sealed class WhatsAppWebhookState
 /// correo si hay regla (W7, <c>fallo_envio</c>). Ignora los ids desconocidos. Los mensajes del paciente solo se
 /// cuentan en el log, sin su contenido (W12). El cuerpo no se guarda.
 /// </summary>
-public sealed class WhatsAppWebhookHandler(AppDbContext db, IMessagingService messaging, ClinicClock clock, ILogger<WhatsAppWebhookHandler> logger)
+public sealed class WhatsAppWebhookHandler(
+    AppDbContext db, IMessagingService messaging, ClinicClock clock, Common.Tenancy.TenantContext tenant, ILogger<WhatsAppWebhookHandler> logger)
 {
     private sealed record StatusEvent(string Id, string Status, DateTime At, string? ErrorCode, string? Error);
 
@@ -62,22 +63,26 @@ public sealed class WhatsAppWebhookHandler(AppDbContext db, IMessagingService me
         if (incoming > 0) logger.LogInformation("El webhook de WhatsApp trajo {Count} mensaje(s) de pacientes; se ignoran (MSG-03, W12).", incoming);
         if (events.Count == 0) return 0;
 
+        // Sin sesión: se busca el mensaje en todas las clínicas, a propósito (MC-01 D10), y cada uno se trata con su clínica.
         var ids = events.Select(entry => entry.Id).Distinct().ToList();
-        var messages = await db.OutboundMessages
+        var messages = await db.OutboundMessages.IgnoreQueryFilters()
             .Where(message => message.Channel == MessageChannels.WhatsApp && message.ProviderMessageId != null && ids.Contains(message.ProviderMessageId))
             .ToDictionaryAsync(message => message.ProviderMessageId!, cancellationToken);
 
         var changed = 0;
-        foreach (var entry in events.OrderBy(entry => entry.At))
+        foreach (var group in events.Where(entry => messages.ContainsKey(entry.Id)).GroupBy(entry => messages[entry.Id].InstitutionId))
         {
-            if (!messages.TryGetValue(entry.Id, out var message)) continue;
-            if (!Apply(message, entry)) continue;
-            changed++;
-            // Solo al pasar a fallida (un "failed" repetido no crea otra copia).
-            if (message.Status == MessageStatuses.Fallida) await messaging.EnqueueFallbackAsync(message, cancellationToken);
+            tenant.Use(group.Key);
+            foreach (var entry in group.OrderBy(entry => entry.At))
+            {
+                var message = messages[entry.Id];
+                if (!Apply(message, entry)) continue;
+                changed++;
+                // Solo al pasar a fallida (un "failed" repetido no crea otra copia).
+                if (message.Status == MessageStatuses.Fallida) await messaging.EnqueueFallbackAsync(message, cancellationToken);
+            }
+            await db.SaveChangesAsync(cancellationToken);
         }
-
-        await db.SaveChangesAsync(cancellationToken);
         return changed;
     }
 

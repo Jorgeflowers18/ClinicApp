@@ -39,6 +39,12 @@ public sealed class AuthOptions
     /// </summary>
     public int InvitationHours { get; init; } = 72;
 
+    /// <summary>Vida del pase para elegir la clínica después del login (MC-01 D8).</summary>
+    public int SelectionTokenMinutes { get; init; } = 5;
+
+    /// <summary>Audiencia del pase: distinta de <see cref="Audience"/>, así no sirve como token de acceso.</summary>
+    public string SelectionAudience => Audience + "-select";
+
     /// <summary>URL del frontend, para armar el enlace de recuperación de contraseña.</summary>
     public string FrontendBaseUrl { get; init; } = "";
 

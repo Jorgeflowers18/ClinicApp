@@ -138,7 +138,8 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
     private async Task<PurchaseOrder?> LockOrderAsync(Guid id, CancellationToken cancellationToken)
     {
         var orders = await db.PurchaseOrders
-            .FromSql($"SELECT * FROM purchase_orders WHERE id = {id} FOR UPDATE")
+            .FromSql($"SELECT * FROM purchase_orders WHERE id = {id} AND institution_id = {db.CurrentInstitutionId} FOR UPDATE")
+            .IgnoreQueryFilters()
             .ToListAsync(cancellationToken);
         return orders.SingleOrDefault();
     }

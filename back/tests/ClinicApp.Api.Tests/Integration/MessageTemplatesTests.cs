@@ -252,7 +252,7 @@ public class MessageTemplatesTests(ApiFactory api)
             active = false,
         }, async admin =>
         {
-            var clock = api.Services.GetRequiredService<ClinicApp.Api.Common.ClinicClock>();
+            var clock = api.Clock;
             var local = clock.LocalNow.AddHours(5);
             if (local.Hour == 23) local = local.AddHours(-1);
             var body = TestData.PatientBody(firstName: "Lucía", lastName: $"Vera {TestData.Next()}");

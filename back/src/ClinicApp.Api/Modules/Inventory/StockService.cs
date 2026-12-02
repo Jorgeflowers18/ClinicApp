@@ -47,9 +47,11 @@ public class StockService(AppDbContext db, ILogger<StockService> logger)
         var ids = itemIds.Distinct().ToArray();
 
         // FromSql arma una consulta con parámetros (no concatena texto: sin riesgo de inyección SQL).
-        // Se ejecuta tal cual, sin envolverla, para que el FOR UPDATE se aplique.
+        // Se ejecuta tal cual, sin envolverla, para que el FOR UPDATE se aplique: por eso sin el filtro de EF y con la
+        // clínica explícita (MC-01 § 4).
         return await db.InventoryItems
-            .FromSql($"SELECT * FROM inventory_items WHERE id = ANY({ids}) ORDER BY id FOR UPDATE")
+            .FromSql($"SELECT * FROM inventory_items WHERE id = ANY({ids}) AND institution_id = {db.CurrentInstitutionId} ORDER BY id FOR UPDATE")
+            .IgnoreQueryFilters()
             .ToListAsync(cancellationToken);
     }
 

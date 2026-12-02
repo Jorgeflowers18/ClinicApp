@@ -1,17 +1,24 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Institution;
+using ClinicApp.Api.Modules.Staff;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicApp.Api.Modules.Auth;
 
 /// <summary>
-/// Crea los usuarios iniciales al arrancar. Los demás los crea el admin desde /administracion (UsersController).
+/// Crea los usuarios iniciales al arrancar, cada uno con su ficha en su clínica (MC-01). Los demás los crea el admin
+/// desde /administracion (UsersController).
 /// <list type="bullet">
 /// <item><b>Desarrollo:</b> si no hay ningún usuario, crea las tres cuentas de prueba del modo mock del
-/// frontend (admin@clinica.com / admin123, recepcion@clinica.com / recepcion123, medico@clinica.com / medico123).
-/// Sus nombres de usuario son <c>admin</c>, <c>recepcion</c> y <c>medico</c>, para probar el inicio de sesión con usuario.</item>
+/// frontend (admin@clinica.com / admin123, recepcion@clinica.com / recepcion123, medico@clinica.com / medico123) en la
+/// primera clínica. Sus nombres de usuario son <c>admin</c>, <c>recepcion</c> y <c>medico</c>. Además, en "Clínica
+/// prueba": admin2@clinica.com / admin123 (administrador) y una ficha de administrador para medico@clinica.com, para
+/// probar la elección y el cambio de clínica.</item>
 /// <item><b>Cualquier entorno:</b> si están <c>Seed:AdminEmail</c> y <c>Seed:AdminPassword</c> (en producción,
-/// variables <c>Seed__AdminEmail</c> y <c>Seed__AdminPassword</c>) y ese correo no existe, crea ese administrador.</item>
+/// variables <c>Seed__AdminEmail</c> y <c>Seed__AdminPassword</c>), ese administrador en la clínica de
+/// <c>Seed:InstitutionSlug</c> (o la primera). Si la cuenta ya existe, solo se crea su ficha.</item>
 /// </list>
 /// </summary>
 public static class UserSeeder
@@ -27,6 +34,7 @@ public static class UserSeeder
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var tenant = scope.ServiceProvider.GetRequiredService<TenantContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<User>>();
 
@@ -34,14 +42,29 @@ public static class UserSeeder
         {
             if (app.Environment.IsDevelopment() && !await db.Users.AnyAsync())
             {
+                tenant.Use(InstitutionProfile.DemoId);
+                var users = new Dictionary<string, User>();
                 foreach (var (email, username, password, name, role) in DevelopmentAccounts)
                 {
-                    AddWithRole(db, NewUser(hasher, email, password, name, role, username));
+                    users[email] = NewUser(hasher, email, password, name, username);
+                    db.Users.Add(users[email]);
                 }
                 await db.SaveChangesAsync();
-                // ADM-05: cada cuenta con su ficha del personal.
-                await Staff.StaffPeople.ReconcileAsync(db, await db.Users.Select(user => user.Id).ToListAsync(), [], CancellationToken.None);
-                logger.LogInformation("Se crearon las cuentas de prueba de desarrollo ({Count}).", DevelopmentAccounts.Length);
+                foreach (var (email, _, _, _, role) in DevelopmentAccounts) await AddMemberAsync(db, users[email], role);
+
+                // La segunda clínica (InstitutionSeeder la crea antes).
+                var second = await db.Institutions.Where(institution => institution.Slug == InstitutionSeeder.DevelopmentSecondSlug)
+                    .Select(institution => (Guid?)institution.Id).FirstOrDefaultAsync();
+                if (second is { } secondId)
+                {
+                    tenant.Use(secondId);
+                    var admin2 = NewUser(hasher, "admin2@clinica.com", "admin123", "Sofía Paredes", "admin2");
+                    db.Users.Add(admin2);
+                    await db.SaveChangesAsync();
+                    await AddMemberAsync(db, admin2, Roles.Admin);
+                    await AddMemberAsync(db, users["medico@clinica.com"], Roles.Admin);
+                }
+                logger.LogInformation("Se crearon las cuentas de prueba de desarrollo.");
             }
 
             var adminEmail = app.Configuration["Seed:AdminEmail"];
@@ -55,13 +78,23 @@ public static class UserSeeder
                     return;
                 }
 
+                var slug = app.Configuration["Seed:InstitutionSlug"]?.Trim().ToLowerInvariant();
+                var institutionId = await db.Institutions
+                    .Where(institution => string.IsNullOrEmpty(slug) ? institution.Id == InstitutionProfile.DemoId : institution.Slug == slug)
+                    .Select(institution => institution.Id).FirstAsync();
+                tenant.Use(institutionId);
+
                 var email = AuthController.NormalizeEmail(adminEmail);
-                if (!await db.Users.AnyAsync(u => u.Email == email))
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+                if (user is null)
                 {
-                    var name = app.Configuration["Seed:AdminName"] ?? "Administrador";
-                    AddWithRole(db, NewUser(hasher, email, adminPassword, name, Roles.Admin));
+                    user = NewUser(hasher, email, adminPassword, app.Configuration["Seed:AdminName"] ?? "Administrador");
+                    db.Users.Add(user);
                     await db.SaveChangesAsync();
-                    await Staff.StaffPeople.ReconcileAsync(db, await db.Users.Where(user => user.Email == email).Select(user => user.Id).ToListAsync(), [], CancellationToken.None);
+                }
+                if (await StaffPeople.OfUserAsync(db, user.Id, CancellationToken.None) is null)
+                {
+                    await AddMemberAsync(db, user, Roles.Admin);
                     logger.LogInformation("Se creó el administrador inicial {Email}.", email);
                 }
             }
@@ -73,14 +106,18 @@ public static class UserSeeder
         }
     }
 
-    /// <summary>La cuenta y su rol de sistema (ADM-03): los roles los siembra la migración RolesModulos.</summary>
-    private static void AddWithRole(AppDbContext db, User user)
+    /// <summary>La ficha de la cuenta en la clínica de la sesión, con el rol de sistema de su rol base (ADM-03).</summary>
+    private static async Task AddMemberAsync(AppDbContext db, User user, string role)
     {
-        db.Users.Add(user);
-        db.UserAccessRoles.Add(new UserAccessRole { UserId = user.Id, AccessRoleId = AccessRole.BuiltinIdFor(user.Role) });
+        var member = await StaffPeople.AddForUserAsync(db, user, role, null, null, CancellationToken.None);
+        if (await db.BuiltinRoleIdAsync(role, CancellationToken.None) is { } roleId)
+        {
+            db.StaffMemberAccessRoles.Add(new StaffMemberAccessRole { StaffMemberId = member.Id, AccessRoleId = roleId });
+            await db.SaveChangesAsync();
+        }
     }
 
-    private static User NewUser(IPasswordHasher<User> hasher, string email, string password, string name, string role, string? username = null)
+    private static User NewUser(IPasswordHasher<User> hasher, string email, string password, string name, string? username = null)
     {
         var user = new User
         {
@@ -88,7 +125,6 @@ public static class UserSeeder
             Email = email,
             Username = username,
             Name = name,
-            Role = role,
             CreatedAt = DateTime.UtcNow,
             // Se siembra con contraseña: no queda pendiente.
             PasswordSetAt = DateTime.UtcNow,

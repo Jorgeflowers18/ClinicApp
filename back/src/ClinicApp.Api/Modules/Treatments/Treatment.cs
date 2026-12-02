@@ -1,11 +1,15 @@
+using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Treatments;
 
 /// <summary>
 /// Tratamiento del catálogo de la clínica (limpieza, ortodoncia, endodoncia...).
 /// Cada propiedad se convierte en una columna de la tabla "treatments".
 /// </summary>
-public class Treatment
+public class Treatment : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     /// <summary>Clave primaria. EF Core la reconoce por llamarse "Id".</summary>
     public Guid Id { get; set; }
 

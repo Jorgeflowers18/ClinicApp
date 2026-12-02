@@ -15,7 +15,13 @@ interface AuthState {
   status: SessionStatus
   accessToken: string | null
   user: AuthUser | null
+  /**
+   * MC-01: otra pestaña cambió a esta clínica (su nombre). Mientras tenga valor, esta pestaña muestra el aviso y se
+   * recarga: no reintenta nada, para no guardar algo en la clínica equivocada.
+   */
+  switchedInstitution: string | null
   setSession: (token: string, user: AuthUser) => void
+  setSwitchedInstitution: (name: string) => void
   updateUserProfile: (profile: UserProfile) => Promise<void>
   /** Guarda nombres, apellidos y teléfono de la propia ficha (ADM-05). */
   updateIdentity: (identity: IdentityInput) => Promise<void>
@@ -33,7 +39,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: "checking",
   accessToken: null,
   user: null,
+  switchedInstitution: null,
   setSession: (accessToken, user) => set({ status: "authenticated", accessToken, user }),
+  setSwitchedInstitution: (name) => set({ switchedInstitution: name }),
   updateUserProfile: async (profile) => {
     const { user } = get()
     if (!user) throw new Error("Inicia sesión para guardar el perfil.")

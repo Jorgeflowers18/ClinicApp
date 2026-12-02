@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -5,16 +6,30 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace ClinicApp.Api.Modules.Institution;
 
 /// <summary>
-/// Perfil de la clínica. Tabla <c>institutions</c>, con <b>una sola fila</b> por ahora (una clínica).
-/// Si se aprueba la multi-clínica (docs/multiclinica/MC-00-indice.md, C1), esta misma tabla tendrá una fila por clínica.
+/// Una clínica cliente, con su perfil. Tabla <c>institutions</c>, una fila por clínica (MC-01). Las tablas de datos
+/// de cada clínica la referencian con <c>institution_id</c> (<see cref="Common.Tenancy.ITenantEntity"/>).
 /// </summary>
 public class InstitutionProfile
 {
-    /// <summary>Id fijo de la única clínica.</summary>
-    public static readonly Guid SingleId = Guid.Parse("00000000-0000-7000-8000-0000000000c1");
+    /// <summary>Id fijo de la primera clínica (la que existía antes de la multi-clínica). La usan las semillas y las pruebas.</summary>
+    public static readonly Guid DemoId = Guid.Parse("00000000-0000-7000-8000-0000000000c1");
 
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
+
+    /// <summary>Código de la clínica (<c>sonrisa-norte</c>): único, minúsculas, números y guiones. Lo pide la solicitud de acceso (MC-01 D4).</summary>
+    public string Slug { get; set; } = "";
+
+    /// <summary>Zona horaria IANA de la clínica (<c>America/Guayaquil</c>). La usa <see cref="Common.ClinicClock"/>.</summary>
+    public string TimeZone { get; set; } = Common.ClinicClock.DefaultTimeZone;
+
+    /// <summary>Con <c>false</c>, nadie entra a esta clínica; sus datos se conservan (MC-00 C13).</summary>
+    public bool Active { get; set; } = true;
+
+    /// <summary>Próximo N.° de historia clínica de esta clínica (MC-01 D7). Se toma con <c>UPDATE … RETURNING</c>.</summary>
+    public int NextRecordNumber { get; set; } = 1;
+
+    public DateTime CreatedAt { get; set; }
 
     /// <summary>Texto corto debajo del nombre (login y barra lateral). Opcional.</summary>
     public string Subtitle { get; set; } = "";
@@ -38,7 +53,7 @@ public class InstitutionProfile
 }
 
 /// <summary>Sede de la clínica. Tabla <c>institution_branches</c>.</summary>
-public class InstitutionBranch
+public class InstitutionBranch : ITenantEntity
 {
     /// <summary>UUID v7 que genera el servidor al crear la sede.</summary>
     public Guid Id { get; set; }
@@ -67,7 +82,15 @@ public class InstitutionProfileConfiguration : IEntityTypeConfiguration<Institut
     public void Configure(EntityTypeBuilder<InstitutionProfile> builder)
     {
         builder.ToTable("institutions", table =>
-            table.HasCheckConstraint("ck_institutions_ruc", "ruc = '' OR ruc ~ '^[0-9]{13}$'"));
+        {
+            table.HasCheckConstraint("ck_institutions_ruc", "ruc = '' OR ruc ~ '^[0-9]{13}$'");
+            table.HasCheckConstraint("ck_institutions_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'");
+            table.HasCheckConstraint("ck_institutions_next_record_number", "next_record_number >= 1");
+        });
+
+        builder.Property(profile => profile.Slug).HasMaxLength(60);
+        builder.HasIndex(profile => profile.Slug).IsUnique();
+        builder.Property(profile => profile.TimeZone).HasMaxLength(60);
 
         builder.Property(profile => profile.Name).HasMaxLength(160);
         builder.Property(profile => profile.Subtitle).HasMaxLength(120);

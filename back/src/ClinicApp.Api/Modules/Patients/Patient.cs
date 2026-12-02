@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Patients;
 
 /// <summary>
@@ -6,8 +7,11 @@ namespace ClinicApp.Api.Modules.Patients;
 ///
 /// Los textos opcionales se guardan como "" (no null), porque así los envía y espera el frontend.
 /// </summary>
-public class Patient
+public class Patient : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
 
     /// <summary>

@@ -22,7 +22,7 @@ export function RequestAccessPage() {
   const { register, handleSubmit, formState: { errors } } = useForm<AccessRequestFields, unknown, AccessRequestFormValues>({
     resolver: zodResolver(accessRequestDetailsSchema),
     mode: "onTouched",
-    defaultValues: { firstName: "", lastName: "", email: "", institution: "", message: "", requestedUsername:"" },
+    defaultValues: { firstName: "", lastName: "", email: "", institutionCode: "", institution: "", message: "", requestedUsername:"" },
   })
 
   function onSubmit(values: AccessRequestFormValues) {
@@ -69,6 +69,19 @@ export function RequestAccessPage() {
               {...register("email")}
             />
             <FieldError id="request-email-error" errors={errors.email ? [errors.email] : undefined} />
+          </Field>
+          <Field className="auth-field-full" data-invalid={!!errors.institutionCode}>
+            <FieldLabel htmlFor="request-institution-code">Código de la clínica <span className="auth-optional">(si te lo dieron)</span></FieldLabel>
+            <Input
+              id="request-institution-code"
+              autoComplete="off"
+              placeholder="Por ejemplo: sonrisa"
+              aria-invalid={!!errors.institutionCode}
+              aria-describedby={errors.institutionCode ? "request-institution-code-error" : "request-institution-code-help"}
+              {...register("institutionCode")}
+            />
+            <p id="request-institution-code-help" className="auth-field-help">Te lo da el administrador de tu clínica.</p>
+            <FieldError id="request-institution-code-error" errors={errors.institutionCode ? [errors.institutionCode] : undefined} />
           </Field>
           <Field className="auth-field-full">
             <FieldLabel htmlFor="request-institution">Nombre de la clínica o institución <span className="auth-optional">(opcional)</span></FieldLabel>

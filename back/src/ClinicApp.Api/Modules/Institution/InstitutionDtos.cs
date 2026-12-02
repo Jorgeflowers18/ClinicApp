@@ -4,16 +4,21 @@ using ClinicApp.Api.Common;
 namespace ClinicApp.Api.Modules.Institution;
 
 /// <summary>Perfil completo: la forma de <c>InstitutionProfile</c> del frontend (institution.types.ts).</summary>
+/// <summary>
+/// El perfil de la clínica de la sesión. <c>Slug</c> es su código (para las solicitudes de acceso; no se cambia desde
+/// la app) y <c>TimeZone</c>, su zona horaria IANA (MC-01).
+/// </summary>
 public record InstitutionProfileDto(
     string Name, string Subtitle, string LegalName, string Ruc, string Phone, string Email, string Address, string Website,
-    string LogoText, string? LogoImage, string Notes, string Hours, List<InstitutionBranchDto> Branches, DateTime UpdatedAt)
+    string LogoText, string? LogoImage, string Notes, string Hours, List<InstitutionBranchDto> Branches, DateTime UpdatedAt,
+    string Slug, string TimeZone)
 {
     public static InstitutionProfileDto FromEntity(InstitutionProfile profile) => new(
         profile.Name, profile.Subtitle, profile.LegalName, profile.Ruc, profile.Phone, profile.Email, profile.Address, profile.Website,
         profile.LogoText, profile.LogoImage, profile.Notes, profile.Hours,
         profile.Branches.OrderBy(branch => branch.Position)
             .Select((branch, index) => InstitutionBranchDto.FromEntity(branch, index + 1)).ToList(),
-        profile.UpdatedAt);
+        profile.UpdatedAt, profile.Slug, profile.TimeZone);
 }
 
 /// <summary>
@@ -53,6 +58,10 @@ public class InstitutionProfileRequest : IValidatableObject
     /// <summary>Texto corto debajo del nombre (login y barra lateral). Opcional.</summary>
     [MaxLength(120, ErrorMessage = "Máximo 120 caracteres")]
     public string? Subtitle { get; set; }
+
+    /// <summary>Zona horaria IANA de la clínica (MC-01 D5). Sin enviarla, se conserva.</summary>
+    [MaxLength(60, ErrorMessage = "Máximo 60 caracteres")]
+    public string? TimeZone { get; set; }
 
     [MaxLength(200, ErrorMessage = "Máximo 200 caracteres")]
     public string? LegalName { get; set; }

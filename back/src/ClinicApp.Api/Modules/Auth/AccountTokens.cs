@@ -41,6 +41,13 @@ public static class AccountTokens
     /// Cierra todas las sesiones del usuario (revoca sus tokens de refresh). El access token que ya tenga
     /// sigue valiendo hasta que vence (15 minutos).
     /// </summary>
+    /// <summary>Cierra las sesiones de la persona <b>en la clínica de la sesión</b> (MC-01): las de sus otras clínicas siguen.</summary>
+    public static Task RevokeClinicSessionsAsync(this AppDbContext db, Guid userId, CancellationToken cancellationToken) =>
+        db.RefreshTokens
+            .Where(t => t.UserId == userId && t.InstitutionId == db.CurrentInstitutionId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, DateTime.UtcNow), cancellationToken);
+
+    /// <summary>Cierra todas las sesiones de la persona, en todas sus clínicas.</summary>
     public static Task RevokeAllSessionsAsync(this AppDbContext db, Guid userId, CancellationToken cancellationToken) =>
         db.RefreshTokens
             .Where(t => t.UserId == userId && t.RevokedAt == null)

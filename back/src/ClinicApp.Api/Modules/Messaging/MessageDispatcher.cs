@@ -23,7 +23,7 @@ namespace ClinicApp.Api.Modules.Messaging;
 /// <see cref="RunOnceAsync"/> es una vuelta; las pruebas la llaman directamente.
 /// </summary>
 public class MessageDispatcher(
-    IServiceScopeFactory scopes, IEnumerable<IMessageChannel> channels, MessagingSettings settings, ClinicClock clock,
+    IServiceScopeFactory scopes, IEnumerable<IMessageChannel> channels, MessagingSettings settings, TimeProvider time,
     ILogger<MessageDispatcher> logger) : BackgroundService
 {
     public const string ExpiredError = "El enlace venció antes de enviarse";
@@ -80,20 +80,32 @@ public class MessageDispatcher(
         }
     }
 
-    /// <summary>Una vuelta: crea los recordatorios que tocan y envía las pendientes. Devuelve cuántas se enviaron.</summary>
+    private DateTime UtcNow => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>
+    /// Una vuelta: crea los recordatorios que tocan y envía las pendientes. Devuelve cuántas se enviaron. Recorre las
+    /// clínicas de a una (MC-01): cada una con su clínica fijada en <see cref="Common.Tenancy.TenantContext"/>, así sus
+    /// mensajes salen con sus plantillas, su nombre y su hora.
+    /// </summary>
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
         await _running.WaitAsync(cancellationToken);
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            if (settings.PatientMessagingEnabled)
+            var sent = 0;
+            foreach (var institutionId in await InstitutionIdsAsync(cancellationToken))
             {
-                await CreateRemindersAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
+                await using var scope = scopes.CreateAsyncScope();
+                scope.ServiceProvider.GetRequiredService<Common.Tenancy.TenantContext>().Use(institutionId);
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                if (settings.PatientMessagingEnabled)
+                {
+                    await CreateRemindersAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
+                }
+                sent += await SendPendingAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
             }
-            return await SendPendingAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
+            return sent;
         }
         finally
         {
@@ -101,15 +113,27 @@ public class MessageDispatcher(
         }
     }
 
+    /// <summary>Todas las clínicas: también las desactivadas, para no dejar mensajes de ellas a medio enviar.</summary>
+    private async Task<List<Guid>> InstitutionIdsAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Institutions.AsNoTracking()
+            .OrderBy(institution => institution.CreatedAt).Select(institution => institution.Id).ToListAsync(cancellationToken);
+    }
+
     /// <summary>W3: una vez al día trae de Meta el estado y el texto de las plantillas de WhatsApp.</summary>
     private async Task SyncTemplatesIfDueAsync(CancellationToken cancellationToken)
     {
-        if (settings.WhatsApp.Provider != WhatsAppSettings.Cloud || clock.UtcNow - _lastTemplateSync < TemplateSyncInterval) return;
-        _lastTemplateSync = clock.UtcNow;
+        if (settings.WhatsApp.Provider != WhatsAppSettings.Cloud || UtcNow - _lastTemplateSync < TemplateSyncInterval) return;
+        _lastTemplateSync = UtcNow;
         try
         {
-            await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<WhatsAppTemplateSync>().SyncAsync(cancellationToken);
+            foreach (var institutionId in await InstitutionIdsAsync(cancellationToken))
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                scope.ServiceProvider.GetRequiredService<Common.Tenancy.TenantContext>().Use(institutionId);
+                await scope.ServiceProvider.GetRequiredService<WhatsAppTemplateSync>().SyncAsync(cancellationToken);
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -122,7 +146,7 @@ public class MessageDispatcher(
         // MSG-02, P4: si la clínica no envía recordatorios, ni se buscan las citas.
         if (!await db.MessageTemplates.AnyAsync(template => template.Type == MessageTypes.Recordatorio && template.Active, cancellationToken)) return;
 
-        var now = clock.UtcNow;
+        var now = UtcNow;
         var hours = settings.ReminderHoursBefore;
         var until = now.AddHours(hours);
 
@@ -160,7 +184,8 @@ public class MessageDispatcher(
     private async Task<int> SendPendingAsync(AppDbContext db, IMessagingService messaging, CancellationToken cancellationToken)
     {
         var context = new SendContext(
-            await db.Institutions.AsNoTracking().Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken)
+            await db.Institutions.AsNoTracking().Where(entry => entry.Id == db.CurrentInstitutionId)
+                .Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken)
             ?? "ClinicApp");
 
         var sent = 0;
@@ -168,15 +193,16 @@ public class MessageDispatcher(
         {
             // Uno por transacción: el estado queda guardado apenas el proveedor responde.
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            var now = clock.UtcNow;
+            var now = UtcNow;
             var message = await db.OutboundMessages
                 .FromSql($"""
                     SELECT * FROM outbound_messages
-                    WHERE status = 'pendiente' AND next_attempt_at <= {now}
+                    WHERE institution_id = {db.CurrentInstitutionId} AND status = 'pendiente' AND next_attempt_at <= {now}
                     ORDER BY next_attempt_at, created_at
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                     """)
+                .IgnoreQueryFilters()
                 .FirstOrDefaultAsync(cancellationToken);
             if (message is null) break;
 
@@ -211,7 +237,7 @@ public class MessageDispatcher(
         {
             var result = await channel.SendAsync(message, context, cancellationToken);
             message.Status = MessageStatuses.Enviada;
-            message.SentAt = clock.UtcNow;
+            message.SentAt = UtcNow;
             message.ProviderMessageId = result.ProviderMessageId;
             message.Error = null;
             message.ErrorCode = null;
@@ -225,7 +251,7 @@ public class MessageDispatcher(
             if (!retryable || message.Attempts >= settings.MaxAttempts)
             {
                 message.Status = MessageStatuses.Fallida;
-                message.SentAt = clock.UtcNow;
+                message.SentAt = UtcNow;
             }
             else
             {

@@ -482,7 +482,8 @@ public class ClinicalHistoryTests(ApiFactory api)
         var row = await scope.Context.ClinicalAttachments.AsNoTracking().SingleAsync(entry => entry.Id == attachment.Id());
         Assert.NotNull(row.LinkedAt);
         Assert.NotNull(row.RemovedAt);
-        Assert.Equal($"{patientId}/{attachment.Str("id")}.png", row.StoragePath);
+        // MC-01 D12: la ruta empieza por la clínica.
+        Assert.Equal($"{ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId}/{patientId}/{attachment.Str("id")}.png", row.StoragePath);
     }
 
     [Fact]
@@ -542,7 +543,7 @@ public class ClinicalHistoryTests(ApiFactory api)
             api.Services.GetRequiredService<IServiceScopeFactory>(),
             api.Services.GetRequiredService<AttachmentStorage>(),
             configuration,
-            api.Services.GetRequiredService<ClinicClock>(),
+            api.Services.GetRequiredService<TimeProvider>(),
             NullLogger<AttachmentCleanupService>.Instance);
     }
 }

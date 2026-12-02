@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
 using ClinicApp.Api.Modules.Institution;
@@ -7,12 +8,17 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace ClinicApp.Api.Modules.Staff;
 
 /// <summary>
-/// Una persona del personal (ADM-05, F1). Tabla <c>staff_members</c>. Se vincula con su cuenta (<see cref="UserId"/>,
-/// 0..1) y con su profesional (<see cref="ProfessionalId"/>, 0..1), y tiene al menos uno de los dos. Una cuenta y un
-/// profesional vinculados (<c>users.professional_id</c>) son la misma persona: lo mantiene <see cref="StaffPeople"/>.
+/// La ficha de una persona <b>en una clínica</b> (ADM-05, F1; MC-01 D1). Tabla <c>staff_members</c>. Se vincula con su
+/// cuenta (<see cref="UserId"/>, 0..1) y con su profesional (<see cref="ProfessionalId"/>, 0..1), y tiene al menos uno
+/// de los dos. Es también el vínculo persona–clínica: guarda el rol base, los roles de acceso
+/// (<see cref="StaffMemberAccessRole"/>), el profesional y el estado de esa persona en esta clínica. Una persona que
+/// trabaja en dos clínicas tiene dos fichas.
 /// </summary>
-public class StaffMember
+public class StaffMember : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid? UserId { get; set; }
     public Guid? ProfessionalId { get; set; }
@@ -27,8 +33,28 @@ public class StaffMember
     public string DocumentNumber { get; set; } = "";
 
     public string Phone { get; set; } = "";
+
+    /// <summary>Rol base en esta clínica (uno de <see cref="Roles"/>). Antes era <c>users.role</c>.</summary>
+    public string Role { get; set; } = Roles.Medico;
+
+    /// <summary>
+    /// <see cref="StaffStatuses.Active"/> o <see cref="StaffStatuses.Inactive"/>: dar de baja a la persona <b>solo en esta
+    /// clínica</b> (MC-01 D2). Con <c>inactive</c> no entra a esta clínica, y sigue entrando a las otras.
+    /// </summary>
+    public string Status { get; set; } = StaffStatuses.Active;
+
+    /// <summary>Última vez que entró a esta clínica: ordena la lista para elegir (MC-01 § 6).</summary>
+    public DateTime? LastSelectedAt { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>Estados de la ficha en una clínica.</summary>
+public static class StaffStatuses
+{
+    public const string Active = "active";
+    public const string Inactive = "inactive";
 }
 
 /// <summary>Sede asignada a una persona (F4). Tabla <c>staff_branch_assignments</c>.</summary>
@@ -58,6 +84,8 @@ public class StaffMemberConfiguration : IEntityTypeConfiguration<StaffMember>
         {
             table.HasCheckConstraint("ck_staff_members_document_type", "document_type IN ('cedula', 'pasaporte', 'extranjero', 'ruc', 'otro')");
             table.HasCheckConstraint("ck_staff_members_account_or_professional", "user_id IS NOT NULL OR professional_id IS NOT NULL");
+            table.HasCheckConstraint("ck_staff_members_role", "role IN ('admin', 'recepcion', 'medico')");
+            table.HasCheckConstraint("ck_staff_members_status", "status IN ('active', 'inactive')");
         });
 
         builder.Property(member => member.FirstName).HasMaxLength(80);
@@ -66,12 +94,17 @@ public class StaffMemberConfiguration : IEntityTypeConfiguration<StaffMember>
         builder.Property(member => member.DocumentNumber).HasMaxLength(20);
         // "+" y hasta 20 caracteres (StaffPhone.Pattern).
         builder.Property(member => member.Phone).HasMaxLength(25);
+        builder.Property(member => member.Role).HasMaxLength(20);
+        builder.Property(member => member.Status).HasMaxLength(10).HasDefaultValue(StaffStatuses.Active);
 
         builder.HasOne<User>().WithMany().HasForeignKey(member => member.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Professional>().WithMany().HasForeignKey(member => member.ProfessionalId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(member => member.UserId).IsUnique().HasFilter("user_id IS NOT NULL");
+        // Una ficha por persona y clínica (MC-01).
+        builder.HasIndex(member => new { member.InstitutionId, member.UserId }).IsUnique().HasFilter("user_id IS NOT NULL");
+        builder.HasIndex(member => member.UserId);
         builder.HasIndex(member => member.ProfessionalId).IsUnique().HasFilter("professional_id IS NOT NULL");
-        builder.HasIndex(member => new { member.DocumentType, member.DocumentNumber }).IsUnique()
+        // La misma cédula puede estar en dos clínicas, no dos veces en la misma.
+        builder.HasIndex(member => new { member.InstitutionId, member.DocumentType, member.DocumentNumber }).IsUnique()
             .HasFilter("document_number <> ''").HasDatabaseName(DocumentIndex);
     }
 }

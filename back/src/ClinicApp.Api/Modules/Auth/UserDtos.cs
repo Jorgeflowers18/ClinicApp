@@ -35,8 +35,11 @@ public record UsernameAvailabilityDto(bool Available, string? Message);
 /// </summary>
 public record PasswordLinkDto(string Url, DateTime ExpiresAt, bool EmailQueued = false);
 
-/// <summary>Respuesta de crear una cuenta: el usuario y el enlace para que elija su contraseña.</summary>
-public record UserCreatedDto(UserDto User, PasswordLinkDto PasswordLink);
+/// <summary>
+/// Respuesta de crear una cuenta: el usuario y el enlace para que elija su contraseña. Sin enlace (<c>null</c>) cuando
+/// la persona ya tenía cuenta en otra clínica: solo se creó su ficha en esta (MC-01 § 6), y su contraseña es suya.
+/// </summary>
+public record UserCreatedDto(UserDto User, PasswordLinkDto? PasswordLink);
 
 // ───────────── Lo que entra ─────────────
 

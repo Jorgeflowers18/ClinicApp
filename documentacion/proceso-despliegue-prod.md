@@ -98,6 +98,9 @@ chmod 600 .env     # solo lo lee su dueño
 | `SEED_ADMIN_EMAIL` | El correo del primer administrador. | — |
 | `SEED_ADMIN_PASSWORD` | Su contraseña inicial, de 12 caracteres o más. **Se borra después del primer ingreso** (paso 7). | — |
 | `SEED_ADMIN_NAME` | Su nombre, por ejemplo `María Torres`. | — |
+| `SEED_INSTITUTION_NAME` | El nombre de la clínica, por ejemplo `Clínica Sonrisa`. Se puede cambiar después en *Perfil institucional*. | — |
+| `SEED_INSTITUTION_SLUG` | El código de la clínica: minúsculas, números y guiones (`sonrisa`). El personal lo escribe al solicitar acceso. No se cambia desde la app. | — |
+| `SEED_INSTITUTION_TIME_ZONE` | La zona horaria (por defecto `America/Guayaquil`). | — |
 | `API_PORT` | `5000` (nginx redirige ahí). | — |
 | `API_MEM_LIMIT` / `DB_MEM_LIMIT` | `512m` cada uno con 1–2 GB de RAM. | — |
 | `DOCKER_SUBNET` | `172.30.0.0/24`. Cambiarla solo si `docker network ls` muestra otra red con ese rango. | — |

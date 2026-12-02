@@ -95,6 +95,11 @@ services:
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__AdminName: ${SEED_ADMIN_NAME:-Administrador}
+      # La clínica (MC-01): si ese código no existe, se crea (o pasa a ser la primera clínica si todavía está vacía).
+      # El administrador inicial queda en ella.
+      Seed__InstitutionName: ${SEED_INSTITUTION_NAME:-}
+      Seed__InstitutionSlug: ${SEED_INSTITUTION_SLUG:-}
+      Seed__InstitutionTimeZone: ${SEED_INSTITUTION_TIME_ZONE:-America/Guayaquil}
       Attachments__RootPath: /app/data/attachments
       # Servicio de mensajería, canal de correo (documentacion/proceso-despliegue-prod.md § 3.3). EMAIL_PROVIDER vacío = apagado: no se
       # registran avisos a pacientes y los correos del personal no salen (el admin copia el enlace). Con "smtp", la API

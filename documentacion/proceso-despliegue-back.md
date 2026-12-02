@@ -55,6 +55,7 @@ La API lee su configuración de `appsettings.json` más las variables de entorno
 | `AUTH_SIGNING_KEY` | `Auth__SigningKey` | `Auth:SigningKey` | Obligatoria, de 32 caracteres o más: sin ella la API no arranca. |
 | `FRONTEND_URL` | `Auth__FrontendBaseUrl`, `Cors__AllowedOrigins__0` | `Auth:FrontendBaseUrl`, `Cors:AllowedOrigins` | Obligatoria: con ella se arman los enlaces para elegir la contraseña. |
 | `ALLOWED_HOSTS` | `AllowedHosts` | `AllowedHosts` | Por defecto `*`. |
+| `SEED_INSTITUTION_NAME`, `SEED_INSTITUTION_SLUG`, `SEED_INSTITUTION_TIME_ZONE` | `Seed__InstitutionName`, ... | `Seed:*` | La clínica (MC-01): se crea si ese código no existe; en una instalación nueva, la primera clínica pasa a tener estos datos |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` | `Seed__AdminEmail`, ... | `Seed:*` | Crea el admin inicial si ese correo no existe (contraseña de 12 caracteres o más). Se borran después del primer ingreso. |
 | — | `Attachments__RootPath=/app/data/attachments` | `Attachments:RootPath` | Fija: es donde se monta el volumen. |
 | `EMAIL_PROVIDER` | `Messaging__Email__Provider` | `Messaging:Email:Provider` | Canal de correo del servicio de mensajería. Vacío: apagado (no se registran avisos a pacientes y los correos del personal no salen). `smtp`: envía. |
@@ -64,7 +65,7 @@ La API lee su configuración de `appsettings.json` más las variables de entorno
 | `WHATSAPP_API_VERSION`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID` | `Messaging__WhatsApp__ApiVersion`, `…__PhoneNumberId`, `…__BusinessAccountId` | `Messaging:WhatsApp:*` | Versión de la Graph API (por defecto `v25.0`), id del número e id de la cuenta de WhatsApp Business. |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | `Messaging__WhatsApp__AccessToken`, `…__AppSecret`, `…__VerifyToken` | `Messaging:WhatsApp:*` | Secretos: token del usuario del sistema de Meta, clave secreta de la app (firma del webhook) y token de verificación del webhook. Con `cloud`, la API no arranca si falta alguno de estos o de la fila anterior, y dice cuál. Pasos en Meta: [`proceso-despliegue-prod.md`](./proceso-despliegue-prod.md) § 3.3. |
 | `DOCKER_SUBNET` | `ForwardedHeaders__KnownNetworks__0` | `ForwardedHeaders:KnownNetworks` | Red en la que se confía para el `X-Forwarded-For`. |
-| — | `TZ=America/Guayaquil` | — | La zona de la clínica para los cálculos es `Clinic:TimeZone` (`appsettings.json`). |
+| — | `TZ=America/Guayaquil` | — | La zona de cada clínica para los cálculos es la de su perfil (`institutions.time_zone`, MC-01). `Clinic:DefaultTimeZone` (`appsettings.json`) se usa sin clínica y para las clínicas nuevas. |
 
 **Qué va en `appsettings.json` y no en el `.env`:** lo que no es secreto ni cambia por servidor.
 - vida de los tokens: 15 minutos el access token; 7 días con "Recordarme"; 12 horas sin él;

@@ -7,26 +7,54 @@ namespace ClinicApp.Api.Modules.Auth;
 public record LoginResponse(string AccessToken, int ExpiresIn, AuthUserDto User);
 
 /// <summary>
+/// Respuesta de <c>POST /auth/login</c> (MC-01 § 6). Con una sola clínica, la sesión (<c>accessToken</c>,
+/// <c>expiresIn</c>, <c>user</c>), como siempre. Con varias, todavía sin sesión: <c>requiresInstitution</c>, el pase
+/// (<c>selectionToken</c>, 5 minutos) y las clínicas para elegir con <c>POST /auth/select-institution</c>.
+/// </summary>
+public record LoginResult(
+    string? AccessToken, int? ExpiresIn, AuthUserDto? User,
+    bool RequiresInstitution = false, string? SelectionToken = null, List<InstitutionChoiceDto>? Institutions = null)
+{
+    public static LoginResult FromSession(LoginResponse session) => new(session.AccessToken, session.ExpiresIn, session.User);
+}
+
+/// <summary>
+/// <c>POST /auth/select-institution</c>: la clínica elegida. Con <c>selectionToken</c>, después del login; sin él,
+/// para cambiar de clínica con la sesión actual (MC-01 § 6).
+/// </summary>
+public class SelectInstitutionRequest
+{
+    [Required(ErrorMessage = "Elige una clínica")]
+    public Guid? InstitutionId { get; set; }
+
+    public string? SelectionToken { get; set; }
+}
+
+/// <summary>
 /// El usuario de la sesión. <c>Modules</c>: los módulos que puede usar (unión de sus roles activos, ADM-03), para que
 /// el frontend arme el menú y las guardas. Quien decide es el servidor.
 /// <para><c>FirstName</c>, <c>LastName</c> y <c>Phone</c>: los de su ficha del personal (ADM-05, F9).</para>
 /// </summary>
 public record AuthUserDto(
     Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules,
-    string FirstName, string LastName, string Phone)
+    string FirstName, string LastName, string Phone, CurrentInstitutionDto? Institution, List<InstitutionChoiceDto> Institutions)
 {
-    public static AuthUserDto FromEntity(User user, string[] modules, Staff.StaffMember? person) => new(
+    /// <summary>El rol, el profesional, los módulos y los nombres son los de su ficha en la clínica de la sesión (MC-01).</summary>
+    public static AuthUserDto FromEntity(
+        User user, string[] modules, Staff.StaffMember person, CurrentInstitutionDto? institution, List<InstitutionChoiceDto> institutions) => new(
         user.Id,
         user.Name,
         user.Email,
         user.Username,
-        user.Role,
-        user.ProfessionalId,
+        person.Role,
+        person.ProfessionalId,
         user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile),
         modules,
-        person?.FirstName ?? "",
-        person?.LastName ?? "",
-        person?.Phone ?? "");
+        person.FirstName,
+        person.LastName,
+        person.Phone,
+        institution,
+        institutions);
 }
 
 public record UserProfileDto(string FullName, string Title, string Specialty, string Bio, string AvatarColor, string? AvatarImage)
@@ -169,6 +197,13 @@ public class AccessRequestRequest : IValidatableObject
     /// <summary>Nombre de usuario que propone. Se valida el formato, pero no se reserva.</summary>
     [Username]
     public string? RequestedUsername { get; set; }
+
+    /// <summary>
+    /// Código de la clínica (MC-01 D4), que la clínica le da a su personal. Opcional mientras haya una sola clínica
+    /// activa. Uno que no existe responde igual, pero la solicitud no se guarda.
+    /// </summary>
+    [MaxLength(60, ErrorMessage = "Máximo 60 caracteres")]
+    public string? InstitutionCode { get; set; }
 
     [MaxLength(160, ErrorMessage = "Máximo 160 caracteres")]
     public string? Institution { get; set; }

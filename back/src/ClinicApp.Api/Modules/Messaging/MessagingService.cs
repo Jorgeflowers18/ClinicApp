@@ -381,7 +381,8 @@ public sealed partial class MessagingService(
     }
 
     private Task<string?> ClinicNameAsync(CancellationToken cancellationToken) =>
-        db.Institutions.AsNoTracking().Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken);
+        db.Institutions.AsNoTracking().Where(entry => entry.Id == db.CurrentInstitutionId)
+            .Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken);
 }
 
 /// <summary>

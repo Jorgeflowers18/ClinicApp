@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Auth;
 using ClinicApp.Api.Modules.Patients;
 using ClinicApp.Api.Modules.Treatments;
@@ -13,8 +14,11 @@ namespace ClinicApp.Api.Modules.Finance;
 /// Son los pagos de los <b>pacientes a la clínica</b>; el cobro a las clínicas por usar ClinicApp es otra cosa
 /// y no existe todavía.
 /// </summary>
-public class FinancialPayment
+public class FinancialPayment : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid PatientId { get; set; }
     public Guid TreatmentId { get; set; }

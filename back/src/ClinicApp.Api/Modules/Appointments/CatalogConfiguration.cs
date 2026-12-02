@@ -34,6 +34,6 @@ public class RoomConfiguration : IEntityTypeConfiguration<Room>
         builder.Property(room => room.Active).HasDefaultValue(true);
 
         // Dos consultorios activos no pueden llamarse igual (sin distinguir mayúsculas).
-        builder.HasIndex(room => room.Name).IsUnique().HasFilter("active").HasDatabaseName("ix_rooms_name_active");
+        builder.HasIndex(room => new { room.InstitutionId, room.Name }).IsUnique().HasFilter("active").HasDatabaseName("ix_rooms_name_active");
     }
 }

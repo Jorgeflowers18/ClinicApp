@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Appointments;
@@ -11,8 +12,11 @@ namespace ClinicApp.Api.Modules.Staff;
 /// Vacaciones o permiso de un profesional (ADM-06, A2). Tabla <c>professional_absences</c>. Fechas inclusivas, en hora
 /// de la clínica. Dos periodos del mismo profesional no se cruzan (A3).
 /// </summary>
-public class ProfessionalAbsence
+public class ProfessionalAbsence : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid ProfessionalId { get; set; }
 

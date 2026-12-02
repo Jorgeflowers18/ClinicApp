@@ -4,6 +4,7 @@ import { http, setUnauthorizedHandler } from "@/shared/lib/http"
 
 import { authApi } from "../api/auth.api"
 import { useAuthStore } from "../store/auth-store"
+import { institutionChanged } from "./institution-switch"
 
 let renewing: Promise<boolean> | null = null
 
@@ -15,6 +16,13 @@ export function renewSession(): Promise<boolean> {
   renewing ??= authApi.refresh()
     .then((session) => {
       if (!session) return false
+      // MC-01: otra pestaña cambió de clínica y la cookie ya es de la nueva. No se reintenta nada aquí: se avisa y se
+      // recarga, para no guardar algo en la clínica equivocada.
+      const previous = useAuthStore.getState().user?.institution?.id
+      if (institutionChanged(previous, session.user.institution?.id)) {
+        useAuthStore.getState().setSwitchedInstitution(session.user.institution?.name ?? "otra clínica")
+        return false
+      }
       useAuthStore.getState().setSession(session.accessToken, session.user)
       return true
     })
@@ -37,6 +45,8 @@ function installSessionRenewal() {
     const tokenChanged = !!sentToken && sentToken !== useAuthStore.getState().accessToken
     // Si otra petición ya renovó la sesión mientras esta viajaba, basta con reintentar con el token nuevo.
     if (config.sessionRetried || !(tokenChanged || await renewSession())) {
+      // Cambió de clínica en otra pestaña: el aviso recarga la página; la sesión no se cierra.
+      if (useAuthStore.getState().switchedInstitution) return undefined
       // Sin sesión, `ProtectedRoute` lleva al inicio de sesión y recuerda la pantalla (`state.from`).
       if (useAuthStore.getState().user) useAuthStore.getState().clearSession()
       return undefined

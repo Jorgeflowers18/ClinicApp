@@ -64,7 +64,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
         var perDay = await db.Database.SqlQuery<DayStatusCount>($"""
             SELECT (start AT TIME ZONE {clock.ZoneId})::date AS day, status AS status, count(*)::int AS count
             FROM appointments
-            WHERE start >= {period.StartUtc} AND start < {period.EndUtc}
+            WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc}
             GROUP BY 1, 2
             """).ToListAsync(cancellationToken);
 
@@ -84,7 +84,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
         var booked = await db.Database.SqlQuery<RoomMinutes>($"""
             SELECT room_id, count(*)::int AS count, COALESCE(sum(EXTRACT(EPOCH FROM ("end" - start)) / 60), 0)::int AS minutes
             FROM appointments
-            WHERE start >= {period.StartUtc} AND start < {period.EndUtc} AND status <> 'cancelada'
+            WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc} AND status <> 'cancelada'
             GROUP BY room_id
             """).ToListAsync(cancellationToken);
 
@@ -92,7 +92,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT room_id, count(*)::int AS count,
                    COALESCE(sum(EXTRACT(EPOCH FROM (LEAST("end", {period.EndUtc}) - GREATEST(start, {period.StartUtc}))) / 60), 0)::int AS minutes
             FROM schedule_blocks
-            WHERE room_id IS NOT NULL AND start < {period.EndUtc} AND "end" > {period.StartUtc}
+            WHERE institution_id = {db.CurrentInstitutionId} AND room_id IS NOT NULL AND start < {period.EndUtc} AND "end" > {period.StartUtc}
             GROUP BY room_id
             """).ToListAsync(cancellationToken);
 

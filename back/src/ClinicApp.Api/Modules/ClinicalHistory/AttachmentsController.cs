@@ -35,7 +35,7 @@ public class AttachmentsController(AppDbContext db, ClinicClock clock, Attachmen
 
         var id = Guid.CreateVersion7();
         await using var content = file.OpenReadStream();
-        var saved = await storage.SaveAsync(request.PatientId!.Value, id, content, cancellationToken);
+        var saved = await storage.SaveAsync(db.CurrentInstitutionId, request.PatientId!.Value, id, content, cancellationToken);
         if (saved is not { } stored)
         {
             ModelState.AddModelError("file", "Formato o tamaño no permitido");

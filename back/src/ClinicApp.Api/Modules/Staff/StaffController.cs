@@ -88,7 +88,6 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
                 db.Professionals.Add(professional);
                 if (await ApplyProfessionalAsync(professional, profile, [], null, cancellationToken) is { } profileError) return profileError;
                 member.ProfessionalId = professional.Id;
-                if (user is not null) user.ProfessionalId = professional.Id;
             }
             else
             {
@@ -231,7 +230,7 @@ public static class StaffQueries
         var userIds = members.Where(member => member.UserId != null).Select(member => member.UserId!.Value).ToList();
         var professionalIds = members.Where(member => member.ProfessionalId != null).Select(member => member.ProfessionalId!.Value).ToList();
 
-        var users = (await UserProjection.Project(db, db.Users.AsNoTracking().Where(user => userIds.Contains(user.Id))).ToListAsync(cancellationToken))
+        var users = (await UserProjection.Project(db, db.StaffMembers.AsNoTracking().Where(member => member.UserId != null && userIds.Contains(member.UserId.Value))).ToListAsync(cancellationToken))
             .ToDictionary(user => user.Id);
         var professionals = (await ProfessionalQueries.ListAsync(db, clock, professionalIds, cancellationToken)).ToDictionary(professional => professional.Id);
         var branches = (await db.StaffBranchAssignments.AsNoTracking().Where(link => memberIds.Contains(link.StaffMemberId)).ToListAsync(cancellationToken))

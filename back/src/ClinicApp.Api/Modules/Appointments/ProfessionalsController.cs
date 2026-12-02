@@ -32,10 +32,6 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         var professional = await db.Professionals.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
         if (professional is null) return ProfessionalNotFound();
 
-        var userId = await db.Users
-            .Where(user => user.ProfessionalId == id)
-            .Select(user => (Guid?)user.Id)
-            .FirstOrDefaultAsync(cancellationToken);
         return (await ProfessionalQueries.ListAsync(db, clock, [id], cancellationToken)).Single();
     }
 
@@ -51,11 +47,11 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
         db.Professionals.Add(professional);
 
         if (await ApplySpecialtiesAsync(professional, request, [], null, cancellationToken) is { } invalid) return invalid;
-        if (await LinkUserAsync(professional.Id, request.UserId, cancellationToken) is { } error) return error;
 
         await db.SaveChangesAsync(cancellationToken);
-        // ADM-05: el profesional tiene su persona (la de su cuenta, si se vinculó).
-        await StaffPeople.ReconcileAsync(db, request.UserId is { } linked ? [linked] : [], [professional.Id], cancellationToken);
+        // ADM-05: el profesional tiene su ficha (la de su cuenta, si se vinculó).
+        if (await LinkUserAsync(professional.Id, request.UserId, cancellationToken) is { } error) return error;
+        await StaffPeople.EnsureProfessionalAsync(db, professional.Id, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(nameof(Get), new { id = professional.Id },
@@ -77,14 +73,12 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
 
         var previousIds = await SpecialtyIdsAsync(id, cancellationToken);
         var previousType = professional.ProfessionalTypeId;
-        var previousUsers = await db.Users.Where(user => user.ProfessionalId == id).Select(user => user.Id).ToListAsync(cancellationToken);
         request.ApplyTo(professional);
         if (await ApplySpecialtiesAsync(professional, request, previousIds, previousType, cancellationToken) is { } invalid) return invalid;
-        if (await LinkUserAsync(id, request.UserId, cancellationToken) is { } error) return error;
 
         await db.SaveChangesAsync(cancellationToken);
-        // ADM-05: si cambió la cuenta vinculada, se juntan o se separan las personas.
-        await StaffPeople.ReconcileAsync(db, [.. previousUsers, .. request.UserId is { } linked ? new[] { linked } : []], [id], cancellationToken);
+        // ADM-05: si cambió la cuenta vinculada, se juntan o se separan las fichas.
+        if (await LinkUserAsync(id, request.UserId, cancellationToken) is { } error) return error;
         await transaction.CommitAsync(cancellationToken);
 
         var futureAppointments = await ProfessionalAppointments.FutureCountAsync(db, clock, id, cancellationToken);
@@ -92,33 +86,29 @@ public class ProfessionalsController(AppDbContext db, ClinicClock clock) : Contr
     }
 
     /// <summary>
-    /// Deja vinculado al profesional con el usuario pedido (o con ninguno). Un usuario tiene como máximo
-    /// un profesional y un profesional, como máximo un usuario. Devuelve el error, o null si salió bien.
+    /// Deja vinculado al profesional con la cuenta pedida (o con ninguna), en las fichas de esta clínica. Una cuenta
+    /// tiene como máximo un profesional y un profesional, como máximo una cuenta. Guarda. Devuelve el error, o null.
     /// </summary>
     private async Task<ObjectResult?> LinkUserAsync(Guid professionalId, Guid? userId, CancellationToken cancellationToken)
     {
-        var current = await db.Users.Where(user => user.ProfessionalId == professionalId).ToListAsync(cancellationToken);
-
-        if (userId is { } wanted)
+        if (userId is not { } wanted)
         {
-            var user = await db.Users.FirstOrDefaultAsync(entry => entry.Id == wanted, cancellationToken);
-            if (user is null)
-            {
-                ModelState.AddModelError("userId", "El usuario no existe");
-                return this.ValidationError(ModelState);
-            }
-            if (user.ProfessionalId is { } other && other != professionalId)
-            {
-                return this.FieldConflict("userId", "Ese usuario ya está vinculado a otro profesional");
-            }
-            user.ProfessionalId = professionalId;
+            await StaffPeople.UnlinkProfessionalAsync(db, professionalId, cancellationToken);
+            return null;
         }
 
-        foreach (var user in current.Where(user => user.Id != userId))
+        // La cuenta tiene que trabajar en esta clínica: si no, para esta clínica no existe.
+        var member = await StaffPeople.OfUserAsync(db, wanted, cancellationToken);
+        if (member is null)
         {
-            user.ProfessionalId = null;
+            ModelState.AddModelError("userId", "El usuario no existe");
+            return this.ValidationError(ModelState);
         }
-
+        if (member.ProfessionalId is { } other && other != professionalId)
+        {
+            return this.FieldConflict("userId", "Ese usuario ya está vinculado a otro profesional");
+        }
+        await StaffPeople.LinkAsync(db, member, professionalId, cancellationToken);
         return null;
     }
 

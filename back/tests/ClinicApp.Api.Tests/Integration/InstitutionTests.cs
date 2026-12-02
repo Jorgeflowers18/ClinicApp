@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using ClinicApp.Api.Tests.Infrastructure;
 
 namespace ClinicApp.Api.Tests.Integration;
@@ -156,13 +157,33 @@ public class InstitutionTests(ApiFactory api)
         var admin = await api.As("admin");
         await admin.PutJson("/api/institution/profile", Body(), HttpStatusCode.OK);
 
-        var response = await api.Anonymous().GetAsync("/api/institution/public");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = (await response.JsonAsync()).AsObject();
+        // MC-01 D3: con varias clínicas activas (la base de pruebas tiene dos), el login no sabe cuál mostrar.
+        var several = (await (await api.Anonymous().GetAsync("/api/institution/public")).JsonAsync()).AsObject();
+        Assert.Equal("", several.Str("name"));
 
-        Assert.Equal(["name", "subtitle", "logoText", "logoImage"], body.Select(property => property.Key));
-        Assert.Equal("Odontología integral", body.Str("subtitle"));
-        Assert.Equal("Clínica Sonrisas", body.Str("name"));
+        // Con una sola clínica activa, la de esa clínica.
+        await SetSecondClinicActiveAsync(false);
+        try
+        {
+            var response = await api.Anonymous().GetAsync("/api/institution/public");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var body = (await response.JsonAsync()).AsObject();
+
+            Assert.Equal(["name", "subtitle", "logoText", "logoImage"], body.Select(property => property.Key));
+            Assert.Equal("Odontología integral", body.Str("subtitle"));
+            Assert.Equal("Clínica Sonrisas", body.Str("name"));
+        }
+        finally
+        {
+            await SetSecondClinicActiveAsync(true);
+        }
+    }
+
+    private async Task SetSecondClinicActiveAsync(bool active)
+    {
+        await using var scope = api.Db();
+        await scope.Context.Institutions.Where(institution => institution.Slug == "prueba")
+            .ExecuteUpdateAsync(setters => setters.SetProperty(institution => institution.Active, active));
     }
 
     // ───────────── Activar y desactivar sedes (ADM-07) ─────────────

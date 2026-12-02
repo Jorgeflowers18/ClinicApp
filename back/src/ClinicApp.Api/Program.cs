@@ -1,4 +1,5 @@
 using ClinicApp.Api.Common;
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
@@ -26,6 +27,11 @@ var builder = WebApplication.CreateBuilder(args);
 // y de la variable de entorno ConnectionStrings__Default en producción.
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Falta la cadena de conexión 'ConnectionStrings:Default'.");
+
+// MC-01: la clínica de cada petición sale del token (claim institution_id). El AppDbContext la usa para que cada
+// clínica vea solo lo suyo (Common/Tenancy).
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<TenantContext>();
 
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options
@@ -86,6 +92,16 @@ builder.Services
             RoleClaimType = AuthClaims.Role,
             ClockSkew = TimeSpan.FromSeconds(30),
         };
+        // MC-01 D11: un token sin clínica (emitido antes de la multi-clínica) no vale: 401, y el frontend renueva la
+        // sesión, que sí sabe su clínica.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (TenantContext.FromClaims(context.Principal) is null) context.Fail("El token no trae la clínica de la sesión.");
+                return Task.CompletedTask;
+            },
+        };
     });
 
 // Por defecto TODOS los endpoints piden sesión. Los públicos lo dicen con [AllowAnonymous].
@@ -97,10 +113,11 @@ builder.Services.AddModuleAuthorization();
 
 builder.Services.AddClinicRateLimits(builder.Configuration);
 
-// "Hoy" y conversión de horas en la zona horaria de la clínica (Clinic:TimeZone).
-// TimeProvider permite que las pruebas simulen otra fecha.
+// "Hoy" y conversión de horas en la zona horaria de la clínica de la sesión (MC-01 D5: institutions.time_zone;
+// sin clínica, Clinic:DefaultTimeZone). TimeProvider permite que las pruebas simulen otra fecha.
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<ClinicClock>();
+builder.Services.AddSingleton<InstitutionTimeZones>();
+builder.Services.AddScoped<ClinicClock>();
 
 // Inventario: la única pieza que cambia el stock (entradas, salidas FEFO).
 // Scoped = una por petición, igual que el AppDbContext que usa.
@@ -193,8 +210,8 @@ builder.Services.AddOpenApi(options =>
 
 var app = builder.Build();
 
-// Se crea al arrancar para que una zona horaria mal escrita detenga la API de inmediato.
-app.Services.GetRequiredService<ClinicClock>();
+// Una zona horaria por defecto mal escrita detiene la API de inmediato.
+ClinicClock.Find(app.Services.GetRequiredService<InstitutionTimeZones>().Default);
 
 // ───────────────────────── 2. PIPELINE ─────────────────────────
 // El orden importa: cada petición pasa por estas piezas de arriba abajo.
@@ -220,9 +237,10 @@ app.UseAuthorization();    // decide si ese usuario puede usar el endpoint: 401 
 app.MapHealthChecks("/api/health").AllowAnonymous();
 app.MapControllers();
 
+// Primero las clínicas (MC-01), después las cuentas con sus fichas y por último los catálogos de desarrollo.
+await app.SeedInstitutionAsync();
 await app.SeedUsersAsync();
 await app.SeedCatalogsAsync();
-await app.SeedInstitutionAsync();
 
 app.Run();
 

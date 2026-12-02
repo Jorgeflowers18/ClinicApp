@@ -45,7 +45,7 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
  // MSG-01 (C11): con la API, el enlace también sale por correo si se marca (por defecto sí). Si el correo no está
  // configurado en el servidor, el diálogo del enlace lo dice y el admin lo copia.
  const [sendEmail,setSendEmail]=useState(true)
- const draftId=useRef(member?.id??demoId()),created=useRef<{user:ManagedUser;passwordLink:PasswordLink}|null>(null),isSelf=(member?.id??user?.id)===actor?.id
+ const draftId=useRef(member?.id??demoId()),created=useRef<{user:ManagedUser;passwordLink:PasswordLink|null}|null>(null),isSelf=(member?.id??user?.id)===actor?.id
  function close(){if(!form.formState.isSubmitting&&(!form.formState.isDirty||confirm("¿Descartar los cambios de acceso?")))onClose()}
  async function save(next:Values){
  if(lock.current)return
@@ -76,7 +76,7 @@ function AccountForm({demo=false,member,user,professional,request,onClose,onPass
    const {username:_username,state:_state,activation:_activation,accessConfiguredAt:_configuredAt,...kept}=previousSettings
    const settings:StaffSettings={...kept,accessRoleIds:[],professionalTypeId:previousSettings.professionalTypeId??null,email:next.email,...(!existing?{firstName:next.firstName,lastName:next.lastName}:{})}
    await catalogService.saveServerSettings(id!,settings,professionalId)
-   if(!existing&&created.current&&onPasswordLink)onPasswordLink({name:payload.name,link:created.current.passwordLink,email:next.email,emailRequested:sendEmail})
+   if(!existing&&created.current?.passwordLink&&onPasswordLink)onPasswordLink({name:payload.name,link:created.current.passwordLink,email:next.email,emailRequested:sendEmail})
   }
   onClose()
  }catch(error){if(!applyServerFieldErrors(form,error).length)setFailure(getErrorMessage(error))}finally{lock.current=false}

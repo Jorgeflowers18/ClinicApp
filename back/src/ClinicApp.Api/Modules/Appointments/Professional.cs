@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Appointments;
 
 /// <summary>
@@ -5,8 +6,11 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// No se borra: se desactiva, porque tiene citas, atenciones y ciclos de esterilización que deben
 /// seguir mostrando su nombre.
 /// </summary>
-public class Professional
+public class Professional : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
 
     /// <summary>Con el título: "Dra. Carla Ríos".</summary>
@@ -55,8 +59,11 @@ public static class ProfessionalStatuses
 }
 
 /// <summary>Consultorio. Tabla <c>rooms</c>. Tampoco se borra: se desactiva.</summary>
-public class Room
+public class Room : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
 
     public string Name { get; set; } = "";

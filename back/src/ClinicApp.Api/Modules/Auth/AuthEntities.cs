@@ -1,6 +1,10 @@
+using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Auth;
 
-/// <summary>Usuario del sistema (personal de la clínica). Tabla <c>users</c>.</summary>
+/// <summary>
+/// La persona que inicia sesión. Tabla <c>users</c>. Su rol, su profesional y sus roles de acceso son de cada clínica
+/// donde trabaja: están en su ficha (<see cref="Staff.StaffMember"/>, MC-01 D1).
+/// </summary>
 public class User
 {
     public Guid Id { get; set; }
@@ -25,19 +29,10 @@ public class User
     /// </summary>
     public DateTime? PasswordSetAt { get; set; }
 
-    /// <summary>Uno de <see cref="Roles"/>.</summary>
-    public string Role { get; set; } = Roles.Recepcion;
-
     /// <summary>
-    /// Profesional vinculado (catálogo de profesionales de <c>appointments</c>). Sin llave foránea
-    /// hasta que exista esa tabla.
-    /// </summary>
-    public Guid? ProfessionalId { get; set; }
-
-    /// <summary>
-    /// <see cref="AccountStatuses.Active"/>, <see cref="AccountStatuses.Inactive"/> (ya no trabaja en la clínica) o
-    /// <see cref="AccountStatuses.Blocked"/> (suspendida por seguridad). Inactiva y bloqueada no pueden iniciar ni
-    /// renovar la sesión.
+    /// De la persona, en <b>todas</b> sus clínicas (MC-01): <see cref="AccountStatuses.Active"/>,
+    /// <see cref="AccountStatuses.Inactive"/> o <see cref="AccountStatuses.Blocked"/> (suspendida por seguridad). Inactiva
+    /// y bloqueada no pueden iniciar ni renovar la sesión. La baja en una sola clínica es el estado de su ficha.
     /// </summary>
     public string Status { get; set; } = AccountStatuses.Active;
 
@@ -77,6 +72,10 @@ public class RefreshToken
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
     public User User { get; set; } = null!;
+
+    /// <summary>La clínica de esta sesión (MC-01 D9): al renovar, el token nuevo es de la misma clínica. Sin filtro.</summary>
+    public Guid InstitutionId { get; set; }
+
     public string TokenHash { get; set; } = "";
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
@@ -111,8 +110,11 @@ public class PasswordResetToken
 /// acceso), que la aprueba o rechaza y la vincula con una cuenta. Un correo tiene como máximo una solicitud
 /// abierta (que no esté en <see cref="AccessRequestStatus.Created"/>): si vuelve a pedir acceso, se actualiza esa.
 /// </summary>
-public class AccessRequest
+public class AccessRequest : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Email { get; set; } = "";
 

@@ -3,12 +3,20 @@ import { expect, request, type APIRequestContext, type APIResponse, type Page } 
 /** La API que levanta `scripts/run-api-e2e.mjs`, contra la base `clinicapp_e2e`. */
 export const apiUrl = process.env.E2E_API_URL ?? "http://127.0.0.1:5100/api"
 
-/** Las cuentas que crea el back en desarrollo (`UserSeeder`). */
+/**
+ * Las cuentas que crea el back en desarrollo (`UserSeeder`). Con la multi-clínica (MC-01), medico@clinica.com
+ * trabaja también en "Clínica prueba" (como administrador), y admin2@clinica.com solo en ella.
+ */
 export const accounts = {
   admin: { email: "admin@clinica.com", password: "admin123", name: "Ana Morales" },
   recepcion: { email: "recepcion@clinica.com", password: "recepcion123", name: "Luis Fernández" },
   medico: { email: "medico@clinica.com", password: "medico123", name: "Dra. Carla Ríos" },
+  admin2: { email: "admin2@clinica.com", password: "admin123", name: "Sofía Paredes" },
 } as const
+
+/** El nombre de la primera clínica (la de siempre) en la base E2E. */
+export const firstInstitutionName = "ClinicApp Odontología"
+export const secondInstitutionName = "Clínica prueba"
 export type Role = keyof typeof accounts
 
 const contexts = new Map<Role, APIRequestContext>()
@@ -22,7 +30,13 @@ export async function apiAs(role: Role): Promise<APIRequestContext> {
   if (cached) return cached
   const anonymous = await request.newContext()
   const login = await anonymous.post(`${apiUrl}/auth/login`, { data: { email: accounts[role].email, password: accounts[role].password } })
-  const { accessToken } = await ok(login)
+  let session = await ok(login)
+  // MC-01: con varias clínicas, entra a la primera.
+  if (session.requiresInstitution) {
+    const first = session.institutions.find((institution: { name: string }) => institution.name === firstInstitutionName) ?? session.institutions[0]
+    session = await ok(await anonymous.post(`${apiUrl}/auth/select-institution`, { data: { institutionId: first.id, selectionToken: session.selectionToken } }))
+  }
+  const { accessToken } = session
   await anonymous.dispose()
   const context = await request.newContext({ baseURL: `${apiUrl}/`, extraHTTPHeaders: { Authorization: `Bearer ${accessToken}` } })
   contexts.set(role, context)
@@ -64,12 +78,18 @@ export async function activeRoom(api: APIRequestContext) {
   return list.find((item) => item.active)!
 }
 
-/** Inicia sesión desde la pantalla y espera a salir del login. */
+/**
+ * Inicia sesión desde la pantalla y espera a salir del login. Si aparece "¿A qué clínica quieres entrar?" (MC-01),
+ * elige la primera clínica, así las pruebas de siempre no cambian.
+ */
 export async function login(page: Page, role: Role) {
   await page.goto("/login")
   await page.locator("#email").fill(accounts[role].email)
   await page.locator("#password").fill(accounts[role].password)
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click()
   await expect(page).not.toHaveURL(/\/login/)
+  if (page.url().includes("/elegir-clinica")) {
+    await page.getByRole("button", { name: new RegExp(`^Entrar a ${firstInstitutionName}`) }).click()
+  }
   await expect(page.locator(".clinic-app-header")).toBeVisible()
 }

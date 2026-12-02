@@ -13,6 +13,7 @@ import { InstitutionSidebarBrand } from "@/modules/institution/components/instit
 import { navItems, type NavItem } from "../nav-config"
 import { HeaderThemeSwitch } from "./header-theme-switch"
 import { HeaderUserMenu } from "./header-user-menu"
+import { InstitutionSwitchNotice } from "@/modules/auth/components/switch-institution-dialog"
 import { useDemoContext,useSessionUser,useSaasData } from "@/modules/saas/state"
 import { canViewNavigationItem } from "@/modules/saas/lib/navigation-visibility"
 import { DemoSidebarIdentity,OrganizationSelector } from "@/modules/saas/components/context-selector"
@@ -104,6 +105,11 @@ export function AppLayout() {
             </nav>
           </div>
           <div className="clinic-header-tools">
+            {/* MC-01: con más de una clínica, la actual siempre a la vista. */}
+            {(user?.institutions?.length ?? 0) > 1 && user?.institution && <span className="clinic-current-institution" title={`Clínica actual: ${user.institution.name}`}>
+              <span className="clinic-current-institution-logo" aria-hidden="true">{user.institution.logoImage ? <img src={user.institution.logoImage} alt="" width={20} height={20} /> : user.institution.logoText}</span>
+              <span className="clinic-current-institution-name">{user.institution.name}</span>
+            </span>}
             <OrganizationSelector />
             <HeaderThemeSwitch />
             {user && <GlobalNotificationCenter key={user.id} userId={user.id} role={user.role} />}
@@ -113,6 +119,7 @@ export function AppLayout() {
         <main className={cn("clinic-app-canvas min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6", isAdminVisualRoute && "clinic-admin-canvas", isClinicalRoute && "clinic-clinical-canvas", isPilotRoute && "clinic-pilot-canvas")}>
           <SaasScopeBoundary />
         </main>
+        <InstitutionSwitchNotice />
       </div>
     </div></MessagingDraftProvider>
   )

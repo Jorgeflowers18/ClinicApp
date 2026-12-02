@@ -147,7 +147,8 @@ public class AppointmentsController(
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var appointment = await db.Appointments
-            .FromSql($"SELECT * FROM appointments WHERE id = {id} FOR UPDATE")
+            .FromSql($"SELECT * FROM appointments WHERE id = {id} AND institution_id = {db.CurrentInstitutionId} FOR UPDATE")
+            .IgnoreQueryFilters()
             .FirstOrDefaultAsync(cancellationToken);
         if (appointment is null) return AppointmentNotFound();
 

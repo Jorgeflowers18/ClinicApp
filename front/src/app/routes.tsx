@@ -3,6 +3,7 @@ import { lazy, Suspense } from "react"
 
 import { ProtectedRoute } from "@/modules/auth/components/protected-route"
 import { LoginPage } from "@/modules/auth/pages/login-page"
+import { SelectInstitutionPage } from "@/modules/auth/pages/select-institution-page"
 import { RecoverPasswordPage } from "@/modules/auth/pages/recover-password-page"
 import { RequestAccessPage } from "@/modules/auth/pages/request-access-page"
 import { ResetPasswordPage } from "@/modules/auth/pages/reset-password-page"
@@ -54,6 +55,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/elegir-clinica" element={<SelectInstitutionPage />} />
       <Route path="/recuperar-contrasena" element={<RecoverPasswordPage />} />
       <Route path="/solicitar-acceso" element={<RequestAccessPage />} />
       <Route path="/restablecer-contrasena" element={<ResetPasswordPage />} />

@@ -13,10 +13,11 @@ public sealed class TokenService(AuthOptions options)
     private readonly JsonWebTokenHandler _handler = new();
 
     /// <summary>
-    /// JWT firmado con el id, correo, nombre, rol base y módulos del usuario (claim <c>modules</c>, separados por espacios;
+    /// JWT firmado con el id, correo y nombre del usuario, y lo de su ficha en la clínica de la sesión: la clínica
+    /// (claim <c>institution_id</c>, MC-01), el rol base y los módulos (claim <c>modules</c>, separados por espacios;
     /// ADM-03). Devuelve también su vida en segundos.
     /// </summary>
-    public (string Token, int ExpiresIn) CreateAccessToken(User user, IEnumerable<string> modules)
+    public (string Token, int ExpiresIn) CreateAccessToken(User user, Staff.StaffMember member, IEnumerable<string> modules)
     {
         var now = DateTime.UtcNow;
         var lifetime = TimeSpan.FromMinutes(options.AccessTokenMinutes);
@@ -33,7 +34,8 @@ public sealed class TokenService(AuthOptions options)
                 new Claim(AuthClaims.UserId, user.Id.ToString()),
                 new Claim(AuthClaims.Email, user.Email),
                 new Claim(AuthClaims.Name, user.Name),
-                new Claim(AuthClaims.Role, user.Role),
+                new Claim(AuthClaims.Role, member.Role),
+                new Claim(Common.Tenancy.TenantContext.Claim, member.InstitutionId.ToString()),
                 // Siempre presente, aunque esté vacío: así se distingue de un token anterior a ADM-03.
                 new Claim(Common.ModuleAuthorization.Claim, string.Join(' ', modules)),
             ]),
@@ -41,6 +43,39 @@ public sealed class TokenService(AuthOptions options)
         };
 
         return (_handler.CreateToken(descriptor), (int)lifetime.TotalSeconds);
+    }
+
+    /// <summary>
+    /// El pase para elegir la clínica (MC-01 D8): un JWT de <see cref="AuthOptions.SelectionTokenMinutes"/> minutos con
+    /// otra audiencia, solo con la persona y su "Recordarme". No sirve como token de acceso.
+    /// </summary>
+    public string CreateSelectionToken(Guid userId, bool persistent)
+    {
+        var now = DateTime.UtcNow;
+        return _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = options.Issuer,
+            Audience = options.SelectionAudience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now.AddMinutes(options.SelectionTokenMinutes),
+            Subject = new ClaimsIdentity([new Claim(AuthClaims.UserId, userId.ToString()), new Claim("persistent", persistent ? "1" : "0")]),
+            SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
+        });
+    }
+
+    /// <summary>La persona y su "Recordarme" del pase, o null si no es válido o venció.</summary>
+    public async Task<(Guid UserId, bool Persistent)?> ReadSelectionTokenAsync(string token)
+    {
+        var result = await _handler.ValidateTokenAsync(token, new TokenValidationParameters
+        {
+            ValidIssuer = options.Issuer,
+            ValidAudience = options.SelectionAudience,
+            IssuerSigningKey = options.GetSigningKey(),
+            ClockSkew = TimeSpan.Zero,
+        });
+        if (!result.IsValid || !result.Claims.TryGetValue(AuthClaims.UserId, out var subject) || !Guid.TryParse(subject?.ToString(), out var userId)) return null;
+        return (userId, result.Claims.TryGetValue("persistent", out var persistent) && persistent?.ToString() == "1");
     }
 
     /// <summary>Token aleatorio de 256 bits, seguro para usar en una cookie o en una URL.</summary>

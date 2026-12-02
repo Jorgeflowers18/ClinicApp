@@ -11,7 +11,14 @@ export default async function globalSetup() {
     const anonymous = await request.newContext()
     const login = await anonymous.post(`${apiUrl}/auth/login`, { data: { email: account.email, password: account.password } })
     if (!login.ok()) throw new Error(`No se pudo iniciar sesión con ${account.email}: ${login.status()} ${await login.text()}`)
-    const { accessToken, user } = await login.json()
+    let session = await login.json()
+    // MC-01: con varias clínicas, entra a la primera ("Mi perfil" es de la persona: vale para todas).
+    if (session.requiresInstitution) {
+      const selected = await anonymous.post(`${apiUrl}/auth/select-institution`, { data: { institutionId: session.institutions[0].id, selectionToken: session.selectionToken } })
+      if (!selected.ok()) throw new Error(`No se pudo elegir la clínica de ${account.email}: ${await selected.text()}`)
+      session = await selected.json()
+    }
+    const { accessToken, user } = session
     if (!user.profile) {
       const saved = await anonymous.put(`${apiUrl}/auth/me/profile`, {
         headers: { Authorization: `Bearer ${accessToken}` },

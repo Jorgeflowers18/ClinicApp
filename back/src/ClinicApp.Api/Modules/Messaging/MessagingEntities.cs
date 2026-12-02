@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using System.Text.Json;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
@@ -29,8 +30,11 @@ public class MessageChannel
 /// <c>notification_logs</c>). Se guarda <c>pendiente</c> en la transacción de quien lo pide y lo envía
 /// <see cref="MessageDispatcher"/>. Su contenido se guarda siempre completo (MSG-00, A7), y ninguna fila se borra.
 /// </summary>
-public class OutboundMessage
+public class OutboundMessage : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
 
     /// <summary>Destinatario paciente. Exactamente uno de <see cref="PatientId"/> y <see cref="UserId"/>.</summary>

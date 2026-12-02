@@ -54,9 +54,9 @@ public static class ProfessionalSpecialtyRules
         {
             if (existing.ContainsKey(keys[index])) continue;
             await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO specialties (id, name, normalized_name, description, active, created_at, updated_at)
-                VALUES ({Guid.CreateVersion7()}, {names[index]}, {keys[index]}, '', true, {now}, {now})
-                ON CONFLICT (normalized_name) DO NOTHING
+                INSERT INTO specialties (id, institution_id, name, normalized_name, description, active, created_at, updated_at)
+                VALUES ({Guid.CreateVersion7()}, {db.CurrentInstitutionId}, {names[index]}, {keys[index]}, '', true, {now}, {now})
+                ON CONFLICT (institution_id, normalized_name) DO NOTHING
                 """, cancellationToken);
             created = true;
         }

@@ -6,8 +6,6 @@ namespace ClinicApp.Api.Modules.Patients;
 
 public class PatientConfiguration : IEntityTypeConfiguration<Patient>
 {
-    public const string RecordNumberSequence = "patient_record_number_seq";
-
     public void Configure(EntityTypeBuilder<Patient> builder)
     {
         builder.ToTable("patients", table =>
@@ -20,10 +18,8 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
                 "treatment_status IN ('activo', 'en seguimiento', 'pendiente', 'inactivo')");
         });
 
-        // El número lo pone PostgreSQL al insertar (nextval) y EF Core lo lee de vuelta.
-        builder.Property(patient => patient.RecordNumber)
-            .HasDefaultValueSql($"nextval('{RecordNumberSequence}')");
-        builder.HasIndex(patient => patient.RecordNumber).IsUnique();
+        // El número es correlativo por clínica (MC-01 D7): lo asigna PatientsController con el contador de la clínica.
+        builder.HasIndex(patient => new { patient.InstitutionId, patient.RecordNumber }).IsUnique();
 
         builder.Property(patient => patient.FirstName).HasMaxLength(80);
         builder.Property(patient => patient.LastName).HasMaxLength(80);

@@ -1,4 +1,5 @@
 using ClinicApp.Api.Common;
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Messaging;
 using Microsoft.AspNetCore.Authorization;
@@ -13,6 +14,8 @@ namespace ClinicApp.Api.Modules.Auth;
 /// Sesión del usuario. El access token (JWT, 15 min) viaja en el encabezado Authorization y el frontend
 /// lo guarda solo en memoria. El token de refresh viaja en una cookie httpOnly (JavaScript no puede
 /// leerla) y sirve para obtener un access token nuevo al recargar la página o cuando vence.
+/// <para>Cada sesión es de <b>una clínica</b> (MC-01): quien trabaja en varias la elige al entrar
+/// (<c>POST /auth/select-institution</c>) y puede cambiarla sin volver a escribir la contraseña.</para>
 /// </summary>
 [ApiController]
 [Route("api/auth")]
@@ -22,6 +25,7 @@ public sealed class AuthController(
     AuthOptions options,
     IPasswordHasher<User> passwordHasher,
     IMessagingService messaging,
+    TenantContext tenant,
     ILogger<AuthController> logger) : ControllerBase
 {
     public const string RefreshCookieName = "clinicapp_refresh";
@@ -40,7 +44,7 @@ public sealed class AuthController(
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Auth)]
-    public async Task<ActionResult<LoginResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<LoginResult>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
         var user = await FindByIdentifierAsync(request, cancellationToken);
 
@@ -72,7 +76,74 @@ public sealed class AuthController(
         }
 
         user.LastLoginAt = DateTime.UtcNow;
-        return await StartSessionAsync(user, request.RememberMe, cancellationToken);
+
+        // MC-01: con una sola clínica entra directo; con varias, todavía sin sesión, elige con el pase.
+        var institutions = await SessionInstitutions.ChoicesAsync(db, user.Id, cancellationToken);
+        if (institutions.Count == 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            // Si tiene fichas, todas están dadas de baja: para la persona, su cuenta está desactivada.
+            var hasMembers = await db.StaffMembers.IgnoreQueryFilters().AnyAsync(member => member.UserId == user.Id, cancellationToken);
+            return Problem(statusCode: StatusCodes.Status403Forbidden,
+                title: hasMembers ? "Tu cuenta está desactivada" : SessionInstitutions.NoActiveInstitution,
+                detail: hasMembers ? "Comunícate con el administrador de la clínica." : SessionInstitutions.NoActiveInstitutionDetail);
+        }
+        if (institutions.Count > 1)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return new LoginResult(null, null, null, RequiresInstitution: true,
+                SelectionToken: tokens.CreateSelectionToken(user.Id, request.RememberMe), Institutions: institutions);
+        }
+
+        var member = await SessionInstitutions.ActiveMemberAsync(db, user.Id, institutions[0].Id, cancellationToken);
+        var session = await StartSessionAsync(user, member!, request.RememberMe, cancellationToken);
+        return session.Value is { } value ? LoginResult.FromSession(value) : session.Result!;
+    }
+
+    /// <summary>
+    /// Elige la clínica de la sesión (MC-01 § 6). Con <c>selectionToken</c>: después de un login con varias clínicas.
+    /// Sin él: cambia de clínica con la sesión actual (la cookie de renovación), que se cierra. 401 si el pase no vale
+    /// o venció (o no hay sesión); 403 si la persona no tiene una ficha activa en esa clínica o la clínica está
+    /// desactivada.
+    /// </summary>
+    [HttpPost("select-institution")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Auth)]
+    public async Task<ActionResult<LoginResponse>> SelectInstitution(SelectInstitutionRequest request, CancellationToken cancellationToken)
+    {
+        Guid userId;
+        bool persistent;
+        RefreshToken? current = null;
+        if (request.SelectionToken is { Length: > 0 } selectionToken)
+        {
+            if (await tokens.ReadSelectionTokenAsync(selectionToken) is not { } pass)
+            {
+                return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "El tiempo para elegir la clínica venció. Inicia sesión de nuevo");
+            }
+            (userId, persistent) = pass;
+        }
+        else
+        {
+            if (Request.Cookies[RefreshCookieName] is not { Length: > 0 } rawToken) return SessionExpired();
+            var tokenHash = TokenService.Hash(rawToken);
+            current = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+            if (current is null || current.RevokedAt is not null || current.ExpiresAt <= DateTime.UtcNow) return SessionExpired();
+            (userId, persistent) = (current.UserId, current.Persistent);
+        }
+
+        var user = await db.Users.FirstOrDefaultAsync(entry => entry.Id == userId && entry.Active, cancellationToken);
+        if (user is null) return SessionExpired();
+
+        var member = await SessionInstitutions.ActiveMemberAsync(db, userId, request.InstitutionId!.Value, cancellationToken);
+        if (member is null)
+        {
+            return Problem(statusCode: StatusCodes.Status403Forbidden, title: "No tienes acceso a esa clínica",
+                detail: SessionInstitutions.NoActiveInstitutionDetail);
+        }
+
+        // Cambiar de clínica cierra la sesión de la anterior (MC-01 D9).
+        if (current is not null) current.RevokedAt = DateTime.UtcNow;
+        return await StartSessionAsync(user, member, persistent, cancellationToken);
     }
 
     /// <summary>
@@ -96,6 +167,13 @@ public sealed class AuthController(
         var now = DateTime.UtcNow;
 
         if (stored is null || stored.ExpiresAt <= now || !stored.User.Active)
+        {
+            return SessionExpired();
+        }
+
+        // La sesión es de una clínica (MC-01 D9): si la clínica o la ficha se desactivaron, termina.
+        var member = await SessionInstitutions.ActiveMemberAsync(db, stored.UserId, stored.InstitutionId, cancellationToken);
+        if (member is null)
         {
             return SessionExpired();
         }
@@ -128,8 +206,8 @@ public sealed class AuthController(
             replacing = stored;
         }
 
-        // La sesión renovada conserva el "Recordarme" con el que se inició.
-        return await StartSessionAsync(stored.User, stored.Persistent, cancellationToken, replacing);
+        // La sesión renovada conserva el "Recordarme" y la clínica con los que se inició.
+        return await StartSessionAsync(stored.User, member, stored.Persistent, cancellationToken, replacing);
     }
 
     /// <summary>Cierra la sesión: invalida el token de refresh y borra la cookie.</summary>
@@ -191,8 +269,12 @@ public sealed class AuthController(
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-        await Staff.StaffPeople.ReconcileAsync(db, [user.Id], [], cancellationToken);
-        var person = await db.StaffMembers.FirstAsync(member => member.UserId == user.Id, cancellationToken);
+        // La ficha de la clínica de la sesión (MC-01).
+        var person = await db.StaffMembers.FirstOrDefaultAsync(member => member.UserId == user.Id, cancellationToken);
+        if (person is null)
+        {
+            return SessionExpired();
+        }
         var firstName = request.FirstName.Trim();
         var lastName = request.LastName.Trim();
 
@@ -260,8 +342,12 @@ public sealed class AuthController(
     {
         var user = await FindByIdentifierAsync(request, cancellationToken);
 
-        if (user is { Active: true })
+        // Solo quien puede entrar a alguna clínica (MC-01). El correo queda en el historial de la última clínica que
+        // usó, con su plantilla.
+        var institutions = user is { Active: true } ? await SessionInstitutions.ChoicesAsync(db, user.Id, cancellationToken) : [];
+        if (user is not null && institutions.Count > 0)
         {
+            tenant.Use(institutions[0].Id);
             // Solo vale el último enlace enviado.
             var lifetime = TimeSpan.FromMinutes(options.PasswordResetMinutes);
             var link = await db.CreatePasswordLinkAsync(options, user.Id, lifetime, cancellationToken);
@@ -287,7 +373,8 @@ public sealed class AuthController(
             .Include(t => t.User)
             .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
 
-        if (resetToken is null || resetToken.UsedAt is not null || resetToken.ExpiresAt <= now || !resetToken.User.Active)
+        if (resetToken is null || resetToken.UsedAt is not null || resetToken.ExpiresAt <= now || !resetToken.User.Active
+            || (await SessionInstitutions.ChoicesAsync(db, resetToken.UserId, cancellationToken)).Count == 0)
         {
             return Problem(
                 statusCode: StatusCodes.Status400BadRequest,
@@ -317,6 +404,18 @@ public sealed class AuthController(
     [EnableRateLimiting(RateLimits.Auth)]
     public async Task<IActionResult> CreateAccessRequest(AccessRequestRequest request, CancellationToken cancellationToken)
     {
+        // MC-01 D4: la solicitud es de la clínica de su código. Un código que no existe responde igual (202), para no
+        // revelar qué clínicas usan la app, pero no se guarda. Sin código, solo si hay una sola clínica activa.
+        var code = request.InstitutionCode?.Trim().ToLowerInvariant();
+        var clinics = await db.Institutions.AsNoTracking()
+            .Where(institution => institution.Active && (string.IsNullOrEmpty(code) || institution.Slug == code))
+            .Select(institution => institution.Id).Take(2).ToListAsync(cancellationToken);
+        if (clinics.Count != 1)
+        {
+            return Accepted();
+        }
+        tenant.Use(clinics[0]);
+
         var email = NormalizeEmail(request.Email);
         try
         {
@@ -373,12 +472,17 @@ public sealed class AuthController(
 
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
-    private async Task<AuthUserDto> ToDtoAsync(User user, CancellationToken cancellationToken) =>
-        AuthUserDto.FromEntity(user, await db.ModulesForUserAsync(user.Id, cancellationToken), await PersonOfAsync(user.Id, cancellationToken));
-
-    /// <summary>La ficha del personal de la cuenta (ADM-05), o null.</summary>
-    private Task<Staff.StaffMember?> PersonOfAsync(Guid userId, CancellationToken cancellationToken) =>
-        db.StaffMembers.AsNoTracking().FirstOrDefaultAsync(member => member.UserId == userId, cancellationToken);
+    /// <summary>El usuario con lo de su ficha en la clínica de la sesión, y sus clínicas (MC-01).</summary>
+    private async Task<AuthUserDto> ToDtoAsync(User user, CancellationToken cancellationToken)
+    {
+        var person = await db.StaffMembers.AsNoTracking().FirstAsync(member => member.UserId == user.Id, cancellationToken);
+        return AuthUserDto.FromEntity(
+            user,
+            await db.ModulesForUserAsync(user.Id, cancellationToken),
+            person,
+            await SessionInstitutions.CurrentAsync(db, tenant.InstitutionId, cancellationToken),
+            await SessionInstitutions.ChoicesAsync(db, user.Id, cancellationToken));
+    }
 
     /// <summary>La cuenta del correo (si el identificador lleva <c>@</c>) o del nombre de usuario, o null.</summary>
     private Task<User?> FindByIdentifierAsync(AccountIdentifierRequest request, CancellationToken cancellationToken)
@@ -398,14 +502,18 @@ public sealed class AuthController(
     /// ("Recordarme") la cookie tiene fecha de vencimiento; si no, es de sesión y el token vence antes.
     /// </summary>
     private async Task<ActionResult<LoginResponse>> StartSessionAsync(
-        User user, bool persistent, CancellationToken cancellationToken, RefreshToken? replacing = null)
+        User user, Staff.StaffMember member, bool persistent, CancellationToken cancellationToken, RefreshToken? replacing = null)
     {
         var now = DateTime.UtcNow;
+        // Desde acá, todo es de la clínica de esta ficha (MC-01).
+        tenant.Use(member.InstitutionId);
+        if (replacing is null) member.LastSelectedAt = now;
         var rawToken = TokenService.NewOpaqueToken();
         var refreshToken = new RefreshToken
         {
             Id = Guid.CreateVersion7(),
             UserId = user.Id,
+            InstitutionId = member.InstitutionId,
             TokenHash = TokenService.Hash(rawToken),
             CreatedAt = now,
             ExpiresAt = persistent ? now.AddDays(options.RefreshTokenDays) : now.AddHours(options.SessionRefreshHours),
@@ -423,13 +531,14 @@ public sealed class AuthController(
         SetRefreshCookie(rawToken, persistent ? refreshToken.ExpiresAt : null);
         // Los módulos se calculan en cada inicio y renovación: un cambio de roles se aplica al renovar (15 min como máximo).
         var modules = await db.ModulesForUserAsync(user.Id, cancellationToken);
-        var (accessToken, expiresIn) = tokens.CreateAccessToken(user, modules);
-        return new LoginResponse(accessToken, expiresIn, AuthUserDto.FromEntity(user, modules, await PersonOfAsync(user.Id, cancellationToken)));
+        var (accessToken, expiresIn) = tokens.CreateAccessToken(user, member, modules);
+        return new LoginResponse(accessToken, expiresIn, await ToDtoAsync(user, cancellationToken));
     }
 
     private Task RevokeAllSessionsAsync(Guid userId, CancellationToken cancellationToken) =>
         db.RevokeAllSessionsAsync(userId, cancellationToken);
 
+    /// <summary>La cuenta de la sesión, si sigue activa y con su ficha activa en la clínica de la sesión.</summary>
     private async Task<User?> FindCurrentUserAsync(CancellationToken cancellationToken)
     {
         if (User.GetUserId() is not { } userId)
@@ -437,6 +546,10 @@ public sealed class AuthController(
             return null;
         }
 
+        if (!await db.StaffMembers.AnyAsync(member => member.UserId == userId && member.Status == Staff.StaffStatuses.Active, cancellationToken))
+        {
+            return null;
+        }
         return await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.Active, cancellationToken);
     }
 

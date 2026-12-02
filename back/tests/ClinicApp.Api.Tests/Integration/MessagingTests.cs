@@ -46,7 +46,7 @@ public class MessagingTests(ApiFactory api)
     /// <summary>Una hora en punto que empieza dentro de <paramref name="hoursAhead"/> horas (y antes de medianoche).</summary>
     private (DateOnly Date, string Start, string End) Soon(int hoursAhead)
     {
-        var clock = api.Services.GetRequiredService<ClinicClock>();
+        var clock = api.Clock;
         var local = clock.LocalNow.AddHours(hoursAhead);
         if (local.Hour == 23) local = local.AddHours(-1);
         return (DateOnly.FromDateTime(local), $"{local.Hour:D2}:00", $"{local.Hour:D2}:30");
@@ -188,7 +188,7 @@ public class MessagingTests(ApiFactory api)
 
         MessageDispatcher Other() => new(
             api.Services.GetRequiredService<IServiceScopeFactory>(), [api.Messages], api.Services.GetRequiredService<MessagingSettings>(),
-            api.Services.GetRequiredService<ClinicClock>(), NullLogger<MessageDispatcher>.Instance);
+            api.Services.GetRequiredService<TimeProvider>(), NullLogger<MessageDispatcher>.Instance);
 
         await Task.WhenAll(Other().RunOnceAsync(CancellationToken.None), Other().RunOnceAsync(CancellationToken.None));
 

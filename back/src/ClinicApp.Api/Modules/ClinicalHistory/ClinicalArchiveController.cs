@@ -167,7 +167,7 @@ public class ClinicalArchiveController(
         var id = Guid.CreateVersion7();
         await using (var content = file.OpenReadStream())
         {
-            var saved = await storage.SaveAsync(patientId, id, content, cancellationToken);
+            var saved = await storage.SaveAsync(db.CurrentInstitutionId, patientId, id, content, cancellationToken);
             if (saved is not { } stored)
             {
                 ModelState.AddModelError("file", "Formato o tamaño no permitido");
@@ -468,7 +468,7 @@ public class ClinicalArchiveController(
     };
 
     private Task LockAsync(string key, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({key}))", cancellationToken);
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({db.CurrentInstitutionId + ":" + key}))", cancellationToken);
 
     private ObjectResult FileNotFound() => Problem(statusCode: StatusCodes.Status404NotFound, title: "Archivo no disponible para este paciente");
 }

@@ -19,9 +19,10 @@ public static class ProfessionalQueries
             .ToListAsync(cancellationToken);
         var professionalIds = professionals.Select(professional => professional.Id).ToList();
 
-        var users = await db.Users.AsNoTracking()
-            .Where(user => user.ProfessionalId != null && professionalIds.Contains(user.ProfessionalId.Value))
-            .ToDictionaryAsync(user => user.ProfessionalId!.Value, user => (Guid?)user.Id, cancellationToken);
+        // La cuenta de cada profesional: la de su ficha en esta clínica (MC-01).
+        var users = await db.StaffMembers.AsNoTracking()
+            .Where(member => member.UserId != null && member.ProfessionalId != null && professionalIds.Contains(member.ProfessionalId.Value))
+            .ToDictionaryAsync(member => member.ProfessionalId!.Value, member => member.UserId, cancellationToken);
         var specialties = (await db.ProfessionalSpecialties.AsNoTracking().Where(link => professionalIds.Contains(link.ProfessionalId)).ToListAsync(cancellationToken))
             .ToLookup(link => link.ProfessionalId, link => link.SpecialtyId);
         var today = clock.Today;

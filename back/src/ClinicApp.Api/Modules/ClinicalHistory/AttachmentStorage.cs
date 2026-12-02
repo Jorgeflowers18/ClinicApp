@@ -59,16 +59,18 @@ public class AttachmentStorage
 
     /// <summary>
     /// Guarda el archivo y devuelve su ruta relativa y su tipo, o null si el contenido no es JPG, PNG, WebP
-    /// o PDF. El tamaño ya viene controlado por el límite del formulario.
+    /// o PDF. El tamaño ya viene controlado por el límite del formulario. La ruta empieza por la clínica (MC-01 D12):
+    /// <c>{institutionId}/{patientId}/{id}.{ext}</c>. Los archivos de antes conservan su ruta (<c>storage_path</c>).
     /// </summary>
-    public async Task<(string StoragePath, string Mime)?> SaveAsync(Guid patientId, Guid attachmentId, Stream content, CancellationToken cancellationToken)
+    public async Task<(string StoragePath, string Mime)?> SaveAsync(
+        Guid institutionId, Guid patientId, Guid attachmentId, Stream content, CancellationToken cancellationToken)
     {
         var header = new byte[12];
         var read = await content.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken);
         var mime = DetectMime(header.AsSpan(0, read));
         if (mime is null) return null;
 
-        var relative = $"{patientId}/{attachmentId}.{Extensions[mime]}";
+        var relative = $"{institutionId}/{patientId}/{attachmentId}.{Extensions[mime]}";
         var final = FullPath(relative);
         var temporary = Path.ChangeExtension(final, ".tmp");
         Directory.CreateDirectory(Path.GetDirectoryName(final)!);

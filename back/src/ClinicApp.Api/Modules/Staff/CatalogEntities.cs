@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Appointments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -8,8 +9,11 @@ namespace ClinicApp.Api.Modules.Staff;
 /// Tipo de profesional ("Odontólogo", "Higienista"). Tabla <c>professional_types</c> (ADM-04). No se borra: se
 /// desactiva, y un tipo inactivo no se ofrece para asignaciones nuevas.
 /// </summary>
-public class ProfessionalType
+public class ProfessionalType : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
 
@@ -26,8 +30,11 @@ public class ProfessionalType
 /// Especialidad ("Ortodoncia"). Tabla <c>specialties</c> (ADM-04). Un profesional tiene una o varias
 /// (<see cref="ProfessionalSpecialty"/>). No se borra: se desactiva.
 /// </summary>
-public class Specialty
+public class Specialty : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string NormalizedName { get; set; } = "";
@@ -61,7 +68,7 @@ public class ProfessionalTypeConfiguration : IEntityTypeConfiguration<Profession
         builder.ToTable("professional_types");
         builder.Property(type => type.Name).HasMaxLength(80);
         builder.Property(type => type.NormalizedName).HasMaxLength(80);
-        builder.HasIndex(type => type.NormalizedName).IsUnique();
+        builder.HasIndex(type => new { type.InstitutionId, type.NormalizedName }).IsUnique();
         builder.Property(type => type.Description).HasMaxLength(300);
     }
 }
@@ -73,7 +80,7 @@ public class SpecialtyConfiguration : IEntityTypeConfiguration<Specialty>
         builder.ToTable("specialties");
         builder.Property(specialty => specialty.Name).HasMaxLength(80);
         builder.Property(specialty => specialty.NormalizedName).HasMaxLength(80);
-        builder.HasIndex(specialty => specialty.NormalizedName).IsUnique();
+        builder.HasIndex(specialty => new { specialty.InstitutionId, specialty.NormalizedName }).IsUnique();
         builder.Property(specialty => specialty.Description).HasMaxLength(300);
     }
 }

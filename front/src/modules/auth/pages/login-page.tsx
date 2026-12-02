@@ -3,7 +3,7 @@ import { useRef } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller } from "react-hook-form"
 import { useValidatedForm as useForm } from "@/shared/hooks/use-validated-form"
-import { Link, Navigate, useLocation } from "react-router-dom"
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
 import { ArrowRight, LoaderCircle, LockKeyhole, UserRound } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -26,6 +26,7 @@ export function LoginPage() {
   const demoUserId=useDemoContext(state=>state.userId)
   const checking = useAuthStore((state) => state.status === "checking")
   const location = useLocation()
+  const navigate = useNavigate()
   const demo = new URLSearchParams(location.search).get("demo")==="1"
   const login = useLogin(demo)
   const submitting = useRef(false)
@@ -43,6 +44,7 @@ export function LoginPage() {
     ? getErrorMessage(login.error)
     : "No se pudo iniciar sesión. Inténtalo de nuevo."
   const passwordReset = (location.state as { passwordReset?: boolean } | null)?.passwordReset === true
+  const selectionExpired = (location.state as { selectionExpired?: boolean } | null)?.selectionExpired === true
 
   // Al recargar con la API, primero se confirma si la cookie de renovación sigue valiendo.
   if (checking && !demo) return <SessionChecking />
@@ -56,7 +58,15 @@ export function LoginPage() {
   function onSubmit(values: LoginFormValues) {
     if (submitting.current || login.isPending) return
     submitting.current = true
-    login.mutate(values, { onSettled: () => { submitting.current = false } })
+    login.mutate(values, {
+      onSettled: () => { submitting.current = false },
+      // MC-01: con varias clínicas, a elegir. El pase viaja en el estado del router, solo en memoria.
+      onSuccess: (result) => {
+        if (result?.kind !== "choose") return
+        const from = (location.state as { from?: string } | null)?.from
+        navigate("/elegir-clinica", { state: { selectionToken: result.selectionToken, institutions: result.institutions, from } })
+      },
+    })
   }
 
   return (
@@ -111,6 +121,10 @@ export function LoginPage() {
 
         {passwordReset && !login.isError && (
           <AuthNotice>Contraseña actualizada. Inicia sesión con la nueva.</AuthNotice>
+        )}
+
+        {selectionExpired && !login.isError && (
+          <AuthNotice error>El tiempo para elegir la clínica venció. Inicia sesión de nuevo.</AuthNotice>
         )}
 
         {login.isError && (

@@ -1,4 +1,5 @@
 using ClinicApp.Api.Common;
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
 using ClinicApp.Api.Modules.ClinicalHistory;
@@ -17,8 +18,14 @@ namespace ClinicApp.Api.Data;
 /// Representa la base de datos dentro del código. Cada DbSet es una tabla:
 /// con él se consulta (LINQ) y se guardan cambios (SaveChangesAsync).
 /// </summary>
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext? tenant = null) : DbContext(options)
 {
+    /// <summary>
+    /// La clínica de la sesión (MC-01): la usan los filtros globales de <see cref="TenantQueryFilters"/>. Sin
+    /// <see cref="TenantContext"/> (las herramientas de EF), ninguna.
+    /// </summary>
+    public Guid CurrentInstitutionId => tenant?.InstitutionId ?? Guid.Empty;
+
     public DbSet<Treatment> Treatments => Set<Treatment>();
     public DbSet<TreatmentConsumption> TreatmentConsumptions => Set<TreatmentConsumption>();
     public DbSet<TreatmentAssignment> TreatmentAssignments => Set<TreatmentAssignment>();
@@ -29,7 +36,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<AccessRequest> AccessRequests => Set<AccessRequest>();
     public DbSet<AccessRole> AccessRoles => Set<AccessRole>();
-    public DbSet<UserAccessRole> UserAccessRoles => Set<UserAccessRole>();
+    public DbSet<StaffMemberAccessRole> StaffMemberAccessRoles => Set<StaffMemberAccessRole>();
     public DbSet<ProfessionalType> ProfessionalTypes => Set<ProfessionalType>();
     public DbSet<Specialty> Specialties => Set<Specialty>();
     public DbSet<SpecialtyProfessionalType> SpecialtyProfessionalTypes => Set<SpecialtyProfessionalType>();
@@ -91,11 +98,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .HasName("unaccent")
             .IsBuiltIn();
 
-        // N.° de historia clínica correlativo (HC-000001, HC-000002...).
-        modelBuilder.HasSequence<int>(PatientConfiguration.RecordNumberSequence).StartsAt(1);
-
         // Aplica todas las clases IEntityTypeConfiguration del proyecto
         // (por ejemplo, TreatmentConfiguration) sin tener que listarlas una por una.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+        // MC-01: cada clínica ve solo lo suyo.
+        TenantQueryFilters.Apply(modelBuilder, this);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        TenantQueryFilters.Guard(ChangeTracker, CurrentInstitutionId);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        TenantQueryFilters.Guard(ChangeTracker, CurrentInstitutionId);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 }

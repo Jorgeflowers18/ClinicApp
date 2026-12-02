@@ -215,8 +215,8 @@ public class TreatmentsController(AppDbContext db) : ControllerBase
         var reference = $$"""[{"treatmentId":"{{treatmentId}}"}]""";
         return await db.Database
             .SqlQuery<bool>($"""
-                SELECT EXISTS (SELECT 1 FROM clinical_records WHERE plan @> {reference}::jsonb)
-                    OR EXISTS (SELECT 1 FROM clinical_encounters WHERE performed_treatments @> {reference}::jsonb) AS "Value"
+                SELECT EXISTS (SELECT 1 FROM clinical_records WHERE institution_id = {db.CurrentInstitutionId} AND plan @> {reference}::jsonb)
+                    OR EXISTS (SELECT 1 FROM clinical_encounters WHERE institution_id = {db.CurrentInstitutionId} AND performed_treatments @> {reference}::jsonb) AS "Value"
                 """)
             .SingleAsync(cancellationToken);
     }

@@ -193,7 +193,7 @@ public class ContingencyTests(ApiFactory api)
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Messaging:Email:Provider"] = "log" }).Build());
         await using var scope = api.Db();
         var appointment = await scope.Context.Appointments.AsNoTracking().SingleAsync(entry => entry.Id == booking.Appointment.Id());
-        var service = new MessagingService(scope.Context, api.Services.GetRequiredService<ClinicClock>(), settings,
+        var service = new MessagingService(scope.Context, api.Clock, settings,
             api.Services.GetRequiredService<MessageDispatcher>(), NullLogger<MessagingService>.Instance);
 
         var message = await service.EnqueueAsync(new AppointmentMessageRequest(MessageTypes.Recordatorio, appointment), CancellationToken.None);

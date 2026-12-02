@@ -16,6 +16,8 @@ test("el admin ve una solicitud enviada desde otro navegador, la aprueba y crea 
   await other.getByLabel("Apellidos", { exact: true }).fill(`Prueba ${tag}`)
   await other.getByRole("textbox", { name: "Correo electrónico", exact: true }).fill(email)
   await other.getByLabel("Nombre de usuario solicitado", { exact: true }).fill(username)
+  // MC-01: la base E2E tiene dos clínicas; la solicitud va a la de su código.
+  await other.getByLabel(/^Código de la clínica/).fill("demo")
   await other.getByRole("button", { name: "Enviar solicitud", exact: true }).click()
   await expect(other.locator("#auth-result")).toContainText("Recibimos tu solicitud")
   await visitor.close()

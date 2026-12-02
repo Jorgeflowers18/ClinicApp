@@ -121,6 +121,7 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
         };
         request.ApplyTo(patient);
         patient.RecordNotificationsConsent(wasEnabled: false, clock.UtcNow);
+        patient.RecordNumber = await NextRecordNumberAsync(cancellationToken);
 
         db.Patients.Add(patient);
         await db.SaveChangesAsync(cancellationToken); // aquí PostgreSQL asigna record_number
@@ -213,13 +214,26 @@ public class PatientsController(AppDbContext db, ClinicClock clock) : Controller
     }
 
     /// <summary>
+    /// El próximo N.° de historia de la clínica (MC-01 D7). <c>UPDATE … RETURNING</c> bloquea la fila de la clínica hasta
+    /// el final de la transacción: dos altas simultáneas no reciben el mismo número.
+    /// </summary>
+    private async Task<int> NextRecordNumberAsync(CancellationToken cancellationToken) =>
+        // ToListAsync y no SingleAsync: un UPDATE no se puede envolver en otra consulta.
+        (await db.Database.SqlQuery<int>($"""
+            UPDATE institutions SET next_record_number = next_record_number + 1
+            WHERE id = {db.CurrentInstitutionId}
+            RETURNING next_record_number - 1 AS "Value"
+            """).ToListAsync(cancellationToken)).Single();
+
+    /// <summary>
     /// ¿Otro paciente activo usa esta cédula? Toma un candado de PostgreSQL por cédula hasta el final de la
     /// transacción: así dos altas simultáneas con la misma cédula no pasan las dos.
     /// </summary>
     private async Task<bool> DocumentInUseAsync(string documentId, Guid? exceptId, CancellationToken cancellationToken)
     {
         var document = documentId.Trim();
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({"patient-document:" + document}))", cancellationToken);
+        // El candado incluye la clínica: dos clínicas no se esperan entre sí (MC-01 § 4).
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({$"patient-document:{db.CurrentInstitutionId}:{document}"}))", cancellationToken);
 
         return await db.Patients.AnyAsync(
             patient => patient.DeletedAt == null && patient.DocumentId == document && patient.Id != exceptId,

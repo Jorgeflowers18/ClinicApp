@@ -11,7 +11,8 @@ export interface UsersApi {
   /** Todas, también las inactivas, por nombre. */
   list(signal?: AbortSignal): Promise<ManagedUser[]>
   /** La cuenta nueva no tiene contraseña: el enlace es para que la persona la elija. Con `sendEmail` también le llega por correo. */
-  create(values: UserFormValues): Promise<{ user: ManagedUser; passwordLink: PasswordLink }>
+  /** `passwordLink` es null si la persona ya tenía cuenta en otra clínica: solo se creó su ficha en esta (MC-01). */
+  create(values: UserFormValues): Promise<{ user: ManagedUser; passwordLink: PasswordLink | null }>
   update(id: string, values: UserFormValues): Promise<ManagedUser>
   /**
    * Un enlace nuevo para elegir la contraseña; el anterior deja de valer. Con `revokeSessions` ("Restablecer

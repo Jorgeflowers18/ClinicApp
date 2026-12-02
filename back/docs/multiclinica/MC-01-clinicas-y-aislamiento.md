@@ -1,9 +1,9 @@
 # MC-01: clínicas y aislamiento
 
 - **Responsable:** Jorge Flores
-- **Estado:** 📝 propuesta, pendiente de aprobación (2026-12-01). **No se implementa hasta que lo indiques.**
+- **Estado:** ✅ aprobado e implementado el 2026-12-01 (back y front), con los cambios de § 9.
 - **Depende de:** nada. Es el primero de la multi-clínica ([MC-00](./MC-00-indice.md)).
-- **Front:** [plan 13](../../../front/docs/planes-implementacion/13-multiclinica-eleccion-de-clinica.md), elegir y cambiar de clínica. Se implementa junto con este plan: sin él, quien trabaja en dos clínicas no puede entrar.
+- **Front:** plan 13 (elegir y cambiar de clínica), implementado en el mismo commit y borrado; lo vigente está en `documentacion/arquitectura-frontend.md` § Varias clínicas.
 
 ## Objetivo
 
@@ -298,3 +298,26 @@ Con dos clínicas (A = la existente, B = "Clínica prueba"):
 - `docs/pruebas.md` con las pruebas nuevas.
 - Marcar este plan como implementado, con lo que cambió respecto de lo aprobado.
 - `estructura-base.md` y `endpoints-api.md` se actualizan al cerrar los cuatro planes (MC-00 § Planes).
+
+## 9. Implementación
+
+**Commit:** "clínicas y aislamiento (MC-01)". Migración `20261202012354_MultiClinica`.
+
+**Cambios respecto de lo aprobado:**
+- **Al guardar:** no hay un `TenantSaveChangesInterceptor` aparte: `AppDbContext` sobrescribe `SaveChanges` y llama a `TenantQueryFilters.Guard`, que hace lo mismo (asigna la clínica, rechaza otra y rechaza cambiarla).
+- **`InstitutionTimeZones`** (la zona de cada clínica en memoria 5 minutos) está en `Common/ClinicClock.cs`. Las tareas en segundo plano usan `TimeProvider` para la hora UTC y fijan la clínica para lo demás.
+- **D3:** con varias clínicas activas, `GET /institution/public` devuelve el nombre y el logo **vacíos** (no `null`): el login ya no muestra la clínica cuando el nombre está vacío, y el front no cambió.
+- **Login:** responde `LoginResult` (la sesión, o `requiresInstitution` con el pase y las clínicas); `refresh` y `select-institution` siguen respondiendo `LoginResponse`. Una persona con todas sus fichas dadas de baja recibe `403` "Tu cuenta está desactivada", como antes; sin ninguna ficha, "No tienes una clínica activa".
+- **El estado:** la baja (`inactive`) pasó de la cuenta a la ficha: la migración deja la cuenta activa y la ficha inactiva. El bloqueo sigue en la cuenta. En `/users`, `status` junta los dos.
+- **Contraseña:** la recuperación y el uso del enlace piden además alguna clínica activa. El correo de recuperación queda en el historial de la última clínica que usó la persona, con su plantilla.
+- **Sesiones:** cambiar el rol o dar de baja en una clínica cierra solo las sesiones de esa clínica (`RevokeClinicSessionsAsync`); bloquear, todas.
+- **Crear cuenta con profesional:** si el profesional ya tenía su ficha sin cuenta, la cuenta usa esa ficha (ADM-05, F7).
+- **`FOR UPDATE`:** las 5 consultas con `FOR UPDATE` usan `IgnoreQueryFilters()` y la clínica explícita, para que EF no las envuelva y el bloqueo se aplique tal cual.
+- **El despachador** recorre todas las clínicas (también las desactivadas, para no dejar mensajes a medio enviar). El webhook busca el mensaje sin filtro y trata cada uno con su clínica. La limpieza de adjuntos lee los de todas las clínicas.
+- **Semillas:** la migración crea la primera clínica si no existe ("ClinicApp Odontología", `demo`). `InstitutionSeeder` corre antes que los usuarios; con `Seed__InstitutionSlug`, si la primera clínica está vacía (sin personal ni pacientes) la toma en lugar de crear otra. En desarrollo, admin2@clinica.com se llama "Sofía Paredes".
+- **Solicitudes de acceso sin código:** se guardan solo si hay una sola clínica activa.
+- **Pruebas:** `ApiFactory` entra a la primera clínica cuando el login pide elegir; `api.Db()` trabaja en la primera clínica (`api.Db(id)` en otra) y `api.Clock` es su reloj. Las pruebas de solicitudes de acceso mandan el código `demo`, y la de "Sin indicarlo no recuerda" usa recepción (el médico tiene dos clínicas). La del token anterior a ADM-03 lleva la clínica, y una nueva comprueba D11.
+
+**Migración:** se comprobó en `clinicapp_migcheck` (copia de la base de desarrollo, llevada hasta `CanalWhatsApp` y borrada después), con una cuenta vinculada a un profesional y otra inactiva: aplicar, revertir y volver a aplicar conserva el rol, el estado, el profesional y los roles de acceso de cada cuenta; todo queda en la primera clínica, con `demo`, `America/Guayaquil` y el contador de historias en el máximo + 1, y ninguna columna `institution_id` queda con valor por defecto.
+
+**Pruebas:** back 569 (`TenancyTests`, `InstitutionSelectionTests`, `TenantCoverageTests` y una en `AccessRolesTests` nuevas). Front: `tsc`, lint y 78 unitarias (`institution-switch.test.mjs` nueva). E2E: 44 de 49; fallan las 4 que ya fallaban antes (las 3 de `administration.spec.ts` y "el nombre de la clínica… inicio de sesión sin sesión" de `admin.spec.ts`, que además ahora ve dos clínicas). `multiclinic.spec.ts` (5) y `access-requests.spec.ts` pasan.

@@ -26,21 +26,33 @@ public static class AccessRoleRules
     /// así dos cambios simultáneos no pasan las dos comprobaciones a la vez.
     /// </summary>
     public static Task LockAccessControlAsync(this AppDbContext db, CancellationToken cancellationToken) =>
-        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({"access-control"}))", cancellationToken);
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({"access-control:" + db.CurrentInstitutionId}))", cancellationToken);
 
-    /// <summary>Unión de los módulos de los roles activos de la cuenta, en el orden del catálogo.</summary>
+    /// <summary>
+    /// Unión de los módulos de los roles activos de la cuenta <b>en la clínica de la sesión</b> (los de su ficha), en el
+    /// orden del catálogo.
+    /// </summary>
     public static async Task<string[]> ModulesForUserAsync(this AppDbContext db, Guid userId, CancellationToken cancellationToken)
     {
-        var modules = await db.UserAccessRoles
-            .Where(link => link.UserId == userId)
-            .Join(db.AccessRoles.Where(role => role.Active), link => link.AccessRoleId, role => role.Id, (_, role) => role.Modules)
+        var modules = await db.StaffMembers
+            .Where(member => member.UserId == userId)
+            .Join(db.StaffMemberAccessRoles, member => member.Id, link => link.StaffMemberId, (_, link) => link.AccessRoleId)
+            .Join(db.AccessRoles.Where(role => role.Active), roleId => roleId, role => role.Id, (_, role) => role.Modules)
             .ToListAsync(cancellationToken);
         return AccessModules.Sorted(modules.SelectMany(list => list));
     }
 
-    /// <summary>El rol base de la cuenta que hace la petición, leído de la base (no del token, que puede tener hasta 15 minutos).</summary>
+    /// <summary>El rol de sistema de la clínica de la sesión que corresponde a un rol base, o null.</summary>
+    public static Task<Guid?> BuiltinRoleIdAsync(this AppDbContext db, string baseRole, CancellationToken cancellationToken) =>
+        db.AccessRoles.Where(role => role.Builtin == (baseRole == Roles.Admin || baseRole == Roles.Medico ? baseRole : Roles.Recepcion))
+            .Select(role => (Guid?)role.Id).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// El rol base de la cuenta en la clínica de la sesión, leído de su ficha (no del token, que puede tener hasta 15
+    /// minutos).
+    /// </summary>
     public static Task<string?> RoleOfAsync(this AppDbContext db, Guid? userId, CancellationToken cancellationToken) =>
-        db.Users.Where(user => user.Id == userId).Select(user => user.Role).FirstOrDefaultAsync(cancellationToken);
+        db.StaffMembers.Where(member => member.UserId == userId).Select(member => member.Role).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>
     /// Los módulos que tendría la cuenta con el cambio de rol o de cuenta indicado (o como está, si no se indica).
@@ -75,10 +87,16 @@ public static class AccessRoleRules
             .ToDictionary(role => role.Id, role => new RoleState(role.Id, role.Active, role.Modules));
         if (changedRole is not null) roles[changedRole.Id] = changedRole;
 
-        var links = (await db.UserAccessRoles.AsNoTracking().ToListAsync(cancellationToken))
-            .GroupBy(link => link.UserId)
+        // Las fichas con cuenta de la clínica de la sesión: activa si la cuenta y la ficha lo están.
+        var members = await db.StaffMembers.AsNoTracking().Where(member => member.UserId != null)
+            .Select(member => new { member.Id, UserId = member.UserId!.Value, Active = member.Status == Staff.StaffStatuses.Active && db.Users.Any(user => user.Id == member.UserId && user.Active) })
+            .ToListAsync(cancellationToken);
+        var userOf = members.ToDictionary(member => member.Id, member => member.UserId);
+        var links = (await db.StaffMemberAccessRoles.AsNoTracking().ToListAsync(cancellationToken))
+            .Where(link => userOf.ContainsKey(link.StaffMemberId))
+            .GroupBy(link => userOf[link.StaffMemberId])
             .ToDictionary(group => group.Key, group => group.Select(link => link.AccessRoleId).ToList());
-        var active = (await db.Users.AsNoTracking().Where(user => user.Active).Select(user => user.Id).ToListAsync(cancellationToken)).ToHashSet();
+        var active = members.Where(member => member.Active).Select(member => member.UserId).ToHashSet();
 
         if (changedUser is not null)
         {

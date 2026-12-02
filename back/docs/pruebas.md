@@ -78,6 +78,9 @@ Todos desde la carpeta `back/`.
 | `finance` | `Integration/FinanceTests.cs` | Suma de todas las asignaciones, pago parcial y completo, anulación (sin motivo, dos veces), saldo excedido, tratamiento no realizado, fecha futura, pagos simultáneos que no superan el saldo, redondeo (3 × 33,33), resúmenes de tratamiento y de paciente, 400 con varios pacientes, médico sin acceso y estado de la fila |
 | `reports` | `Unit/ReportPeriodTests.cs` | Periodo inclusivo en hora de la clínica, periodos inválidos y etiquetas de los días ("lun 12") |
 | | `Integration/ReportsTests.cs` | Datos conocidos en marzo de 2031: resumen (con los tratamientos realizados en el periodo), agenda por día de la clínica (también una cita a las 23:30), estados, ocupación con bloqueo recortado y "Sin consultorio", productividad, tratamientos con ingreso estimado; inventario del día; roles y periodo inválido |
+| Multi-clínica (MC-01) | `Integration/TenancyTests.cs` | Con dos clínicas (A y "Clínica prueba"): los pacientes de A no existen para B (lista, `GET`, `PUT` y `DELETE` dan `404`, y A no cambia); la misma cédula en las dos, repetida en una (`409`); lo que crea B queda en B sin enviarlo; N.° de historia correlativo en cada clínica; insumos, movimientos y tratamientos de A no existen para B, y una orden de B con un insumo de A da `400`; una cita de B con paciente y profesional de A da `400`; roles y plantillas propios de cada clínica (copia al crearla); perfil y código de cada clínica; zona horaria de cada clínica (B en Kiritimati, 19 h de diferencia); zona inexistente da `400` |
+| | `Integration/InstitutionSelectionTests.cs` | Login con varias clínicas: sin sesión ni cookie, con el pase y las dos clínicas con su rol; con una sola, directo; elegir la segunda da su rol, sus módulos y su clínica en `/auth/me`; el pase no sirve para una clínica ajena (`403`), alterado (`401`) ni como token de acceso (`401`); cambiar de clínica cierra la sesión anterior y la renovación mantiene la nueva; una clínica desactivada no se ofrece y su sesión no se renueva; dada de baja en una clínica, entra a la otra; el admin de una clínica no cambia el correo, el bloqueo ni la contraseña de quien trabaja en otra (`409`) y sí su rol; agregar a alguien que ya tiene cuenta crea solo su ficha, sin enlace; la solicitud de acceso va a la clínica de su código, y con un código que no existe responde igual y no se guarda |
+| | `Unit/TenantCoverageTests.cs` | Toda entidad con `InstitutionId` implementa `ITenantEntity` y tiene el filtro de la clínica (salvo `refresh_tokens`, a propósito) |
 | `openapi` | `Integration/OpenApiTests.cs` | El documento OpenAPI declara los números solo como `integer`/`number` (sin `string` ni `pattern`), para que los tipos generados en el frontend no queden como `number | string` |
 
 ## Problemas comunes
@@ -87,6 +90,8 @@ Todos desde la carpeta `back/`.
 | `Failed to connect to 127.0.0.1:5433` | La base no está levantada: `docker compose up -d` |
 | `database "clinicapp_test" is being accessed by other users` | Quedó otra ejecución abierta. Ciérrala y vuelve a ejecutar. |
 | Error de compilación por un archivo en uso | La API está corriendo (`dotnet run`) y bloquea los archivos. Detenla antes de ejecutar las pruebas. |
+
+**Dos clínicas:** las semillas de desarrollo crean la primera clínica y "Clínica prueba" (`ClinicKit`), con admin2@clinica.com; medico@clinica.com trabaja en las dos, y `api.As("medico")` entra a la primera. `api.Db()` trabaja en la primera clínica, y `api.Db(id)` en otra. `api.Clock` es el reloj de la primera (`ClinicClock` es por petición desde MC-01).
 
 **Límite de intentos:** las pruebas suben `RateLimits:AuthPerMinute` a 1000 (`ApiFactory`), porque inician sesión decenas de veces por minuto desde la misma IP.
 

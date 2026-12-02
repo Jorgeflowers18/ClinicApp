@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Inventory;
 
 /// <summary>Valores permitidos de los campos de texto con opciones fijas (iguales a los del frontend).</summary>
@@ -31,8 +32,11 @@ public static class SterilizationResults
 }
 
 /// <summary>Insumo del inventario: consumible (guantes, anestesia) o instrumental esterilizable.</summary>
-public class InventoryItem
+public class InventoryItem : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string Category { get; set; } = "";
@@ -60,8 +64,11 @@ public class InventoryItem
 /// Lote de stock: se crea en cada entrada (manual o al recibir una orden de compra).
 /// Las salidas lo van descontando por FEFO (primero en vencer, primero en salir).
 /// </summary>
-public class StockLot
+public class StockLot : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid ItemId { get; set; }
     public InventoryItem Item { get; set; } = null!;
@@ -77,8 +84,11 @@ public class StockLot
 }
 
 /// <summary>Historial de entradas y salidas. No se edita ni se borra.</summary>
-public class StockMovement
+public class StockMovement : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid ItemId { get; set; }
     public string Type { get; set; } = MovementTypes.Entrada;
@@ -100,8 +110,11 @@ public class StockMovement
     public DateTime CreatedAt { get; set; }
 }
 
-public class Supplier
+public class Supplier : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string? ContactName { get; set; }
@@ -112,8 +125,11 @@ public class Supplier
     public DateTime CreatedAt { get; set; }
 }
 
-public class PurchaseOrder
+public class PurchaseOrder : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid SupplierId { get; set; }
     public string Status { get; set; } = PurchaseOrderStatuses.Pendiente;
@@ -143,8 +159,11 @@ public class PurchaseOrderLine
     public DateOnly? ExpirationDate { get; set; }
 }
 
-public class SterilizationCycle
+public class SterilizationCycle : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public DateOnly PerformedAt { get; set; }
     public string Result { get; set; } = SterilizationResults.Aprobado;

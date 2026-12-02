@@ -333,6 +333,19 @@ Todo el tráfico HTTP pasa por `shared/lib/http.ts` (instancia única de Axios).
 - **Helpers:** las implementaciones reales usan `apiGet`, `apiPost`, `apiPut`, `apiPatch`, `apiDelete`, `apiBlob` (descargas) y `apiForm` (multipart). Devuelven directamente los datos y aceptan `{ params, signal, headers }`.
 - **Listados completos:** `fetchAllPages(list, signal?, pageSize = 100)` (`shared/lib/pagination.ts`) lee todas las páginas de un recurso, quita repetidos por id y respeta la cancelación. Reemplazó las tres copias que había en `use-treatment-options.ts`, `use-inventory-catalog.ts` y `use-global-alerts.ts` (`collectAlertPages`). Úsalo solo para catálogos que deben estar completos y chicos. Para elegir un paciente, `PatientCombobox` (`modules/patients/components/patient-combobox.tsx`) busca en el servidor; para elegir un insumo, `useInventoryOptions` (`GET /inventory/items/options`, una sola petición).
 
+### Varias clínicas (MC-01, plan 13)
+
+Desde el 2026-12-01 una persona puede trabajar en varias clínicas (`back/docs/multiclinica/`). En el front:
+
+- **Login:** `authApi.login` devuelve un `LoginResult`: `kind: "session"` (una clínica: igual que antes) o `kind: "choose"` con el pase (`selectionToken`, 5 minutos) y las clínicas. La pantalla lleva a `/elegir-clinica` (`select-institution-page.tsx`) con el pase en el `state` del router: nunca en el almacenamiento del navegador. Sin pase, esa ruta vuelve al login; con el pase vencido (`401`), también, con el aviso.
+- **Elegir y cambiar:** `useSelectInstitution` (`POST /auth/select-institution`). Sin pase cambia de clínica con la cookie de la sesión: borra las consultas en memoria (`queryClient.clear()`), avisa a las otras pestañas y vuelve al inicio. La lista de clínicas (`InstitutionChoiceList`) la comparten la pantalla y el diálogo "Cambiar de clínica" (`SwitchInstitutionDialog`), que aparece en el menú del usuario solo con más de una clínica.
+- **`AuthUser`:** `institution` (la clínica de la sesión) e `institutions` (sus clínicas). `role`, `modules` y `professionalId` son los de la clínica actual, así que las guardas y el menú no cambiaron.
+- **Una clínica a la vez por navegador:** la cookie es una sola. La pestaña que cambia de clínica avisa por `BroadcastChannel("clinicapp-session")` (`auth/lib/institution-switch.ts`), y además `renewSession` compara la clínica de la sesión renovada: si es otra, no reintenta la petición. En los dos casos `InstitutionSwitchNotice` (en `AppLayout`) muestra un diálogo que no se cierra y recarga la página.
+- **La clínica a la vista:** con más de una clínica, el encabezado muestra la actual (`.clinic-current-institution`; en pantallas angostas, solo el logo) y el menú del usuario la nombra.
+- **Solicitar acceso:** el campo "Código de la clínica" (`institutionCode`), opcional mientras haya una sola clínica.
+- **Crear una cuenta** con un correo que ya existe en otra clínica crea solo su ficha: `passwordLink` llega `null` y no se muestra el enlace.
+- **Pruebas:** `tests/unit/institution-switch.test.mjs`; E2E `tests/multiclinic.spec.ts` (elegir al entrar, cambiar desde el menú, aviso entre pestañas, ruta sin pase, una sola clínica). El `login()` de `tests/helpers/api.ts` y `global-setup.ts` eligen la primera clínica cuando aparece la pantalla.
+
 ### Patrón de recurso de API
 
 Cada módulo expone un recurso con esta forma:

@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using System.Text.Json;
 
 namespace ClinicApp.Api.Modules.ClinicalHistory;
@@ -6,8 +7,11 @@ namespace ClinicApp.Api.Modules.ClinicalHistory;
 /// Historia clínica de un paciente (una por paciente): lo que se mantiene entre visitas. Tabla
 /// <c>clinical_records</c>. Cada sección es una columna jsonb. Los adjuntos están en su propia tabla.
 /// </summary>
-public class ClinicalRecord
+public class ClinicalRecord : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid PatientId { get; set; }
 
     /// <summary>Concurrencia optimista: cada guardado debe traer la revisión que leyó.</summary>
@@ -55,8 +59,11 @@ public class ClinicalRecordVersion
 /// Atención (consulta) del paciente. Tabla <c>clinical_encounters</c>. Inmutable: solo se le agregan
 /// notas aclaratorias.
 /// </summary>
-public class ClinicalEncounter
+public class ClinicalEncounter : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     /// <summary>Lo genera el frontend antes de registrar los tratamientos (idempotencia).</summary>
     public Guid Id { get; set; }
     public Guid PatientId { get; set; }
@@ -120,8 +127,11 @@ public class EncounterNote
 /// Foto o documento de la historia. Tabla <c>clinical_attachments</c>. El archivo está en el disco del
 /// servidor (<see cref="StoragePath"/>, relativo a <c>Attachments:RootPath</c>).
 /// </summary>
-public class ClinicalAttachment
+public class ClinicalAttachment : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid PatientId { get; set; }
 
@@ -182,8 +192,11 @@ public class ClinicalAttachment
 }
 
 /// <summary>Categoría del archivo clínico (catálogo de la clínica). Tabla <c>archive_categories</c>.</summary>
-public class ArchiveCategory
+public class ArchiveCategory : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
@@ -195,8 +208,11 @@ public class ArchiveCategory
 }
 
 /// <summary>Etiqueta del archivo clínico. Tabla <c>archive_tags</c>.</summary>
-public class ArchiveTag
+public class ArchiveTag : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public int Version { get; set; }

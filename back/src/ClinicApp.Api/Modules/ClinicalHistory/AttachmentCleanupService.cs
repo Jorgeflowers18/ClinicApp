@@ -18,7 +18,7 @@ namespace ClinicApp.Api.Modules.ClinicalHistory;
 /// Lo lógico está en <see cref="RunOnceAsync"/>, que las pruebas llaman directamente.
 /// </summary>
 public class AttachmentCleanupService(
-    IServiceScopeFactory scopes, AttachmentStorage storage, IConfiguration configuration, ClinicClock clock,
+    IServiceScopeFactory scopes, AttachmentStorage storage, IConfiguration configuration, TimeProvider time,
     ILogger<AttachmentCleanupService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -45,14 +45,15 @@ public class AttachmentCleanupService(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var now = clock.UtcNow;
+        var now = time.GetUtcNow().UtcDateTime;
 
         var orphans = 0;
         var orphanHours = configuration.GetValue<double?>("Attachments:OrphanHours");
         if (orphanHours is > 0)
         {
             var limit = now.AddHours(-orphanHours.Value);
-            var expired = await db.ClinicalAttachments
+            // Sin sesión: los de todas las clínicas, a propósito (MC-01 § 4). Solo se borran o se marcan, nunca se crean.
+            var expired = await db.ClinicalAttachments.IgnoreQueryFilters()
                 .Where(attachment => attachment.LinkedAt == null && attachment.CreatedAt < limit)
                 .ToListAsync(cancellationToken);
 
@@ -77,7 +78,7 @@ public class AttachmentCleanupService(
         {
             var dryRun = configuration.GetValue("Attachments:Retention:DryRun", true);
             var limit = now.AddDays(-removedDays.Value);
-            var candidates = await db.ClinicalAttachments
+            var candidates = await db.ClinicalAttachments.IgnoreQueryFilters()
                 .Where(attachment => attachment.RemovedAt != null && attachment.RemovedAt < limit && attachment.PurgedAt == null)
                 .ToListAsync(cancellationToken);
 

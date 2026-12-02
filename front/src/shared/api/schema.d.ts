@@ -3632,6 +3632,49 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
+                        "text/plain": components["schemas"]["LoginResult"];
+                        "application/json": components["schemas"]["LoginResult"];
+                        "text/json": components["schemas"]["LoginResult"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/select-institution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SelectInstitutionRequest"];
+                    "text/json": components["schemas"]["SelectInstitutionRequest"];
+                    "application/*+json": components["schemas"]["SelectInstitutionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
                         "text/plain": components["schemas"]["LoginResponse"];
                         "application/json": components["schemas"]["LoginResponse"];
                         "text/json": components["schemas"]["LoginResponse"];
@@ -4793,6 +4836,7 @@ export interface components {
             firstName?: null | string;
             lastName?: null | string;
             requestedUsername?: null | string;
+            institutionCode?: null | string;
             institution?: null | string;
             message?: null | string;
         };
@@ -5021,6 +5065,8 @@ export interface components {
             firstName: string;
             lastName: string;
             phone: string;
+            institution: null | components["schemas"]["CurrentInstitutionDto"];
+            institutions: components["schemas"]["InstitutionChoiceDto"][];
         };
         BranchStatusRequest: {
             active: null | boolean;
@@ -5235,6 +5281,13 @@ export interface components {
             minStock: number;
             unit: string;
         };
+        CurrentInstitutionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            logoText: string;
+            logoImage: null | string;
+        };
         DataConsent: {
             status?: string;
             signer?: string;
@@ -5405,6 +5458,15 @@ export interface components {
             hours?: null | string;
             isMain?: boolean;
         };
+        InstitutionChoiceDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            logoText: string;
+            logoImage: null | string;
+            role: string;
+            lastSelected: boolean;
+        };
         InstitutionProfileDto: {
             name: string;
             subtitle: string;
@@ -5421,10 +5483,13 @@ export interface components {
             branches: components["schemas"]["InstitutionBranchDto"][];
             /** Format: date-time */
             updatedAt: string;
+            slug: string;
+            timeZone: string;
         };
         InstitutionProfileRequest: {
             name: string;
             subtitle?: null | string;
+            timeZone?: null | string;
             legalName?: null | string;
             ruc?: null | string;
             phone?: null | string;
@@ -5493,6 +5558,16 @@ export interface components {
             /** Format: int32 */
             expiresIn: number;
             user: components["schemas"]["AuthUserDto"];
+        };
+        LoginResult: {
+            accessToken: null | string;
+            /** Format: int32 */
+            expiresIn: null | number;
+            user: null | components["schemas"]["AuthUserDto"];
+            /** @default false */
+            requiresInstitution: boolean;
+            selectionToken?: null | string;
+            institutions?: null | components["schemas"]["InstitutionChoiceDto"][];
         };
         MaintenanceInterval: {
             option?: string;
@@ -6061,6 +6136,11 @@ export interface components {
             startTime: string;
             endTime: string;
         };
+        SelectInstitutionRequest: {
+            /** Format: uuid */
+            institutionId: null | string;
+            selectionToken?: null | string;
+        };
         SpecialtyDto: {
             /** Format: uuid */
             id: string;
@@ -6290,7 +6370,7 @@ export interface components {
         };
         UserCreatedDto: {
             user: components["schemas"]["UserDto"];
-            passwordLink: components["schemas"]["PasswordLinkDto"];
+            passwordLink: null | components["schemas"]["PasswordLinkDto"];
         };
         UserCreateRequest: {
             name: string;

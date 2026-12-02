@@ -10,6 +10,13 @@
 /* Feedback must leave the global controls accessible after a save. */
 body:has(.clinic-app-shell) [data-sonner-toaster][data-y-position="top"] { top: 76px; }
 .clinic-header-navigation { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+/* La clínica actual (MC-01, plan 13 § 3.5): solo con más de una clínica. En pantallas angostas, solo el logo. */
+.clinic-current-institution { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 3px 8px 3px 4px; border: 1px solid var(--border); border-radius: 999px; color: var(--foreground); font-size: 12px; font-weight: 500; }
+.clinic-current-institution-logo { display: grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; overflow: hidden; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 10px; font-weight: 600; }
+.clinic-current-institution-logo img { width: 20px; height: 20px; object-fit: contain; }
+.clinic-current-institution-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .clinic-current-institution { padding: 3px; } .clinic-current-institution-name { display: none; } }
+
 .clinic-header-tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .clinic-header-icon { width: 44px; height: 44px; flex-shrink: 0; }
 .clinic-sidebar-toggle { color: color-mix(in srgb, var(--linear-ash) 88%, var(--info)); }

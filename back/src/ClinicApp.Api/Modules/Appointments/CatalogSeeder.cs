@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ClinicApp.Api.Modules.Appointments;
 
 /// <summary>
-/// En desarrollo, si no hay profesionales ni consultorios, crea los del modo mock del frontend
+/// En desarrollo, si la primera clínica no tiene profesionales ni consultorios, crea los del modo mock del frontend
 /// (appointments.mock-data.ts) y vincula la cuenta medico@clinica.com con la Dra. Carla Ríos.
 /// </summary>
 public static class CatalogSeeder
@@ -23,6 +23,8 @@ public static class CatalogSeeder
         if (!app.Environment.IsDevelopment()) return;
 
         using var scope = app.Services.CreateScope();
+        // Sin sesión: se trabaja en la primera clínica (MC-01).
+        scope.ServiceProvider.GetRequiredService<Common.Tenancy.TenantContext>().Use(Institution.InstitutionProfile.DemoId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Professional>>();
 
@@ -50,8 +52,10 @@ public static class CatalogSeeder
                     await Staff.ProfessionalSpecialtyRules.ApplyAsync(db, professional, ids, CancellationToken.None);
                 }
 
-                var medico = await db.Users.FirstOrDefaultAsync(user => user.Email == "medico@clinica.com" && user.ProfessionalId == null);
-                if (medico is not null) medico.ProfessionalId = created[0].Id;
+                await db.SaveChangesAsync();
+                var medico = await db.StaffMembers.FirstOrDefaultAsync(member => member.ProfessionalId == null
+                    && db.Users.Any(user => user.Id == member.UserId && user.Email == "medico@clinica.com"));
+                if (medico is not null) await Staff.StaffPeople.LinkAsync(db, medico, created[0].Id, CancellationToken.None);
             }
 
             if (!await db.Rooms.AnyAsync())
@@ -61,8 +65,10 @@ public static class CatalogSeeder
 
             await db.SaveChangesAsync();
             // ADM-05: cada profesional con su ficha (la Dra. Carla Ríos, la misma que la cuenta del médico).
-            await Staff.StaffPeople.ReconcileAsync(db, await db.Users.Where(user => user.ProfessionalId != null).Select(user => user.Id).ToListAsync(),
-                await db.Professionals.Select(professional => professional.Id).ToListAsync(), CancellationToken.None);
+            foreach (var professionalId in await db.Professionals.Select(professional => professional.Id).ToListAsync())
+            {
+                await Staff.StaffPeople.EnsureProfessionalAsync(db, professionalId, CancellationToken.None);
+            }
         }
         catch (Exception exception)
         {

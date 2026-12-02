@@ -43,7 +43,7 @@ public class SessionTests(ApiFactory api)
     public async Task Sin_indicarlo_no_recuerda()
     {
         using var client = Client();
-        var response = await client.PostAsJsonAsync("/api/auth/login", new { email = "medico@clinica.com", password = "medico123" });
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { email = "recepcion@clinica.com", password = "recepcion123" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var cookie = RefreshCookie(response);
         await AssertTokenAsync(cookie.Value, persistent: false, TimeSpan.FromHours(12));

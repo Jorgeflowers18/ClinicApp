@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Appointments;
 using ClinicApp.Api.Modules.Auth;
 using ClinicApp.Api.Modules.Inventory;
@@ -12,8 +13,11 @@ namespace ClinicApp.Api.Modules.Treatments;
 /// La API solo los registra ya completados (1 de 1 sesión) desde la historia clínica; los estados
 /// en_progreso y suspendido quedan para datos antiguos importados.
 /// </summary>
-public class TreatmentAssignment
+public class TreatmentAssignment : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid TreatmentId { get; set; }
     public Guid PatientId { get; set; }

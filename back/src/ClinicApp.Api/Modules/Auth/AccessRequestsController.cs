@@ -131,7 +131,8 @@ public sealed class AccessRequestsController(AppDbContext db) : ControllerBase
     /// atienden una detrás de otra, y la segunda ve el estado que dejó la primera.
     /// </summary>
     public static Task<AccessRequest?> LockAsync(AppDbContext db, Guid id, CancellationToken cancellationToken) =>
-        db.AccessRequests.FromSql($"SELECT * FROM access_requests WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(cancellationToken);
+        db.AccessRequests.FromSql($"SELECT * FROM access_requests WHERE id = {id} AND institution_id = {db.CurrentInstitutionId} FOR UPDATE")
+            .IgnoreQueryFilters().FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>Por qué no se puede vincular la solicitud con esa cuenta, o null si se puede.</summary>
     public static string? LinkError(AccessRequest request, Guid? userId) => request.Status switch

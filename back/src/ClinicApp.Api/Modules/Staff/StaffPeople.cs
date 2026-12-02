@@ -1,16 +1,17 @@
 using ClinicApp.Api.Data;
+using ClinicApp.Api.Modules.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicApp.Api.Modules.Staff;
 
 /// <summary>
-/// Mantiene la regla de ADM-05 (F1): cada cuenta y cada profesional tienen su persona (<see cref="StaffMember"/>), y
-/// una cuenta y el profesional vinculado a ella (<c>users.professional_id</c>) son la <b>misma</b> persona.
-/// <para>Se llama después de cualquier cambio de vínculo: crear o editar una cuenta o un profesional, y los seeders.</para>
+/// Las fichas del personal (ADM-05, F1; MC-01 D1). En cada clínica, una cuenta tiene como máximo una ficha, y una cuenta
+/// y su profesional son la <b>misma</b> ficha (<see cref="StaffMember.ProfessionalId"/>). Todo trabaja sobre la clínica de
+/// la sesión: el filtro global deja ver solo sus fichas.
 /// <list type="bullet">
-/// <item><b>Se desvinculan:</b> la persona se queda con la cuenta, y el profesional recibe una persona nueva con los
-/// mismos nombres (el documento no se copia: es único).</item>
-/// <item><b>Se vinculan</b> y cada uno tenía su persona: queda la de la cuenta, con lo que le faltaba (documento,
+/// <item><b>Se desvinculan:</b> la ficha se queda con la cuenta, y el profesional recibe una ficha nueva con los
+/// mismos nombres (el documento no se copia: es único en la clínica).</item>
+/// <item><b>Se vinculan</b> y cada uno tenía su ficha: queda la de la cuenta, con lo que le faltaba (documento,
 /// teléfono) y las sedes de las dos; la del profesional se borra.</item>
 /// </list>
 /// </summary>
@@ -28,111 +29,90 @@ public static class StaffPeople
     /// <summary>"Nombres Apellidos", el nombre para mostrar de la cuenta y del profesional (F2).</summary>
     public static string FullName(string firstName, string lastName) => $"{firstName.Trim()} {lastName.Trim()}".Trim();
 
+    /// <summary>La ficha de la cuenta en la clínica de la sesión, o null si no trabaja en ella.</summary>
+    public static Task<StaffMember?> OfUserAsync(AppDbContext db, Guid userId, CancellationToken cancellationToken) =>
+        db.StaffMembers.FirstOrDefaultAsync(member => member.UserId == userId, cancellationToken);
+
     /// <summary>
-    /// Deja en regla las personas de esas cuentas y esos profesionales (y de los que estén vinculados a ellos). Guarda
-    /// los cambios, en varios pasos para no chocar con los índices únicos. Llamarlo dentro de la transacción del cambio.
+    /// Crea la ficha de una cuenta en la clínica de la sesión, con su rol base y sus nombres (o los de su cuenta).
+    /// La guarda.
     /// </summary>
-    public static async Task ReconcileAsync(AppDbContext db, IEnumerable<Guid> userIds, IEnumerable<Guid> professionalIds, CancellationToken cancellationToken)
+    public static async Task<StaffMember> AddForUserAsync(
+        AppDbContext db, User user, string role, string? firstName, string? lastName, CancellationToken cancellationToken)
     {
-        var users = userIds.ToHashSet();
-        var professionals = professionalIds.ToHashSet();
-
-        // Se amplía a los vinculados: las cuentas de esos profesionales, sus profesionales y los dueños de sus personas.
-        for (var round = 0; round < 2; round++)
-        {
-            var linked = await db.Users.AsNoTracking()
-                .Where(user => users.Contains(user.Id) || (user.ProfessionalId != null && professionals.Contains(user.ProfessionalId.Value)))
-                .Select(user => new { user.Id, user.ProfessionalId }).ToListAsync(cancellationToken);
-            users.UnionWith(linked.Select(user => user.Id));
-            professionals.UnionWith(linked.Where(user => user.ProfessionalId != null).Select(user => user.ProfessionalId!.Value));
-
-            var owners = await db.StaffMembers.AsNoTracking()
-                .Where(member => (member.UserId != null && users.Contains(member.UserId.Value)) || (member.ProfessionalId != null && professionals.Contains(member.ProfessionalId.Value)))
-                .Select(member => new { member.UserId, member.ProfessionalId }).ToListAsync(cancellationToken);
-            users.UnionWith(owners.Where(owner => owner.UserId != null).Select(owner => owner.UserId!.Value));
-            professionals.UnionWith(owners.Where(owner => owner.ProfessionalId != null).Select(owner => owner.ProfessionalId!.Value));
-        }
-
-        var accounts = await db.Users.AsNoTracking().Where(user => users.Contains(user.Id))
-            .Select(user => new { user.Id, user.Name, user.ProfessionalId }).ToDictionaryAsync(user => user.Id, cancellationToken);
-        var profiles = await db.Professionals.AsNoTracking().Where(professional => professionals.Contains(professional.Id))
-            .Select(professional => new { professional.Id, professional.Name }).ToDictionaryAsync(professional => professional.Id, cancellationToken);
-        var people = await db.StaffMembers
-            .Where(member => (member.UserId != null && users.Contains(member.UserId.Value)) || (member.ProfessionalId != null && professionals.Contains(member.ProfessionalId.Value)))
-            .ToListAsync(cancellationToken);
+        var (first, last) = string.IsNullOrWhiteSpace(firstName) ? SplitName(user.Name) : (firstName.Trim(), lastName?.Trim() ?? "");
         var now = DateTime.UtcNow;
+        var member = new StaffMember
+        {
+            Id = Guid.CreateVersion7(), UserId = user.Id, Role = role, FirstName = first, LastName = last,
+            CreatedAt = now, UpdatedAt = now,
+        };
+        db.StaffMembers.Add(member);
+        await db.SaveChangesAsync(cancellationToken);
+        return member;
+    }
 
-        // 1. Desvinculados: la persona se queda con la cuenta y suelta al profesional.
-        var released = new List<StaffMember>();
-        foreach (var member in people.Where(member => member.UserId is { } userId && member.ProfessionalId is { } professionalId
-                     && accounts.TryGetValue(userId, out var account) && account.ProfessionalId != professionalId))
+    /// <summary>
+    /// Deja la ficha de la cuenta vinculada al profesional pedido, o a ninguno. Si tenía otro, ese recibe su propia
+    /// ficha; si el profesional tenía la suya (sin cuenta), se junta con esta; si estaba en la ficha de otra cuenta, la
+    /// suelta. Guarda. Llamarlo dentro de la transacción del cambio.
+    /// </summary>
+    public static async Task LinkAsync(AppDbContext db, StaffMember account, Guid? professionalId, CancellationToken cancellationToken)
+    {
+        if (account.ProfessionalId == professionalId) return;
+
+        if (account.ProfessionalId is { } previous)
         {
-            released.Add(new StaffMember
-            {
-                Id = Guid.CreateVersion7(), ProfessionalId = member.ProfessionalId, FirstName = member.FirstName, LastName = member.LastName,
-                CreatedAt = now, UpdatedAt = now,
-            });
-            member.ProfessionalId = null;
-            member.UpdatedAt = now;
-        }
-        if (released.Count > 0)
-        {
+            account.ProfessionalId = null;
+            account.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
-            db.StaffMembers.AddRange(released);
-            people.AddRange(released);
-            await db.SaveChangesAsync(cancellationToken);
+            await AddForProfessionalAsync(db, previous, account.FirstName, account.LastName, cancellationToken);
         }
 
-        // 2. Vinculados: una sola persona para la cuenta y su profesional.
-        foreach (var account in accounts.Values.Where(account => account.ProfessionalId is not null))
-        {
-            var professionalId = account.ProfessionalId!.Value;
-            var ofAccount = people.FirstOrDefault(member => member.UserId == account.Id);
-            var ofProfessional = people.FirstOrDefault(member => member.ProfessionalId == professionalId && member != ofAccount);
+        if (professionalId is not { } wanted) return;
 
-            if (ofAccount is not null && ofAccount.ProfessionalId == professionalId) continue;
-            if (ofAccount is null && ofProfessional is null)
-            {
-                var (first, last) = SplitName(profiles.GetValueOrDefault(professionalId)?.Name ?? account.Name);
-                var created = new StaffMember { Id = Guid.CreateVersion7(), UserId = account.Id, ProfessionalId = professionalId, FirstName = first, LastName = last, CreatedAt = now, UpdatedAt = now };
-                db.StaffMembers.Add(created);
-                people.Add(created);
-            }
-            else if (ofAccount is null)
-            {
-                ofProfessional!.UserId = account.Id;
-                ofProfessional.UpdatedAt = now;
-            }
-            else if (ofProfessional is null)
-            {
-                ofAccount.ProfessionalId = professionalId;
-                ofAccount.UpdatedAt = now;
-            }
-            else
-            {
-                await MergeAsync(db, ofAccount, ofProfessional, cancellationToken);
-                people.Remove(ofProfessional);
-                ofAccount.ProfessionalId = professionalId;
-                ofAccount.UpdatedAt = now;
-            }
+        var holder = await db.StaffMembers.FirstOrDefaultAsync(member => member.ProfessionalId == wanted && member.Id != account.Id, cancellationToken);
+        if (holder is { UserId: not null })
+        {
+            // Estaba en la ficha de otra cuenta: la suelta.
+            holder.ProfessionalId = null;
+            holder.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
         }
+        else if (holder is not null)
+        {
+            await MergeAsync(db, account, holder, cancellationToken);
+        }
 
-        // 3. Cuentas y profesionales sin persona.
-        foreach (var account in accounts.Values.Where(account => people.All(member => member.UserId != account.Id)))
+        account.ProfessionalId = wanted;
+        account.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Suelta al profesional de la ficha de su cuenta, si la tiene: el profesional recibe su propia ficha.</summary>
+    public static async Task UnlinkProfessionalAsync(AppDbContext db, Guid professionalId, CancellationToken cancellationToken)
+    {
+        var holder = await db.StaffMembers.FirstOrDefaultAsync(member => member.ProfessionalId == professionalId && member.UserId != null, cancellationToken);
+        if (holder is not null) await LinkAsync(db, holder, null, cancellationToken);
+    }
+
+    /// <summary>Le da su ficha a un profesional que no la tiene (uno recién creado). Guarda.</summary>
+    public static async Task EnsureProfessionalAsync(AppDbContext db, Guid professionalId, CancellationToken cancellationToken)
+    {
+        if (await db.StaffMembers.AnyAsync(member => member.ProfessionalId == professionalId, cancellationToken)) return;
+        var name = await db.Professionals.Where(professional => professional.Id == professionalId).Select(professional => professional.Name).FirstAsync(cancellationToken);
+        var (first, last) = SplitName(name);
+        await AddForProfessionalAsync(db, professionalId, first, last, cancellationToken);
+    }
+
+    private static async Task AddForProfessionalAsync(AppDbContext db, Guid professionalId, string firstName, string lastName, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        db.StaffMembers.Add(new StaffMember
         {
-            var (first, last) = SplitName(account.Name);
-            var created = new StaffMember { Id = Guid.CreateVersion7(), UserId = account.Id, FirstName = first, LastName = last, CreatedAt = now, UpdatedAt = now };
-            db.StaffMembers.Add(created);
-            people.Add(created);
-        }
-        foreach (var profile in profiles.Values.Where(profile => people.All(member => member.ProfessionalId != profile.Id)))
-        {
-            var (first, last) = SplitName(profile.Name);
-            var created = new StaffMember { Id = Guid.CreateVersion7(), ProfessionalId = profile.Id, FirstName = first, LastName = last, CreatedAt = now, UpdatedAt = now };
-            db.StaffMembers.Add(created);
-            people.Add(created);
-        }
+            Id = Guid.CreateVersion7(), ProfessionalId = professionalId, Role = Roles.Medico, FirstName = firstName, LastName = lastName,
+            CreatedAt = now, UpdatedAt = now,
+        });
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -155,5 +135,6 @@ public static class StaffPeople
         if (keep.Phone.Length == 0) keep.Phone = phone;
         var current = await db.StaffBranchAssignments.Where(link => link.StaffMemberId == keep.Id).Select(link => link.BranchId).ToListAsync(cancellationToken);
         db.StaffBranchAssignments.AddRange(branches.Except(current).Select(branchId => new StaffBranchAssignment { StaffMemberId = keep.Id, BranchId = branchId }));
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

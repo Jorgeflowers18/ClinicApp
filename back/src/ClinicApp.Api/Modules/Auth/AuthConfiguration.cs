@@ -10,7 +10,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.ToTable("users", table =>
         {
-            table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')");
             table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'blocked')");
             // El índice único distingue mayúsculas: esto garantiza que "CRios" y "crios" no puedan convivir,
             // aunque alguien escriba en la tabla sin pasar por la API.
@@ -30,11 +29,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(u => u.Name).HasMaxLength(120);
         builder.Property(u => u.PasswordHash).HasMaxLength(200);
-        builder.Property(u => u.Role).HasMaxLength(20);
-
-        // Profesional vinculado: un profesional tiene como máximo un usuario.
-        builder.HasOne<Professional>().WithMany().HasForeignKey(u => u.ProfessionalId).OnDelete(DeleteBehavior.SetNull);
-        builder.HasIndex(u => u.ProfessionalId).IsUnique().HasFilter("professional_id IS NOT NULL");
 
         // El perfil va en una columna jsonb: se lee y se guarda siempre junto con el usuario.
         builder.OwnsOne(u => u.Profile, profile => profile.ToJson());
@@ -49,6 +43,7 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.HasIndex(t => t.TokenHash).IsUnique();
 
         builder.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Institution.InstitutionProfile>().WithMany().HasForeignKey(t => t.InstitutionId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -83,7 +78,7 @@ public class AccessRequestConfiguration : IEntityTypeConfiguration<AccessRequest
 
         // Como máximo una solicitud abierta por correo: si dos envíos llegan a la vez, la base rechaza el segundo
         // y el endpoint público actualiza la que ganó.
-        builder.HasIndex(r => r.Email).IsUnique().HasFilter("status <> 'created'").HasDatabaseName(OpenEmailIndex);
+        builder.HasIndex(r => new { r.InstitutionId, r.Email }).IsUnique().HasFilter("status <> 'created'").HasDatabaseName(OpenEmailIndex);
 
         builder.HasOne<User>().WithMany().HasForeignKey(r => r.ReviewedByUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne<User>().WithMany().HasForeignKey(r => r.SuggestedUserId).OnDelete(DeleteBehavior.SetNull);

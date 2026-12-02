@@ -1,3 +1,4 @@
+using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Modules.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -8,8 +9,11 @@ namespace ClinicApp.Api.Modules.Messaging;
 /// Plantilla de un tipo de mensaje para un canal (MSG-02, P1). Tabla <c>message_templates</c>: una fila por
 /// <c>(type, channel)</c>. Las del personal son de solo lectura (P3) y siempre activas (P4).
 /// </summary>
-public class MessageTemplate
+public class MessageTemplate : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public string Type { get; set; } = "";
 
@@ -256,13 +260,15 @@ public class MessageTemplateConfiguration : IEntityTypeConfiguration<MessageTemp
         builder.Property(template => template.ProviderStatus).HasMaxLength(15);
         builder.Property(template => template.ProviderStatusReason).HasMaxLength(300);
 
-        builder.HasIndex(template => new { template.Type, template.Channel }).IsUnique();
+        builder.HasIndex(template => new { template.InstitutionId, template.Type, template.Channel }).IsUnique();
         builder.HasOne<MessageChannel>().WithMany().HasForeignKey(template => template.Channel).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(template => template.UpdatedByUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasMany(template => template.Variables).WithOne().HasForeignKey(variable => variable.TemplateId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasData(MessageTemplateSeed.Templates.Select(template => new MessageTemplate
         {
+            // Las de la primera clínica; las clínicas nuevas reciben una copia (InstitutionProvisioning, MC-01 D6).
+            InstitutionId = Institution.InstitutionProfile.DemoId,
             Id = template.Id, Type = template.Type, Channel = template.Channel, Name = template.Name, Subject = template.Subject,
             Body = template.Body, Editable = template.Editable, Active = template.Active, UpdatedAt = template.UpdatedAt,
             ProviderTemplateName = template.ProviderTemplateName, ProviderLanguage = template.ProviderLanguage, ProviderStatus = template.ProviderStatus,

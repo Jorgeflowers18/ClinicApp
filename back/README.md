@@ -27,9 +27,10 @@ Al arrancar en desarrollo con la tabla `users` vacía, la API crea las cuentas d
 | `Auth__FrontendBaseUrl` | `https://midominio.com` |
 | `ForwardedHeaders__KnownNetworks__0` | Red de Docker en la que se confía para el `X-Forwarded-For` de nginx (`DOCKER_SUBNET`, por defecto `172.30.0.0/24`) |
 | `AllowedHosts` | `midominio.com` |
-| `Seed__AdminEmail`, `Seed__AdminPassword` | Administrador inicial (solo la primera vez; mínimo 12 caracteres) |
+| `Seed__AdminEmail`, `Seed__AdminPassword` | Administrador inicial (solo la primera vez; mínimo 12 caracteres), en la clínica de `Seed__InstitutionSlug` |
+| `Seed__InstitutionName`, `Seed__InstitutionSlug`, `Seed__InstitutionTimeZone` | La clínica (MC-01): se crea si ese código no existe; en una instalación nueva, la primera clínica pasa a tener estos datos |
 | `Attachments__RootPath` | Carpeta de los adjuntos de la historia clínica. Con Docker es `/app/data/attachments`, en el volumen `clinicapp-attachments`. **Debe estar en el respaldo diario**, junto con la base. |
-| `Clinic__TimeZone` | Zona horaria IANA de la clínica (por defecto `America/Guayaquil`) |
+| `Clinic__DefaultTimeZone` | Zona horaria IANA por defecto (`America/Guayaquil`): sin clínica y para las clínicas nuevas. Cada clínica tiene la suya en su perfil (MC-01) |
 | `Messaging__Email__Provider` (y `Host`, `Port`, `Username`, `Password`, `FromAddress`, `FromName`) | Canal de correo del servicio de mensajería: vacío (apagado: no se registran avisos a pacientes y los correos del personal no salen), `log` (desarrollo) o `smtp`. En el servidor salen de `EMAIL_PROVIDER`, `SMTP_*` y `EMAIL_FROM_*` del `.env`. |
 | `Messaging__WhatsApp__Provider` (y `ApiVersion`, `PhoneNumberId`, `BusinessAccountId`, `AccessToken`, `AppSecret`, `VerifyToken`) | Canal de WhatsApp (API Cloud de Meta, MSG-03): vacío (apagado: los avisos salen por correo), `log` (desarrollo) o `cloud`. Con `cloud`, la API no arranca si falta alguno. En el servidor salen de `WHATSAPP_*` del `.env`. |
 

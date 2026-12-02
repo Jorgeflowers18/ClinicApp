@@ -1,8 +1,12 @@
+using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Appointments;
 
 /// <summary>Cita de la agenda. Tabla <c>appointments</c>. Las horas se guardan en UTC.</summary>
-public class Appointment
+public class Appointment : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid PatientId { get; set; }
     public Guid ProfessionalId { get; set; }
@@ -23,8 +27,11 @@ public class Appointment
 /// Bloqueo puntual de horario (vacaciones, almuerzo, mantenimiento) de un profesional, de un consultorio
 /// o de ambos. Tabla <c>schedule_blocks</c>. No es recurrente.
 /// </summary>
-public class ScheduleBlock
+public class ScheduleBlock : ITenantEntity
 {
+    /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
+    public Guid InstitutionId { get; set; }
+
     public Guid Id { get; set; }
     public Guid? ProfessionalId { get; set; }
     public Guid? RoomId { get; set; }

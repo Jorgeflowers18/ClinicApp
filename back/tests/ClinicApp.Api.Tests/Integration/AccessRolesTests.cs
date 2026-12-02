@@ -242,8 +242,11 @@ public class AccessRolesTests(ApiFactory api)
             IssuedAt = now,
             NotBefore = now,
             Expires = now.AddMinutes(5),
-            // Sin el claim "modules", como los tokens emitidos antes de esta versión.
-            Subject = new ClaimsIdentity([new Claim(AuthClaims.UserId, Guid.NewGuid().ToString()), new Claim(AuthClaims.Role, Roles.Recepcion)]),
+            // Sin el claim "modules", como los tokens emitidos antes de esta versión (con la clínica, MC-01).
+            Subject = new ClaimsIdentity([
+                new Claim(AuthClaims.UserId, Guid.NewGuid().ToString()), new Claim(AuthClaims.Role, Roles.Recepcion),
+                new Claim(ClinicApp.Api.Common.Tenancy.TenantContext.Claim, ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId.ToString()),
+            ]),
             SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
         });
         var client = Bearer(token);
@@ -253,10 +256,34 @@ public class AccessRolesTests(ApiFactory api)
     }
 
     [Fact]
+    public async Task Un_token_sin_clinica_responde_401()
+    {
+        // MC-01 D11: un token emitido antes de la multi-clínica no trae la clínica; el frontend renueva la sesión.
+        var options = api.Services.GetRequiredService<AuthOptions>();
+        var now = DateTime.UtcNow;
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = options.Issuer,
+            Audience = options.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now.AddMinutes(5),
+            Subject = new ClaimsIdentity([new Claim(AuthClaims.UserId, Guid.NewGuid().ToString()), new Claim(AuthClaims.Role, Roles.Admin), new Claim("modules", "pacientes")]),
+            SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
+        });
+
+        await Bearer(token).GetJson("/api/patients", HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Los_modulos_llegan_en_el_login_el_refresh_y_me()
     {
         var login = await api.Anonymous().PostAsJsonAsync("/api/auth/login", new { identifier = "medico@clinica.com", password = "medico123" });
-        var body = await login.JsonAsync();
+        var choice = await login.JsonAsync();
+        // MC-01: medico@clinica.com trabaja en dos clínicas: elige la primera.
+        var selected = await api.Anonymous().PostAsJsonAsync("/api/auth/select-institution",
+            new { institutionId = ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId, selectionToken = choice.Str("selectionToken") });
+        var body = await selected.JsonAsync();
         Assert.Equal(AccessModules.BuiltinGrants[Roles.Medico], Modules(body["user"]));
 
         var me = await Bearer(body.Str("accessToken")).GetJson("/api/auth/me");

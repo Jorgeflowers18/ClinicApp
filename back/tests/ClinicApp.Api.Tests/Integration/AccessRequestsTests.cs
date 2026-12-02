@@ -39,7 +39,7 @@ public class AccessRequestsTests(ApiFactory api)
     public async Task Sin_nombres_separados_se_toman_del_nombre_completo()
     {
         var email = UniqueEmail();
-        await api.Anonymous().PostJson("/api/auth/access-requests", new { email, fullName = "Ana María Torres" }, HttpStatusCode.Accepted);
+        await api.Anonymous().PostJson("/api/auth/access-requests", new { email, institutionCode = "demo", fullName = "Ana María Torres" }, HttpStatusCode.Accepted);
 
         var request = await FindAsync(email);
         Assert.Equal("Ana", request.Str("firstName"));
@@ -91,7 +91,7 @@ public class AccessRequestsTests(ApiFactory api)
         var client = api.Anonymous();
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 10).Select(index =>
-            client.PostAsJsonAsync("/api/auth/access-requests", new { email, fullName = $"Persona {index}" })));
+            client.PostAsJsonAsync("/api/auth/access-requests", new { email, institutionCode = "demo", fullName = $"Persona {index}" })));
 
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.Accepted, response.StatusCode));
         Assert.Single(await AllWithEmailAsync(email));
@@ -111,9 +111,9 @@ public class AccessRequestsTests(ApiFactory api)
         var client = api.Anonymous();
         var email = UniqueEmail();
 
-        var fresh = await client.PostAsJsonAsync("/api/auth/access-requests", new { email, fullName = "Persona Prueba" });
-        var repeated = await client.PostAsJsonAsync("/api/auth/access-requests", new { email, fullName = "Persona Prueba" });
-        var existingAccount = await client.PostAsJsonAsync("/api/auth/access-requests", new { email = "admin@clinica.com", fullName = "Persona Prueba" });
+        var fresh = await client.PostAsJsonAsync("/api/auth/access-requests", new { email, institutionCode = "demo", fullName = "Persona Prueba" });
+        var repeated = await client.PostAsJsonAsync("/api/auth/access-requests", new { email, institutionCode = "demo", fullName = "Persona Prueba" });
+        var existingAccount = await client.PostAsJsonAsync("/api/auth/access-requests", new { email = "admin@clinica.com", institutionCode = "demo", fullName = "Persona Prueba" });
 
         foreach (var response in new[] { fresh, repeated, existingAccount })
         {
@@ -374,6 +374,7 @@ public class AccessRequestsTests(ApiFactory api)
         await api.Anonymous().PostJson("/api/auth/access-requests", new
         {
             email,
+            institutionCode = "demo",
             fullName = $"{firstName} {lastName}".Trim(),
             firstName,
             lastName,

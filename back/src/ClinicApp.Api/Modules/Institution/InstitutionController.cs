@@ -11,19 +11,23 @@ namespace ClinicApp.Api.Modules.Institution;
 /// <summary>Perfil de la institución: /api/institution</summary>
 [ApiController]
 [Route("api/institution")]
-public class InstitutionController(AppDbContext db, ClinicClock clock) : ControllerBase
+public class InstitutionController(AppDbContext db, ClinicClock clock, InstitutionTimeZones timeZones) : ControllerBase
 {
     /// <summary>
     /// GET /api/institution/public → { name, logoText, logoImage }, <b>sin sesión</b>, para la pantalla de
     /// inicio de sesión. Nunca devuelve el RUC, el contacto ni las notas.
+    /// <para>MC-01 D3: con una sola clínica activa, la de esa clínica. Con varias, todo vacío: antes de entrar no se sabe
+    /// a qué clínica va, y el login muestra solo la marca VALO.</para>
     /// </summary>
     [HttpGet("public")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Public)]
     public async Task<PublicInstitutionDto> GetPublic(CancellationToken cancellationToken)
     {
-        var profile = await LoadAsync(tracking: false, cancellationToken);
-        return new PublicInstitutionDto(profile.Name, profile.Subtitle, profile.LogoText, profile.LogoImage);
+        var active = await db.Institutions.AsNoTracking().Where(institution => institution.Active).Take(2)
+            .Select(institution => new PublicInstitutionDto(institution.Name, institution.Subtitle, institution.LogoText, institution.LogoImage))
+            .ToListAsync(cancellationToken);
+        return active.Count == 1 ? active[0] : new PublicInstitutionDto("", "", "", null);
     }
 
     /// <summary>GET /api/institution/profile → el perfil completo con sus sedes. Los tres roles.</summary>
@@ -44,6 +48,17 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
     public async Task<ActionResult<InstitutionProfileDto>> UpdateProfile(InstitutionProfileRequest request, CancellationToken cancellationToken)
     {
         var profile = await LoadAsync(tracking: true, cancellationToken);
+
+        // MC-01 D5: la zona horaria es de cada clínica. Sin enviarla, se conserva.
+        if (request.TimeZone is { } timeZone && timeZone.Trim() != profile.TimeZone)
+        {
+            if (!InstitutionProvisioning.IsValidTimeZone(timeZone.Trim()))
+            {
+                ModelState.AddModelError("timeZone", "Zona horaria no válida");
+                return this.ValidationError(ModelState);
+            }
+            profile.TimeZone = timeZone.Trim();
+        }
 
         profile.Name = request.Name.Trim();
         profile.Subtitle = Validation.Clean(request.Subtitle);
@@ -99,6 +114,7 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
         mains.ForEach(branch => branch.IsMain = true);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        timeZones.Invalidate(profile.Id);
 
         return InstitutionProfileDto.FromEntity(profile);
     }
@@ -181,12 +197,12 @@ public class InstitutionController(AppDbContext db, ClinicClock clock) : Control
         return null;
     }
 
-    /// <summary>El perfil de la única clínica (la semilla lo crea al arrancar si no existe).</summary>
+    /// <summary>El perfil de la clínica de la sesión (MC-01), con sus sedes.</summary>
     private async Task<InstitutionProfile> LoadAsync(bool tracking, CancellationToken cancellationToken)
     {
         var query = db.Institutions.Include(profile => profile.Branches).AsQueryable();
         if (!tracking) query = query.AsNoTracking();
-        return await query.FirstOrDefaultAsync(profile => profile.Id == InstitutionProfile.SingleId, cancellationToken)
-            ?? throw new InvalidOperationException("No existe el perfil de la institución (lo crea InstitutionSeeder al arrancar).");
+        return await query.FirstOrDefaultAsync(profile => profile.Id == db.CurrentInstitutionId, cancellationToken)
+            ?? throw new InvalidOperationException("La sesión no tiene una clínica.");
     }
 }

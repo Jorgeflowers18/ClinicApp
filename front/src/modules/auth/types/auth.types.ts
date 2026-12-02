@@ -13,6 +13,25 @@ export interface UserProfile {
   avatarImage: string | null
 }
 
+/** Una clínica para elegir al entrar o en "Cambiar de clínica" (MC-01). `role`: el rol de la persona en esa clínica. */
+export interface InstitutionChoice {
+  id: string
+  name: string
+  logoText: string
+  logoImage: string | null
+  role: Role
+  /** La última clínica a la que entró: va primero y marcada. */
+  lastSelected: boolean
+}
+
+/** La clínica de la sesión (MC-01). */
+export interface CurrentInstitution {
+  id: string
+  name: string
+  logoText: string
+  logoImage: string | null
+}
+
 export interface AuthUser {
   id: string
   name: string
@@ -32,6 +51,10 @@ export interface AuthUser {
   firstName: string
   lastName: string
   phone: string
+  /** La clínica de la sesión (MC-01). Vacío en la demostración. */
+  institution?: CurrentInstitution | null
+  /** Las clínicas en las que puede entrar; con más de una aparece "Cambiar de clínica". */
+  institutions?: InstitutionChoice[]
 }
 
 /** `PUT /auth/me/identity`: lo que la persona cambia de sí misma (ADM-05). */
@@ -46,6 +69,14 @@ export interface LoginResponse {
   expiresIn: number
   user: AuthUser
 }
+
+/**
+ * Lo que responde el login (MC-01): la sesión, como siempre, o, si la persona trabaja en varias clínicas, el pase para
+ * elegir (`selectionToken`, 5 minutos) y las clínicas.
+ */
+export type LoginResult =
+  | { kind: "session"; session: LoginResponse }
+  | { kind: "choose"; selectionToken: string; institutions: InstitutionChoice[] }
 
 export interface AuthSession {
   accessToken: string
