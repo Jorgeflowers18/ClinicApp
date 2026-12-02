@@ -61,7 +61,8 @@ public interface IMessagingService
 }
 
 public sealed partial class MessagingService(
-    AppDbContext db, ClinicClock clock, MessagingSettings settings, MessageDispatcher dispatcher, ILogger<MessagingService> logger)
+    AppDbContext db, ClinicClock clock, MessagingSettings settings, ChannelSettingsProvider channelSettings, MessageDispatcher dispatcher,
+    ILogger<MessagingService> logger)
     : IMessagingService
 {
     private bool _wakeOnSave;
@@ -79,9 +80,11 @@ public sealed partial class MessagingService(
     private async Task<OutboundMessage?> EnqueueAppointmentAsync(AppointmentMessageRequest request, CancellationToken cancellationToken)
     {
         var appointment = request.Appointment;
-        if (!settings.PatientMessagingEnabled)
+        // MC-04 D6: los canales de la clínica de la cita.
+        var channels = await channelSettings.GetAsync(cancellationToken);
+        if (!channels.PatientMessagingEnabled)
         {
-            logger.LogInformation("No se registró el aviso {Type} de la cita {AppointmentId}: no hay ningún canal configurado (Messaging:*).",
+            logger.LogInformation("No se registró el aviso {Type} de la cita {AppointmentId}: la clínica no tiene ningún canal configurado.",
                 request.Type, appointment.Id);
             return null;
         }
@@ -102,7 +105,7 @@ public sealed partial class MessagingService(
         var values = await AppointmentValuesAsync(appointment, appointment.Start, request.PreviousStart, patient.Name, cancellationToken);
 
         // W9: sin WhatsApp, el correo es el canal principal y no se aplica ninguna regla.
-        if (!settings.WhatsApp.Enabled) return await EmailAsync(request.Type, appointment, appointment.Start, patient, values, null, null, cancellationToken);
+        if (channels.WhatsApp is null) return await EmailAsync(request.Type, appointment, appointment.Start, patient, values, null, null, cancellationToken);
 
         string trigger;
         if (PhoneNumbers.ToWhatsApp(patient.Phone) is not { } phone)
@@ -174,7 +177,7 @@ public sealed partial class MessagingService(
         string type, Appointment appointment, DateTime start, PatientContact patient, Dictionary<string, string> values,
         Guid? ruleId, Guid? fallbackOf, CancellationToken cancellationToken)
     {
-        if (!settings.Email.Enabled || string.IsNullOrWhiteSpace(patient.Email)) return null;
+        if ((await channelSettings.GetAsync(cancellationToken)).PatientEmail is null || string.IsNullOrWhiteSpace(patient.Email)) return null;
         // MSG-02, P4: una plantilla inactiva no se envía.
         if (await LoadTemplateAsync(type, MessageChannels.Email, cancellationToken) is not { Active: true } template)
         {
@@ -240,9 +243,10 @@ public sealed partial class MessagingService(
 
     private async Task<OutboundMessage?> EnqueueStaffAsync(StaffEmailRequest request, CancellationToken cancellationToken)
     {
+        // MC-04 D4: el correo al personal sale siempre con el de la plataforma.
         if (!settings.Email.Enabled)
         {
-            logger.LogWarning("No hay proveedor de correo configurado (Messaging:Email:Provider): no se envió el correo {Type}.", request.Type);
+            logger.LogWarning("No hay correo de la plataforma (Messaging:Email:Provider): no se envió el correo {Type}.", request.Type);
             return null;
         }
 

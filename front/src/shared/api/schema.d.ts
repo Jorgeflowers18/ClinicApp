@@ -1474,6 +1474,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["MessagingChannelSettingsDto"];
+                        "application/json": components["schemas"]["MessagingChannelSettingsDto"];
+                        "text/json": components["schemas"]["MessagingChannelSettingsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/settings/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EmailChannelSettingsRequest"];
+                    "text/json": components["schemas"]["EmailChannelSettingsRequest"];
+                    "application/*+json": components["schemas"]["EmailChannelSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EmailChannelSettingsDto"];
+                        "application/json": components["schemas"]["EmailChannelSettingsDto"];
+                        "text/json": components["schemas"]["EmailChannelSettingsDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/settings/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WhatsAppChannelSettingsRequest"];
+                    "text/json": components["schemas"]["WhatsAppChannelSettingsRequest"];
+                    "application/*+json": components["schemas"]["WhatsAppChannelSettingsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["WhatsAppSettingsSavedDto"];
+                        "application/json": components["schemas"]["WhatsAppSettingsSavedDto"];
+                        "text/json": components["schemas"]["WhatsAppSettingsSavedDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/settings/whatsapp/verify-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["VerifyTokenDto"];
+                        "application/json": components["schemas"]["VerifyTokenDto"];
+                        "text/json": components["schemas"]["VerifyTokenDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/messaging/status": {
         parameters: {
             query?: never;
@@ -1589,6 +1749,64 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/webhooks/whatsapp/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    "hub.mode"?: string;
+                    "hub.verify_token"?: string;
+                    "hub.challenge"?: string;
+                };
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
                 cookie?: never;
             };
             requestBody?: never;
@@ -5440,6 +5658,31 @@ export interface components {
             tooth?: string;
             priority?: string;
         };
+        EmailChannelSettingsDto: {
+            mode: string;
+            smtpHost: string;
+            /** Format: int32 */
+            smtpPort: number;
+            smtpUsername: string;
+            smtpPassword: components["schemas"]["SecretStateDto"];
+            fromAddress: string;
+            fromName: string;
+            replyTo: string;
+            platformAvailable: boolean;
+            platformFromAddress: null | string;
+            ready: boolean;
+        };
+        EmailChannelSettingsRequest: {
+            mode: string;
+            smtpHost?: null | string;
+            /** Format: int32 */
+            smtpPort?: number;
+            smtpUsername?: null | string;
+            smtpPassword?: null | string;
+            fromAddress?: null | string;
+            fromName?: null | string;
+            replyTo?: null | string;
+        };
         EncounterListItemDto: {
             /** Format: uuid */
             id: string;
@@ -5826,6 +6069,10 @@ export interface components {
             example: string;
             fallback: null | string;
             scope: string;
+        };
+        MessagingChannelSettingsDto: {
+            email: components["schemas"]["EmailChannelSettingsDto"];
+            whatsApp: components["schemas"]["WhatsAppChannelSettingsDto"];
         };
         MessagingStatusDto: {
             email: components["schemas"]["ChannelStatusDto"];
@@ -6279,6 +6526,10 @@ export interface components {
             startTime: string;
             endTime: string;
         };
+        SecretStateDto: {
+            saved: boolean;
+            hint: null | string;
+        };
         SelectInstitutionRequest: {
             /** Format: uuid */
             institutionId: null | string;
@@ -6598,6 +6849,10 @@ export interface components {
             lastName?: null | string;
             sendEmail?: boolean;
         };
+        VerifyTokenDto: {
+            verifyToken: string;
+            webhookUrl: string;
+        };
         Vitals: {
             bloodPressure?: string;
             /** Format: int32 */
@@ -6615,6 +6870,32 @@ export interface components {
         };
         VoidPaymentRequest: {
             reason: string;
+        };
+        WhatsAppChannelSettingsDto: {
+            configured: boolean;
+            active: boolean;
+            apiVersion: string;
+            phoneNumberId: string;
+            businessAccountId: string;
+            accessToken: components["schemas"]["SecretStateDto"];
+            appSecret: components["schemas"]["SecretStateDto"];
+            hasVerifyToken: boolean;
+            webhookUrl: null | string;
+            /** Format: date-time */
+            lastWebhookAt: null | string;
+            ready: boolean;
+        };
+        WhatsAppChannelSettingsRequest: {
+            active?: boolean;
+            apiVersion?: null | string;
+            phoneNumberId?: null | string;
+            businessAccountId?: null | string;
+            accessToken?: null | string;
+            appSecret?: null | string;
+        };
+        WhatsAppSettingsSavedDto: {
+            whatsApp: components["schemas"]["WhatsAppChannelSettingsDto"];
+            verifyToken: null | string;
         };
         WhatsAppStatusDto: {
             enabled: boolean;

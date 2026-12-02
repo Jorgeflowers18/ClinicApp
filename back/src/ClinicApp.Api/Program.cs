@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using ClinicApp.Api.Common;
 using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Data;
@@ -129,31 +130,28 @@ builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<AvailabilityService>();
 builder.Services.AddScoped<IAppointmentEvents, AppointmentMessages>();
 
-// Servicio de mensajería (docs/estructura-base.md § 13): una sola cola para todos los mensajes, y un canal por
-// proveedor configurado (Messaging:Email:Provider: vacío, "log" o "smtp"; Messaging:WhatsApp:Provider: vacío, "log"
-// o "cloud"). Sin canal no se registran los avisos a pacientes. La tarea en segundo plano envía las pendientes, crea
-// los recordatorios y sincroniza las plantillas de WhatsApp una vez al día.
+// Servicio de mensajería (docs/estructura-base.md § 13): una sola cola para todos los mensajes. Desde MC-04 el correo
+// y el WhatsApp de los pacientes son de cada clínica (en la base, con los secretos cifrados): los canales envían con
+// los datos de la clínica de cada mensaje. El servidor solo tiene el correo de la plataforma (Messaging:Email:*) y el
+// modo "log" de desarrollo (D10), en el que ningún mensaje sale de verdad. La tarea en segundo plano envía las
+// pendientes, crea los recordatorios y sincroniza las plantillas de WhatsApp una vez al día, clínica por clínica.
 var messagingSettings = new MessagingSettings(builder.Configuration);
 messagingSettings.Validate();
 builder.Services.AddSingleton(messagingSettings);
-switch (messagingSettings.Email.Provider)
+if (messagingSettings.Email.Provider == EmailSettings.Log) builder.Services.AddSingleton<IMessageChannel, LogEmailChannel>();
+else builder.Services.AddSingleton<IMessageChannel, EmailChannel>();
+if (messagingSettings.WhatsApp.IsLog) builder.Services.AddSingleton<IMessageChannel, LogWhatsAppChannel>();
+else builder.Services.AddSingleton<IMessageChannel, WhatsAppChannel>();
+
+// MC-04 D8: las llaves que cifran los secretos de cada clínica. En producción, en una carpeta del servidor incluida en
+// los respaldos (DataProtection:KeysPath). Si se pierden, hay que volver a cargar los secretos.
+var dataProtection = builder.Services.AddDataProtection().SetApplicationName("ClinicApp");
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
 {
-    case EmailSettings.Smtp:
-        builder.Services.AddSingleton<IMessageChannel, EmailChannel>();
-        break;
-    case EmailSettings.Log:
-        builder.Services.AddSingleton<IMessageChannel, LogEmailChannel>();
-        break;
+    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 }
-switch (messagingSettings.WhatsApp.Provider)
-{
-    case WhatsAppSettings.Cloud:
-        builder.Services.AddSingleton<IMessageChannel, WhatsAppChannel>();
-        break;
-    case WhatsAppSettings.Log:
-        builder.Services.AddSingleton<IMessageChannel, LogWhatsAppChannel>();
-        break;
-}
+builder.Services.AddSingleton<SecretProtector>();
+builder.Services.AddScoped<ChannelSettingsProvider>();
 // API Cloud de Meta: tiempo máximo 15 s por petición (MSG-03).
 builder.Services.AddHttpClient(WhatsAppClient.HttpClientName, client =>
 {
@@ -161,7 +159,6 @@ builder.Services.AddHttpClient(WhatsAppClient.HttpClientName, client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 builder.Services.AddSingleton<WhatsAppClient>();
-builder.Services.AddSingleton<WhatsAppWebhookState>();
 builder.Services.AddScoped<WhatsAppTemplateSync>();
 builder.Services.AddScoped<WhatsAppWebhookHandler>();
 builder.Services.AddScoped<MessagingService>();
@@ -243,6 +240,7 @@ app.MapControllers();
 await app.SeedInstitutionAsync();
 await app.SeedUsersAsync();
 await app.SeedCatalogsAsync();
+await app.ImportChannelSettingsAsync(); // MC-04 D7: el WhatsApp del .env, una sola vez, a la clínica existente
 
 app.Run();
 

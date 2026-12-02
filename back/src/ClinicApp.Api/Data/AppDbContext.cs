@@ -100,6 +100,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext?
     public DbSet<MessageVariable> MessageVariables => Set<MessageVariable>();
     public DbSet<MessageTemplateVariable> MessageTemplateVariables => Set<MessageTemplateVariable>();
     public DbSet<MessageContingencyRule> MessageContingencyRules => Set<MessageContingencyRule>();
+    public DbSet<InstitutionEmailSettings> InstitutionEmailSettings => Set<InstitutionEmailSettings>();
+    public DbSet<InstitutionWhatsAppSettings> InstitutionWhatsAppSettings => Set<InstitutionWhatsAppSettings>();
 
     // finance
     public DbSet<FinancialPayment> FinancialPayments => Set<FinancialPayment>();

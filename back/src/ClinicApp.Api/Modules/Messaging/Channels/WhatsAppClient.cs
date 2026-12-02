@@ -22,10 +22,10 @@ public sealed class WhatsAppApiException(string message, string? code, HttpStatu
 
 /// <summary>
 /// Cliente de la API Cloud de Meta (MSG-03, § 4.2): enviar una plantilla, leer el estado de las plantillas y los datos
-/// del número. Usa el cliente HTTP con nombre <see cref="HttpClientName"/> (tiempo máximo 15 s); las pruebas le
-/// cambian el manejador por uno falso.
+/// del número, siempre con la cuenta de una clínica (MC-04). Usa el cliente HTTP con nombre <see cref="HttpClientName"/>
+/// (tiempo máximo 15 s); las pruebas le cambian el manejador por uno falso.
 /// </summary>
-public sealed class WhatsAppClient(IHttpClientFactory httpClients, MessagingSettings settings, TimeProvider time)
+public sealed class WhatsAppClient(IHttpClientFactory httpClients, TimeProvider time)
 {
     public const string HttpClientName = "whatsapp";
 
@@ -36,15 +36,15 @@ public sealed class WhatsAppClient(IHttpClientFactory httpClients, MessagingSett
     private const string InvalidTokenCode = "190";
 
     private static readonly TimeSpan PhoneInfoLifetime = TimeSpan.FromMinutes(10);
-    private (WhatsAppPhoneInfo Info, DateTimeOffset Expires)? _phoneInfo;
 
-    private WhatsAppSettings WhatsApp => settings.WhatsApp;
+    /// <summary>Los datos de cada número, 10 minutos (MC-04: por número, no uno solo para el servidor).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (WhatsAppPhoneInfo Info, DateTimeOffset Expires)> _phoneInfo = new();
 
     /// <summary>
     /// Envía la plantilla <paramref name="name"/> a <paramref name="to"/> (<c>+593…</c>) con los parámetros en orden.
     /// Devuelve el <c>wamid</c>. Si no se puede, lanza <see cref="ChannelException"/>, que dice si se reintenta (W5).
     /// </summary>
-    public async Task<string> SendTemplateAsync(string to, string name, string language, IReadOnlyList<string> parameters, CancellationToken cancellationToken)
+    public async Task<string> SendTemplateAsync(WhatsAppAccount account, string to, string name, string language, IReadOnlyList<string> parameters, CancellationToken cancellationToken)
     {
         var template = new JsonObject { ["name"] = name, ["language"] = new JsonObject { ["code"] = language } };
         if (parameters.Count > 0)
@@ -65,7 +65,7 @@ public sealed class WhatsAppClient(IHttpClientFactory httpClients, MessagingSett
 
         try
         {
-            var response = await SendAsync(HttpMethod.Post, $"{WhatsApp.PhoneNumberId}/messages", body, cancellationToken);
+            var response = await SendAsync(account, HttpMethod.Post, $"{account.PhoneNumberId}/messages", body, cancellationToken);
             return response["messages"]?[0]?["id"]?.GetValue<string>()
                 ?? throw new WhatsAppApiException("Meta no devolvió el id del mensaje.", null, HttpStatusCode.OK);
         }
@@ -76,10 +76,10 @@ public sealed class WhatsAppClient(IHttpClientFactory httpClients, MessagingSett
     }
 
     /// <summary>Las plantillas con ese nombre en la cuenta de WhatsApp Business (una por idioma).</summary>
-    public async Task<List<WhatsAppTemplateInfo>> GetTemplatesAsync(string name, CancellationToken cancellationToken)
+    public async Task<List<WhatsAppTemplateInfo>> GetTemplatesAsync(WhatsAppAccount account, string name, CancellationToken cancellationToken)
     {
-        var response = await SendAsync(HttpMethod.Get,
-            $"{WhatsApp.BusinessAccountId}/message_templates?name={Uri.EscapeDataString(name)}&fields=name,language,status,rejected_reason,components",
+        var response = await SendAsync(account, HttpMethod.Get,
+            $"{account.BusinessAccountId}/message_templates?name={Uri.EscapeDataString(name)}&fields=name,language,status,rejected_reason,components",
             null, cancellationToken);
         return (response["data"] as JsonArray ?? [])
             .OfType<JsonObject>()
@@ -94,12 +94,14 @@ public sealed class WhatsAppClient(IHttpClientFactory httpClients, MessagingSett
     }
 
     /// <summary>El número, el nombre verificado y la calidad. Se guarda 10 minutos (W, § 4.2).</summary>
-    public async Task<WhatsAppPhoneInfo> GetPhoneInfoAsync(CancellationToken cancellationToken)
+    /// <remarks>Con <paramref name="fresh"/>, sin la copia guardada: para comprobar una cuenta antes de guardarla.</remarks>
+    public async Task<WhatsAppPhoneInfo> GetPhoneInfoAsync(WhatsAppAccount account, CancellationToken cancellationToken, bool fresh = false)
     {
-        if (_phoneInfo is { } cached && cached.Expires > time.GetUtcNow()) return cached.Info;
-        var response = await SendAsync(HttpMethod.Get, $"{WhatsApp.PhoneNumberId}?fields=display_phone_number,verified_name,quality_rating", null, cancellationToken);
+        var key = $"{account.PhoneNumberId}:{account.AccessToken.GetHashCode()}";
+        if (!fresh && _phoneInfo.TryGetValue(key, out var cached) && cached.Expires > time.GetUtcNow()) return cached.Info;
+        var response = await SendAsync(account, HttpMethod.Get, $"{account.PhoneNumberId}?fields=display_phone_number,verified_name,quality_rating", null, cancellationToken);
         var info = new WhatsAppPhoneInfo(Text(response["display_phone_number"]), Text(response["verified_name"]), Text(response["quality_rating"]));
-        _phoneInfo = (info, time.GetUtcNow().Add(PhoneInfoLifetime));
+        _phoneInfo[key] = (info, time.GetUtcNow().Add(PhoneInfoLifetime));
         return info;
     }
 
@@ -111,10 +113,10 @@ public sealed class WhatsAppClient(IHttpClientFactory httpClients, MessagingSett
         || exception.Status is HttpStatusCode.TooManyRequests or HttpStatusCode.Unauthorized
         || (exception.Code is { } code && (RateLimitCodes.Contains(code) || code == InvalidTokenCode));
 
-    private async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken cancellationToken)
+    private async Task<JsonNode> SendAsync(WhatsAppAccount account, HttpMethod method, string path, JsonNode? body, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, $"{WhatsApp.ApiVersion}/{path}");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", WhatsApp.AccessToken);
+        using var request = new HttpRequestMessage(method, $"{account.ApiVersion}/{path}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", account.AccessToken);
         if (body is not null) request.Content = JsonContent.Create(body);
 
         HttpResponseMessage response;

@@ -10,8 +10,10 @@
 # construye la imagen, aplica las migraciones pendientes (servicio "migrate") y levanta la API.
 # Detalle en documentacion/proceso-despliegue-prod.md.
 #
-# Los datos se guardan en los volúmenes "clinicapp-pgdata" (base) y "clinicapp-attachments" (adjuntos de la
-# historia clínica) y sobreviven a "stop" y "down". Solo "docker compose down -v" los borra.
+# Los datos se guardan en los volúmenes "clinicapp-pgdata" (base), "clinicapp-attachments" (adjuntos de la
+# historia clínica) y "clinicapp-keys" (las llaves que cifran los secretos de la mensajería de cada clínica, MC-04), y
+# sobreviven a "stop" y "down". Solo "docker compose down -v" los borra. Los tres van en los respaldos: sin las llaves,
+# cada clínica tiene que volver a cargar su contraseña SMTP y sus datos de WhatsApp.
 #
 # Las variables se leen de back/.env (copiar .env.example). Los valores por defecto son solo para desarrollo
 # local; en el servidor se usan otros. La configuración que no es secreta ni cambia por entorno (vida de los
@@ -101,9 +103,13 @@ services:
       Seed__InstitutionSlug: ${SEED_INSTITUTION_SLUG:-}
       Seed__InstitutionTimeZone: ${SEED_INSTITUTION_TIME_ZONE:-America/Guayaquil}
       Attachments__RootPath: /app/data/attachments
-      # Servicio de mensajería, canal de correo (documentacion/proceso-despliegue-prod.md § 3.3). EMAIL_PROVIDER vacío = apagado: no se
-      # registran avisos a pacientes y los correos del personal no salen (el admin copia el enlace). Con "smtp", la API
-      # no arranca si falta el host, el remitente, el usuario o la contraseña.
+      # MC-04 D8: las llaves que cifran los secretos de la mensajería de cada clínica (volumen clinicapp-keys).
+      DataProtection__KeysPath: /app/data/keys
+      # Correo de la PLATAFORMA (documentacion/proceso-despliegue-prod.md § 3.3): los correos al personal (invitación,
+      # recuperación de contraseña) y los avisos de las clínicas que eligen "correo de la plataforma" (MC-04 D4, D5).
+      # El correo y el WhatsApp propios de cada clínica se configuran en la app (Administración). EMAIL_PROVIDER vacío =
+      # sin correo de la plataforma. Con "smtp", la API no arranca si falta el host, el remitente, el usuario o la
+      # contraseña.
       Messaging__Email__Provider: ${EMAIL_PROVIDER:-}
       Messaging__Email__Host: ${SMTP_HOST:-}
       Messaging__Email__Port: ${SMTP_PORT:-587}
@@ -111,9 +117,10 @@ services:
       Messaging__Email__Password: ${SMTP_PASSWORD:-}
       Messaging__Email__FromAddress: ${EMAIL_FROM_ADDRESS:-}
       Messaging__Email__FromName: ${EMAIL_FROM_NAME:-}
-      # Canal de WhatsApp (API Cloud de Meta, MSG-03). WHATSAPP_PROVIDER vacío = apagado: los avisos a pacientes salen
-      # por correo. Con "cloud", la API no arranca si falta la versión, los ids, el token, el secreto de la app o el
-      # token de verificación del webhook.
+      # WhatsApp (API Cloud de Meta). Desde MC-04 cada clínica carga el suyo en la app. Aquí quedan la versión de la
+      # Graph API por defecto y, OBSOLETO, el WhatsApp de antes: al arrancar se copia una vez a la clínica existente (D7)
+      # y la URL del webhook sin clave sigue funcionando mientras estén el secreto y el token de verificación. Después de
+      # cambiar la URL en Meta por la de la clínica, se pueden borrar los WHATSAPP_* (salvo la versión).
       Messaging__WhatsApp__Provider: ${WHATSAPP_PROVIDER:-}
       Messaging__WhatsApp__ApiVersion: ${WHATSAPP_API_VERSION:-v25.0}
       Messaging__WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
@@ -131,6 +138,7 @@ services:
       - "127.0.0.1:${API_PORT:-5000}:8080"
     volumes:
       - clinicapp-attachments:/app/data/attachments
+      - clinicapp-keys:/app/data/keys
     networks:
       - backend
     depends_on:
@@ -151,3 +159,4 @@ networks:
 volumes:
   clinicapp-pgdata:
   clinicapp-attachments:
+  clinicapp-keys:

@@ -146,20 +146,19 @@ public class MessagingRulesTests
 
     // ───────────── Correo ─────────────
 
-    private static EmailSettings Email(params (string Key, string Value)[] values) =>
-        new(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(entry => $"Email:{entry.Key}", entry => (string?)entry.Value)).Build().GetSection("Email"));
+    private static EmailSender Sender(string fromName = "", string? replyTo = null) =>
+        new("smtp.sonrisas.ec", 587, "usuario", "clave", "no-responder@sonrisas.ec", fromName, replyTo);
 
     [Fact]
     public void El_correo_lleva_remitente_destinatario_asunto_texto_y_html()
     {
-        var settings = Email(("Provider", "smtp"), ("FromAddress", "no-responder@sonrisas.ec"), ("FromName", ""));
         var message = new OutboundMessage
         {
             Recipient = "ana@correo.com", Subject = "Restablecer tu contraseña",
             Message = "Hola, Ana:\n\nAbre este enlace:\nhttps://clinica.ec/restablecer-contrasena?token=abc&x=1",
         };
 
-        var email = EmailComposer.Build(message, new SendContext("Sonrisas <Quito>"), settings);
+        var email = EmailComposer.Build(message, new SendContext("Sonrisas <Quito>"), Sender());
 
         var from = Assert.Single(email.From.Mailboxes);
         Assert.Equal("no-responder@sonrisas.ec", from.Address);
@@ -171,15 +170,27 @@ public class MessagingRulesTests
         Assert.Contains("https://clinica.ec/restablecer-contrasena?token=abc&x=1", email.TextBody);
         Assert.Contains("Sonrisas &lt;Quito&gt;", email.HtmlBody); // el nombre va escapado
         Assert.Contains("<a href=\"https://clinica.ec/restablecer-contrasena?token=abc&amp;x=1\">", email.HtmlBody);
+        Assert.Empty(email.ReplyTo);
+    }
+
+    /// <summary>MC-04 D5: con el correo de la plataforma, el remitente lleva el nombre de la clínica y responde a ella.</summary>
+    [Fact]
+    public void El_correo_de_la_plataforma_responde_a_la_clinica()
+    {
+        var message = new OutboundMessage { Recipient = "ana@correo.com", Subject = "Tu cita", Message = "Hola" };
+
+        var email = EmailComposer.Build(message, new SendContext("Sonrisas"), Sender("Clínica Sonrisas", "recepcion@sonrisas.ec"));
+
+        Assert.Equal("Clínica Sonrisas", Assert.Single(email.From.Mailboxes).Name);
+        Assert.Equal("recepcion@sonrisas.ec", Assert.Single(email.ReplyTo.Mailboxes).Address);
     }
 
     [Fact]
     public void Una_direccion_invalida_es_un_error_definitivo()
     {
-        var settings = Email(("Provider", "smtp"), ("FromAddress", "no-responder@sonrisas.ec"));
         var message = new OutboundMessage { Recipient = "no es un correo", Message = "Hola" };
 
-        var error = Assert.Throws<ChannelException>(() => EmailComposer.Build(message, new SendContext("Sonrisas"), settings));
+        var error = Assert.Throws<ChannelException>(() => EmailComposer.Build(message, new SendContext("Sonrisas"), Sender()));
         Assert.False(error.Retryable);
     }
 
@@ -204,12 +215,15 @@ public class MessagingRulesTests
         Assert.Throws<InvalidOperationException>(Settings(("Email:Provider", "fax")).Validate);
 
     [Fact]
-    public void Sin_proveedor_no_hay_mensajes_a_pacientes_y_se_reintenta_dos_veces()
+    public void Sin_configurar_no_hay_correo_de_la_plataforma_y_se_reintenta_dos_veces()
     {
         var settings = Settings();
         settings.Validate();
 
-        Assert.False(settings.PatientMessagingEnabled);
+        Assert.False(settings.Email.Enabled);
+        Assert.False(settings.WhatsApp.IsLog);
+        Assert.False(settings.WhatsApp.HasLegacyAccount);
+        Assert.Equal(WhatsAppSettings.DefaultApiVersion, settings.WhatsApp.ApiVersion);
         Assert.Equal(3, settings.MaxAttempts);
         Assert.Equal([1, 5], settings.RetryDelaysMinutes);
         Assert.True(settings.RunDispatcher);

@@ -187,20 +187,32 @@ public class ContingencyTests(ApiFactory api)
     [Fact]
     public async Task Con_whatsapp_apagado_el_correo_es_el_canal_principal_sin_regla()
     {
-        // La API de las pruebas tiene WhatsApp encendido: aquí el servicio se arma con la configuración de MSG-01.
+        // MC-04 D6: la clínica de las pruebas tiene WhatsApp; aquí se apaga un momento (las pruebas de la colección
+        // corren de a una) y se vuelve a encender.
         var booking = await api.BookAsync();
-        var settings = new MessagingSettings(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Messaging:Email:Provider"] = "log" }).Build());
+        await SetClinicWhatsAppAsync(active: false);
+        try
+        {
+            await using var scope = api.Db();
+            var appointment = await scope.Context.Appointments.AsNoTracking().SingleAsync(entry => entry.Id == booking.Appointment.Id());
+            var service = scope.Services.GetRequiredService<IMessagingService>();
+
+            var message = await service.EnqueueAsync(new AppointmentMessageRequest(MessageTypes.Recordatorio, appointment), CancellationToken.None);
+
+            Assert.NotNull(message);
+            Assert.Equal(MessageChannels.Email, message.Channel);
+            Assert.Null(message.ContingencyRuleId);
+            scope.Context.ChangeTracker.Clear(); // no se guarda
+        }
+        finally
+        {
+            await SetClinicWhatsAppAsync(active: true);
+        }
+    }
+
+    private async Task SetClinicWhatsAppAsync(bool active)
+    {
         await using var scope = api.Db();
-        var appointment = await scope.Context.Appointments.AsNoTracking().SingleAsync(entry => entry.Id == booking.Appointment.Id());
-        var service = new MessagingService(scope.Context, api.Clock, settings,
-            api.Services.GetRequiredService<MessageDispatcher>(), NullLogger<MessagingService>.Instance);
-
-        var message = await service.EnqueueAsync(new AppointmentMessageRequest(MessageTypes.Recordatorio, appointment), CancellationToken.None);
-
-        Assert.NotNull(message);
-        Assert.Equal(MessageChannels.Email, message.Channel);
-        Assert.Null(message.ContingencyRuleId);
-        scope.Context.ChangeTracker.Clear(); // no se guarda
+        await scope.Context.InstitutionWhatsAppSettings.ExecuteUpdateAsync(set => set.SetProperty(entry => entry.Active, active));
     }
 }

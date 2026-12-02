@@ -1,9 +1,18 @@
 namespace ClinicApp.Api.Modules.Messaging;
 
 /// <summary>
-/// Configuración del servicio de mensajería (<c>Messaging:*</c>). Los secretos llegan por variables de entorno:
-/// <c>Messaging__Email__Username</c> y <c>Messaging__Email__Password</c> (SMTP), y
-/// <c>Messaging__WhatsApp__AccessToken</c>, <c>AppSecret</c> y <c>VerifyToken</c> (Meta).
+/// Configuración del servicio de mensajería del <b>servidor</b> (<c>Messaging:*</c>). Desde MC-04, el WhatsApp y el
+/// correo a los pacientes son de cada clínica (en la base, <see cref="ChannelSettingsProvider"/>); aquí queda:
+/// <list type="bullet">
+/// <item>el despachador y los reintentos;</item>
+/// <item>el <b>correo de la plataforma</b> (<c>Messaging:Email:*</c>), para el personal (D4) y las clínicas que lo eligen (D5);</item>
+/// <item>el modo <c>log</c> de desarrollo (D10): con él, ningún mensaje sale de verdad, de ninguna clínica;</item>
+/// <item>la versión de la Graph API y el idioma por defecto;</item>
+/// <item>el WhatsApp de antes de MC-04 (<c>Messaging:WhatsApp:PhoneNumberId</c>, <c>AccessToken</c>…): solo para
+/// copiarlo una vez a la clínica existente (D7) y para la URL del webhook sin clave.</item>
+/// </list>
+/// Los secretos llegan por variables de entorno: <c>Messaging__Email__Username</c> y <c>Messaging__Email__Password</c>
+/// (SMTP de la plataforma).
 /// </summary>
 public sealed class MessagingSettings
 {
@@ -37,12 +46,6 @@ public sealed class MessagingSettings
     public EmailSettings Email { get; }
 
     public WhatsAppSettings WhatsApp { get; }
-
-    /// <summary>
-    /// Hay algún canal para los pacientes. Sin ninguno <b>no se registran</b> sus mensajes, para no mostrar
-    /// "cliente notificado" cuando nadie le envió nada.
-    /// </summary>
-    public bool PatientMessagingEnabled => Email.Enabled || WhatsApp.Enabled;
 
     /// <summary>
     /// Falla al arrancar si un canal tiene un proveedor desconocido o le falta un dato obligatorio, con el nombre del
@@ -99,19 +102,22 @@ public sealed class EmailSettings
 }
 
 /// <summary>
-/// WhatsApp por la API Cloud de Meta (MSG-03, W1). <c>Provider</c>: <c>""</c> (apagado: los pacientes reciben
-/// correo, como en MSG-01), <c>log</c> (desarrollo: escribe en el log) o <c>cloud</c>.
+/// WhatsApp por la API Cloud de Meta (MSG-03, W1). Desde MC-04, <c>Provider</c> es el modo del servidor: <c>log</c>
+/// (desarrollo: ningún WhatsApp sale, de ninguna clínica) o cualquier otro valor (<c>cloud</c> o vacío): cada clínica
+/// envía con su propia cuenta si la configuró. Los demás datos solo se usan para la copia única de D7 y para la URL del
+/// webhook sin clave.
 /// </summary>
 public sealed class WhatsAppSettings
 {
     public const string Log = "log";
     public const string Cloud = "cloud";
     public const string DefaultGraphUrl = "https://graph.facebook.com/";
+    public const string DefaultApiVersion = "v25.0";
 
     public WhatsAppSettings(IConfigurationSection section)
     {
         Provider = section["Provider"]?.Trim().ToLowerInvariant() ?? "";
-        ApiVersion = section["ApiVersion"]?.Trim() ?? "";
+        ApiVersion = section["ApiVersion"]?.Trim() is { Length: > 0 } version ? version : DefaultApiVersion;
         PhoneNumberId = section["PhoneNumberId"]?.Trim() ?? "";
         BusinessAccountId = section["BusinessAccountId"]?.Trim() ?? "";
         AccessToken = section["AccessToken"]?.Trim() ?? "";
@@ -123,7 +129,7 @@ public sealed class WhatsAppSettings
 
     public string Provider { get; }
 
-    /// <summary>Versión de la Graph API (<c>v25.0</c>): va en la configuración, no en el código.</summary>
+    /// <summary>Versión de la Graph API por defecto para las clínicas (<c>v25.0</c>): va en la configuración.</summary>
     public string ApiVersion { get; }
     public string PhoneNumberId { get; }
     public string BusinessAccountId { get; }
@@ -143,22 +149,15 @@ public sealed class WhatsAppSettings
     /// <summary>Dirección de la Graph API (las pruebas no la cambian: usan un cliente HTTP falso).</summary>
     public string GraphUrl { get; }
 
-    public bool Enabled => Provider.Length > 0;
+    /// <summary>Modo de desarrollo (D10): ningún WhatsApp sale de verdad.</summary>
+    public bool IsLog => Provider == Log;
+
+    /// <summary>Hay un WhatsApp de antes de MC-04 para copiar a la clínica existente (D7).</summary>
+    public bool HasLegacyAccount => PhoneNumberId.Length > 0 && BusinessAccountId.Length > 0 && AccessToken.Length > 0;
 
     public void Validate()
     {
         if (Provider is not ("" or Log or Cloud))
             throw new InvalidOperationException($"Messaging:WhatsApp:Provider \"{Provider}\" no existe. Valores: vacío, \"log\" o \"cloud\".");
-        if (Provider != Cloud) return;
-
-        var missing = new List<string>();
-        if (ApiVersion.Length == 0) missing.Add("Messaging:WhatsApp:ApiVersion");
-        if (PhoneNumberId.Length == 0) missing.Add("Messaging:WhatsApp:PhoneNumberId");
-        if (BusinessAccountId.Length == 0) missing.Add("Messaging:WhatsApp:BusinessAccountId");
-        if (AccessToken.Length == 0) missing.Add("Messaging:WhatsApp:AccessToken (WHATSAPP_ACCESS_TOKEN)");
-        if (AppSecret.Length == 0) missing.Add("Messaging:WhatsApp:AppSecret (WHATSAPP_APP_SECRET)");
-        if (VerifyToken.Length == 0) missing.Add("Messaging:WhatsApp:VerifyToken (WHATSAPP_VERIFY_TOKEN)");
-        if (missing.Count > 0)
-            throw new InvalidOperationException($"WhatsApp está configurado con \"cloud\", pero falta: {string.Join(", ", missing)}.");
     }
 }

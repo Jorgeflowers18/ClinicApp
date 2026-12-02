@@ -12,8 +12,11 @@ public interface IMessageChannel
     Task<ChannelResult> SendAsync(OutboundMessage message, SendContext context, CancellationToken cancellationToken);
 }
 
-/// <summary>Datos comunes a todos los mensajes de una vuelta del despachador.</summary>
-public sealed record SendContext(string ClinicName);
+/// <summary>
+/// La clínica del mensaje y con qué se envía (MC-04): <paramref name="Email"/>, el correo (de la clínica o de la
+/// plataforma); <paramref name="WhatsApp"/>, su cuenta de Meta. Sin el del canal, el envío falla sin reintentos.
+/// </summary>
+public sealed record SendContext(string ClinicName, EmailSender? Email = null, WhatsAppAccount? WhatsApp = null);
 
 /// <summary>Lo que devuelve el proveedor al aceptar el mensaje.</summary>
 public sealed record ChannelResult(string? ProviderMessageId);

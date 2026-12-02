@@ -40,21 +40,26 @@ public record MessagingTestResultDto(string? ProviderMessageId);
 [Route("api/messaging")]
 public class MessagingStatusController(
     AppDbContext db, MessagingSettings settings, IEnumerable<IMessageChannel> channels, ClinicClock clock,
-    WhatsAppClient whatsAppClient, WhatsAppWebhookState webhook, ILogger<MessagingStatusController> logger) : ControllerBase
+    WhatsAppClient whatsAppClient, ChannelSettingsProvider channelSettings, ILogger<MessagingStatusController> logger) : ControllerBase
 {
     /// <summary>GET /api/messaging/status → estado de cada canal: configurado, último envío, último error y pendientes.</summary>
     [HttpGet("status")]
     [RequireModule(AccessModules.Mensajeria)]
     public async Task<MessagingStatusDto> Status(CancellationToken cancellationToken)
     {
-        var email = await ChannelStatusAsync(MessageChannels.Email, settings.Email.Provider, settings.Email.Enabled ? settings.Email.FromAddress : null, cancellationToken);
-        var whatsAppChannel = await ChannelStatusAsync(MessageChannels.WhatsApp, settings.WhatsApp.Provider, null, cancellationToken);
+        // MC-04: los canales de la clínica de la sesión. El proveedor: "log" (D10), "smtp" o "cloud", o vacío sin configurar.
+        var clinic = await channelSettings.GetAsync(cancellationToken);
+        var emailProvider = clinic.PatientEmail is null ? "" : settings.Email.Provider == EmailSettings.Log ? EmailSettings.Log : EmailSettings.Smtp;
+        var whatsAppProvider = clinic.WhatsApp is null ? "" : settings.WhatsApp.IsLog ? WhatsAppSettings.Log : WhatsAppSettings.Cloud;
+        var email = await ChannelStatusAsync(MessageChannels.Email, emailProvider, clinic.PatientEmail?.FromAddress, cancellationToken);
+        var whatsAppChannel = await ChannelStatusAsync(MessageChannels.WhatsApp, whatsAppProvider, null, cancellationToken);
+        var lastWebhookAt = await db.Set<InstitutionWhatsAppSettings>().AsNoTracking().Select(entry => entry.LastWebhookAt).FirstOrDefaultAsync(cancellationToken);
         WhatsAppPhoneInfo? phone = null;
-        if (settings.WhatsApp.Provider == WhatsAppSettings.Cloud)
+        if (whatsAppProvider == WhatsAppSettings.Cloud)
         {
             try
             {
-                phone = await whatsAppClient.GetPhoneInfoAsync(cancellationToken);
+                phone = await whatsAppClient.GetPhoneInfoAsync(clinic.WhatsApp!, cancellationToken);
             }
             catch (WhatsAppApiException exception)
             {
@@ -62,7 +67,7 @@ public class MessagingStatusController(
             }
         }
         var whatsApp = new WhatsAppStatusDto(whatsAppChannel.Enabled, whatsAppChannel.Provider, phone?.DisplayPhoneNumber, phone?.VerifiedName,
-            phone?.QualityRating, whatsAppChannel.LastSentAt, whatsAppChannel.LastError, whatsAppChannel.LastErrorAt, webhook.LastEventAt, whatsAppChannel.Pending);
+            phone?.QualityRating, whatsAppChannel.LastSentAt, whatsAppChannel.LastError, whatsAppChannel.LastErrorAt, lastWebhookAt, whatsAppChannel.Pending);
         return new MessagingStatusDto(email, whatsApp);
     }
 
@@ -85,11 +90,14 @@ public class MessagingStatusController(
             return this.ValidationError(ModelState);
         }
 
+        // MC-04: se prueba el canal de la clínica de la sesión.
+        var clinicChannels = await channelSettings.GetAsync(cancellationToken);
         var channel = channels.FirstOrDefault(entry => entry.Channel == request.Channel);
-        if (channel is null)
+        var configured = request.Channel == MessageChannels.Email ? clinicChannels.PatientEmail is not null : clinicChannels.WhatsApp is not null;
+        if (channel is null || !configured)
         {
             var name = request.Channel == MessageChannels.Email ? "El correo" : "WhatsApp";
-            return this.FieldConflict("channel", $"{name} no está configurado en el servidor.");
+            return this.FieldConflict("channel", $"{name} no está configurado en esta clínica.");
         }
 
         if (request.Channel == MessageChannels.Email && !new EmailAddressAttribute().IsValid(to))
@@ -98,8 +106,8 @@ public class MessagingStatusController(
             return this.ValidationError(ModelState);
         }
 
-        var clinic = await db.Institutions.AsNoTracking().Where(entry => entry.Id == db.CurrentInstitutionId)
-            .Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken) ?? "ClinicApp";
+        var clinic = clinicChannels.ClinicName;
+        var context = new SendContext(clinic, clinicChannels.PatientEmail, clinicChannels.WhatsApp);
 
         if (request.Channel == MessageChannels.WhatsApp)
         {
@@ -117,7 +125,7 @@ public class MessagingStatusController(
             examples[TemplateRenderer.ClinicName] = clinic;
             var whatsAppMessage = await messaging.WhatsAppMessageAsync(template, examples, phone, cancellationToken);
             whatsAppMessage.Id = Guid.CreateVersion7();
-            return await SendTestAsync(channel, whatsAppMessage, clinic, cancellationToken);
+            return await SendTestAsync(channel, whatsAppMessage, context, cancellationToken);
         }
 
         var now = clock.ToLocal(clock.UtcNow);
@@ -130,14 +138,14 @@ public class MessagingStatusController(
             Message = $"Este es un mensaje de prueba enviado desde ClinicApp el {TemplateRenderer.FormatDate(now)} a las {TemplateRenderer.FormatTime(now)}. Si lo recibiste, el canal está bien configurado.",
         };
 
-        return await SendTestAsync(channel, message, clinic, cancellationToken);
+        return await SendTestAsync(channel, message, context, cancellationToken);
     }
 
-    private async Task<ActionResult<MessagingTestResultDto>> SendTestAsync(IMessageChannel channel, OutboundMessage message, string clinic, CancellationToken cancellationToken)
+    private async Task<ActionResult<MessagingTestResultDto>> SendTestAsync(IMessageChannel channel, OutboundMessage message, SendContext context, CancellationToken cancellationToken)
     {
         try
         {
-            var result = await channel.SendAsync(message, new SendContext(clinic), cancellationToken);
+            var result = await channel.SendAsync(message, context, cancellationToken);
             return new MessagingTestResultDto(result.ProviderMessageId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

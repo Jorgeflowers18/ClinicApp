@@ -1,7 +1,7 @@
 namespace ClinicApp.Api.Modules.Messaging.Channels;
 
 /// <summary>
-/// WhatsApp por la API Cloud de Meta (<c>Messaging:WhatsApp:Provider = cloud</c>). Envía la plantilla aprobada con
+/// WhatsApp por la API Cloud de Meta, con la cuenta de la clínica del mensaje (MC-04). Envía la plantilla aprobada con
 /// los parámetros del mensaje; los errores los clasifica <see cref="WhatsAppClient"/> (MSG-03, W5).
 /// </summary>
 public sealed class WhatsAppChannel(WhatsAppClient client, MessagingSettings settings) : IMessageChannel
@@ -13,7 +13,9 @@ public sealed class WhatsAppChannel(WhatsAppClient client, MessagingSettings set
         if (string.IsNullOrEmpty(message.ProviderTemplateName))
             throw new ChannelException("El mensaje no tiene plantilla de WhatsApp.", retryable: false, "template");
 
-        var id = await client.SendTemplateAsync(message.Recipient, message.ProviderTemplateName,
+        var account = context.WhatsApp
+            ?? throw new ChannelException("WhatsApp no está configurado en esta clínica.", retryable: false, "channel");
+        var id = await client.SendTemplateAsync(account, message.Recipient, message.ProviderTemplateName,
             message.ProviderTemplateLanguage ?? settings.WhatsApp.Language, message.Parameters ?? [], cancellationToken);
         return new ChannelResult(id);
     }

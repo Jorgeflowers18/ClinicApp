@@ -98,12 +98,14 @@ public class MessageDispatcher(
                 await using var scope = scopes.CreateAsyncScope();
                 scope.ServiceProvider.GetRequiredService<Common.Tenancy.TenantContext>().Use(institutionId);
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                // MC-04: cada clínica con sus canales.
+                var clinic = await scope.ServiceProvider.GetRequiredService<ChannelSettingsProvider>().GetAsync(cancellationToken);
 
-                if (settings.PatientMessagingEnabled)
+                if (clinic.PatientMessagingEnabled)
                 {
                     await CreateRemindersAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
                 }
-                sent += await SendPendingAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), cancellationToken);
+                sent += await SendPendingAsync(db, scope.ServiceProvider.GetRequiredService<IMessagingService>(), clinic, cancellationToken);
             }
             return sent;
         }
@@ -124,7 +126,8 @@ public class MessageDispatcher(
     /// <summary>W3: una vez al día trae de Meta el estado y el texto de las plantillas de WhatsApp.</summary>
     private async Task SyncTemplatesIfDueAsync(CancellationToken cancellationToken)
     {
-        if (settings.WhatsApp.Provider != WhatsAppSettings.Cloud || UtcNow - _lastTemplateSync < TemplateSyncInterval) return;
+        // En el modo log (D10) no hay nada que consultar; las clínicas sin WhatsApp se saltan en SyncAsync.
+        if (settings.WhatsApp.IsLog || UtcNow - _lastTemplateSync < TemplateSyncInterval) return;
         _lastTemplateSync = UtcNow;
         try
         {
@@ -181,12 +184,11 @@ public class MessageDispatcher(
         }
     }
 
-    private async Task<int> SendPendingAsync(AppDbContext db, IMessagingService messaging, CancellationToken cancellationToken)
+    private async Task<int> SendPendingAsync(AppDbContext db, IMessagingService messaging, ClinicChannels clinic, CancellationToken cancellationToken)
     {
-        var context = new SendContext(
-            await db.Institutions.AsNoTracking().Where(entry => entry.Id == db.CurrentInstitutionId)
-                .Select(entry => entry.Name).Where(name => name != "").FirstOrDefaultAsync(cancellationToken)
-            ?? "ClinicApp");
+        // A los pacientes, con los canales de la clínica; al personal, con el correo de la plataforma (MC-04 D4).
+        var patients = new SendContext(clinic.ClinicName, clinic.PatientEmail, clinic.WhatsApp);
+        var staff = new SendContext(clinic.ClinicName, clinic.PlatformEmail);
 
         var sent = 0;
         for (var processed = 0; processed < BatchSize; processed++)
@@ -206,7 +208,7 @@ public class MessageDispatcher(
                 .FirstOrDefaultAsync(cancellationToken);
             if (message is null) break;
 
-            if (await SendAsync(message, context, now, cancellationToken)) sent++;
+            if (await SendAsync(message, message.UserId is null ? patients : staff, now, cancellationToken)) sent++;
             // MSG-03, W7: un WhatsApp que falló del todo sale por correo, si hay regla (la copia queda pendiente y se
             // envía en esta misma vuelta).
             if (message.Status == MessageStatuses.Fallida) await messaging.EnqueueFallbackAsync(message, cancellationToken);

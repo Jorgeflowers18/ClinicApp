@@ -47,18 +47,16 @@ public class PhoneNumbersTests
         new(new ConfigurationBuilder().AddInMemoryCollection(values.ToDictionary(entry => $"WhatsApp:{entry.Key}", entry => (string?)entry.Value)).Build().GetSection("WhatsApp"));
 
     [Fact]
-    public void Cloud_sin_el_secreto_de_la_app_no_arranca_y_dice_que_falta()
+    public void Cloud_sin_datos_arranca_y_los_del_servidor_solo_se_copian()
     {
-        var settings = WhatsApp(("Provider", "cloud"), ("ApiVersion", "v23.0"), ("PhoneNumberId", "1"), ("BusinessAccountId", "2"),
-            ("AccessToken", "t"), ("VerifyToken", "v"));
-
-        var error = Assert.Throws<InvalidOperationException>(settings.Validate);
-        Assert.Contains("AppSecret (WHATSAPP_APP_SECRET)", error.Message);
-        Assert.DoesNotContain("AccessToken", error.Message);
+        // MC-04: los datos de WhatsApp son de cada clínica; el servidor arranca sin ellos.
+        WhatsApp(("Provider", "cloud")).Validate();
         Assert.Throws<InvalidOperationException>(WhatsApp(("Provider", "twilio")).Validate);
         WhatsApp(("Provider", "log")).Validate();
+        Assert.True(WhatsApp(("Provider", "log")).IsLog);
         Assert.Equal("es", WhatsApp().Language);
-        Assert.False(WhatsApp().Enabled);
+        Assert.False(WhatsApp().HasLegacyAccount);
+        Assert.True(WhatsApp(("PhoneNumberId", "1"), ("BusinessAccountId", "2"), ("AccessToken", "t")).HasLegacyAccount);
     }
 
     [Theory]

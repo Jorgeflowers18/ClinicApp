@@ -143,12 +143,13 @@ public static class WhatsAppKit
     };
 
     /// <summary>POST al webhook, firmado con el secreto de las pruebas (o con <paramref name="secret"/>).</summary>
-    public static async Task<HttpResponseMessage> PostWebhookAsync(this ApiFactory api, JsonNode body, string? secret = null)
+    public static async Task<HttpResponseMessage> PostWebhookAsync(this ApiFactory api, JsonNode body, string? secret = null, string? key = null)
     {
         var bytes = Encoding.UTF8.GetBytes(body.ToJsonString());
         using var content = new ByteArrayContent(bytes);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/messaging/webhooks/whatsapp") { Content = content };
+        // MC-04 D3: con clave, el webhook de una clínica.
+        using var request = new HttpRequestMessage(HttpMethod.Post, key is null ? "/api/messaging/webhooks/whatsapp" : $"/api/messaging/webhooks/whatsapp/{key}") { Content = content };
         request.Headers.Add(WhatsAppSignature.Header, WhatsAppSignature.Sign(bytes, secret ?? ApiFactory.WhatsAppAppSecret));
         return await api.Anonymous().SendAsync(request);
     }

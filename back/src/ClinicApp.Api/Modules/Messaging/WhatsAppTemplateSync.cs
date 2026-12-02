@@ -19,7 +19,8 @@ namespace ClinicApp.Api.Modules.Messaging;
 /// </list>
 /// Con <c>log</c> (desarrollo) no consulta a Meta: da por aprobada cada plantilla que tiene nombre, con su texto actual.
 /// </summary>
-public sealed partial class WhatsAppTemplateSync(AppDbContext db, WhatsAppClient client, MessagingSettings settings, ClinicClock clock, ILogger<WhatsAppTemplateSync> logger)
+public sealed partial class WhatsAppTemplateSync(
+    AppDbContext db, WhatsAppClient client, MessagingSettings settings, ChannelSettingsProvider channelSettings, ClinicClock clock, ILogger<WhatsAppTemplateSync> logger)
 {
     [GeneratedRegex(@"\{\{(\d+)\}\}")]
     private static partial Regex Placeholder();
@@ -36,6 +37,9 @@ public sealed partial class WhatsAppTemplateSync(AppDbContext db, WhatsAppClient
         var templates = await db.MessageTemplates.Include(template => template.Variables)
             .Where(template => template.Channel == MessageChannels.WhatsApp).ToListAsync(cancellationToken);
         var now = clock.UtcNow;
+        // MC-04: la cuenta de WhatsApp (WABA) de la clínica. Sin ella, no hay nada que consultar.
+        var account = (await channelSettings.GetAsync(cancellationToken)).WhatsApp;
+        if (account is null && !settings.WhatsApp.IsLog) return templates;
 
         foreach (var template in templates)
         {
@@ -44,13 +48,13 @@ public sealed partial class WhatsAppTemplateSync(AppDbContext db, WhatsAppClient
             {
                 Apply(template, ProviderStatuses.SinConfigurar, "Falta el nombre de la plantilla en Meta.", null);
             }
-            else if (settings.WhatsApp.Provider == WhatsAppSettings.Log)
+            else if (settings.WhatsApp.IsLog)
             {
                 Apply(template, ProviderStatuses.Aprobada, null, template.Body);
             }
             else
             {
-                var found = (await client.GetTemplatesAsync(template.ProviderTemplateName, cancellationToken))
+                var found = (await client.GetTemplatesAsync(account!, template.ProviderTemplateName, cancellationToken))
                     .FirstOrDefault(entry => entry.Name == template.ProviderTemplateName && string.Equals(entry.Language, language, StringComparison.OrdinalIgnoreCase));
                 if (found is null)
                 {

@@ -8,8 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace ClinicApp.Api.Modules.Institution;
 
 /// <summary>
-/// Crea una clínica con todo lo que necesita para empezar (MC-01 D6): su sede principal, los roles de sistema y las
-/// plantillas de mensajes con sus variables. Es lo que las migraciones sembraron para la primera clínica.
+/// Crea una clínica con todo lo que necesita para empezar (MC-01 D6): su sede principal, los roles de sistema, las
+/// plantillas de mensajes con sus variables y su correo con el de la plataforma (MC-04; sin WhatsApp). Es lo que las
+/// migraciones sembraron para la primera clínica.
 /// <para>Deja la clínica nueva fijada en <see cref="TenantContext"/>: lo que se guarde después en el mismo scope es suyo.</para>
 /// </summary>
 public static class InstitutionProvisioning
@@ -42,6 +43,7 @@ public static class InstitutionProvisioning
         tenant.Use(institution.Id);
 
         db.InstitutionBranches.Add(new InstitutionBranch { Id = Guid.CreateVersion7(), Position = 0, Name = "Sede principal", IsMain = true });
+        db.InstitutionEmailSettings.Add(new InstitutionEmailSettings { InstitutionId = institution.Id, Mode = EmailModes.Plataforma, UpdatedAt = now });
 
         foreach (var (builtin, roleName, description) in SystemRoles)
         {

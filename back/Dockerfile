@@ -41,7 +41,7 @@ COPY --from=build /out/api ./
 
 # Carpeta de los adjuntos (Attachments__RootPath). Se crea con el usuario de la app como dueño: así el volumen
 # que se monta encima hereda los permisos y la API puede escribir sin correr como root.
-RUN mkdir -p /app/data/attachments && chown -R "$APP_UID" /app/data
+RUN mkdir -p /app/data/attachments /app/data/keys && chown -R "$APP_UID" /app/data
 
 USER $APP_UID
 ENV ASPNETCORE_HTTP_PORTS=8080

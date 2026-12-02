@@ -36,14 +36,6 @@ public static class WhatsAppSignature
 }
 
 /// <summary>Cuándo llegó el último evento del webhook, para <c>GET /messaging/status</c>. En memoria del proceso.</summary>
-public sealed class WhatsAppWebhookState
-{
-    private long _lastTicks;
-
-    public DateTime? LastEventAt => Interlocked.Read(ref _lastTicks) is var ticks and > 0 ? new DateTime(ticks, DateTimeKind.Utc) : null;
-
-    public void Touch(DateTime utcNow) => Interlocked.Exchange(ref _lastTicks, utcNow.Ticks);
-}
 
 /// <summary>
 /// Aplica los estados que manda Meta (MSG-03, W10): <c>delivered</c> y <c>read</c> solo avanzan
@@ -57,7 +49,11 @@ public sealed class WhatsAppWebhookHandler(
     private sealed record StatusEvent(string Id, string Status, DateTime At, string? ErrorCode, string? Error);
 
     /// <summary>Devuelve cuántos mensajes cambiaron.</summary>
-    public async Task<int> HandleAsync(byte[] body, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Con <paramref name="institutionId"/> (el webhook de una clínica, MC-04 D3), solo cambia los mensajes de esa
+    /// clínica: la firma es suya, y no puede tocar los de otra.
+    /// </remarks>
+    public async Task<int> HandleAsync(byte[] body, CancellationToken cancellationToken, Guid? institutionId = null)
     {
         var (events, incoming) = Parse(body);
         if (incoming > 0) logger.LogInformation("El webhook de WhatsApp trajo {Count} mensaje(s) de pacientes; se ignoran (MSG-03, W12).", incoming);
@@ -66,7 +62,8 @@ public sealed class WhatsAppWebhookHandler(
         // Sin sesión: se busca el mensaje en todas las clínicas, a propósito (MC-01 D10), y cada uno se trata con su clínica.
         var ids = events.Select(entry => entry.Id).Distinct().ToList();
         var messages = await db.OutboundMessages.IgnoreQueryFilters()
-            .Where(message => message.Channel == MessageChannels.WhatsApp && message.ProviderMessageId != null && ids.Contains(message.ProviderMessageId))
+            .Where(message => message.Channel == MessageChannels.WhatsApp && message.ProviderMessageId != null && ids.Contains(message.ProviderMessageId)
+                && (institutionId == null || message.InstitutionId == institutionId))
             .ToDictionaryAsync(message => message.ProviderMessageId!, cancellationToken);
 
         var changed = 0;

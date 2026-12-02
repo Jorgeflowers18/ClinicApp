@@ -22,6 +22,9 @@ public sealed class FakeMetaHandler : HttpMessageHandler
 
     public ConcurrentQueue<Request> Requests { get; } = new();
 
+    /// <summary>Tokens que Meta rechaza (error 190), para probar que se comprueba la cuenta antes de guardarla (MC-04).</summary>
+    public ConcurrentDictionary<string, bool> InvalidTokens { get; } = new();
+
     /// <summary>Plantillas que "existen" en Meta, por nombre: <c>{ name, language, status, rejected_reason, components }</c>.</summary>
     public ConcurrentDictionary<string, JsonObject> Templates { get; } = new();
 
@@ -61,6 +64,8 @@ public sealed class FakeMetaHandler : HttpMessageHandler
         var body = string.IsNullOrEmpty(text) ? null : JsonNode.Parse(text);
         var uri = request.RequestUri!;
         Requests.Enqueue(new Request(request.Method, uri.AbsolutePath, uri.Query, request.Headers.Authorization?.ToString(), body));
+        if (request.Headers.Authorization?.Parameter is { } token && InvalidTokens.ContainsKey(token))
+            return Error(HttpStatusCode.Unauthorized, 190, "Invalid OAuth access token");
 
         if (request.Method == HttpMethod.Post && uri.AbsolutePath.EndsWith("/messages"))
         {

@@ -2243,6 +2243,168 @@ namespace ClinicApp.Api.Data.Migrations
                     b.ToTable("suppliers", (string)null);
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", b =>
+                {
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("FromAddress")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasDefaultValue("")
+                        .HasColumnName("from_address");
+
+                    b.Property<string>("FromName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasDefaultValue("")
+                        .HasColumnName("from_name");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("plataforma")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("ReplyTo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasDefaultValue("")
+                        .HasColumnName("reply_to");
+
+                    b.Property<string>("SmtpHost")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("smtp_host");
+
+                    b.Property<string>("SmtpPasswordProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("smtp_password_protected");
+
+                    b.Property<int>("SmtpPort")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(587)
+                        .HasColumnName("smtp_port");
+
+                    b.Property<string>("SmtpUsername")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("smtp_username");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("InstitutionId")
+                        .HasName("pk_institution_email_settings");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_institution_email_settings_updated_by_user_id");
+
+                    b.ToTable("institution_email_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_institution_email_settings_mode", "mode IN ('plataforma', 'smtp', 'apagado')");
+
+                            t.HasCheckConstraint("ck_institution_email_settings_port", "smtp_port BETWEEN 1 AND 65535");
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionWhatsAppSettings", b =>
+                {
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("AccessTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("access_token_protected");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("ApiVersion")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("api_version");
+
+                    b.Property<string>("AppSecretProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("app_secret_protected");
+
+                    b.Property<string>("BusinessAccountId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("business_account_id");
+
+                    b.Property<DateTime?>("LastWebhookAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_webhook_at");
+
+                    b.Property<string>("PhoneNumberId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("phone_number_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<string>("VerifyTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("verify_token_protected");
+
+                    b.Property<string>("WebhookKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("webhook_key");
+
+                    b.HasKey("InstitutionId")
+                        .HasName("pk_institution_whatsapp_settings");
+
+                    b.HasIndex("PhoneNumberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_institution_whatsapp_settings_phone_number_id")
+                        .HasFilter("phone_number_id <> ''");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_institution_whatsapp_settings_updated_by_user_id");
+
+                    b.HasIndex("WebhookKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_institution_whatsapp_settings_webhook_key");
+
+                    b.ToTable("institution_whatsapp_settings", (string)null);
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageChannel", b =>
                 {
                     b.Property<string>("Code")
@@ -4837,6 +4999,38 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_suppliers_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithOne()
+                        .HasForeignKey("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", "InstitutionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_institution_email_settings_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_institution_email_settings_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionWhatsAppSettings", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithOne()
+                        .HasForeignKey("ClinicApp.Api.Modules.Messaging.InstitutionWhatsAppSettings", "InstitutionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_institution_whatsapp_settings_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_institution_whatsapp_settings_users_updated_by_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", b =>

@@ -56,7 +56,7 @@ public class MessageTemplateRequest
 /// </summary>
 [ApiController]
 [Route("api/messaging/templates")]
-public partial class MessageTemplatesController(AppDbContext db, ClinicClock clock, MessagingSettings settings) : ControllerBase
+public partial class MessageTemplatesController(AppDbContext db, ClinicClock clock) : ControllerBase
 {
     public const int SubjectMin = 3, SubjectMax = 150, BodyMin = 10, BodyMax = 2000;
 
@@ -131,9 +131,12 @@ public partial class MessageTemplatesController(AppDbContext db, ClinicClock clo
     /// </summary>
     [HttpPost("whatsapp/sync")]
     [RequireModule(AccessModules.Administracion)]
-    public async Task<ActionResult<MessageTemplatesDto>> SyncWhatsApp([FromServices] WhatsAppTemplateSync sync, CancellationToken cancellationToken)
+    public async Task<ActionResult<MessageTemplatesDto>> SyncWhatsApp(
+        [FromServices] WhatsAppTemplateSync sync, [FromServices] ChannelSettingsProvider channelSettings, CancellationToken cancellationToken)
     {
-        if (!settings.WhatsApp.Enabled) return Problem(statusCode: StatusCodes.Status409Conflict, title: "WhatsApp no está configurado en el servidor.");
+        // MC-04: el WhatsApp de la clínica.
+        if ((await channelSettings.GetAsync(cancellationToken)).WhatsApp is null)
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "WhatsApp no está configurado en esta clínica.");
         try
         {
             await sync.SyncAsync(cancellationToken);

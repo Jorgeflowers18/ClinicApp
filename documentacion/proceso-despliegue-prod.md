@@ -125,58 +125,66 @@ echo "VITE_API_BASE_URL=/api" > .env.production.local
 ### 3.3 Servicio de mensajería (correo y WhatsApp): se configura aparte
 
 > [!NOTE]
-> **Este bloque es independiente del resto del despliegue.** La app se levanta y funciona sin él: con las variables de mensajería vacías, la API arranca, pero **no envía ningún mensaje**:
+> **Este bloque es independiente del resto del despliegue.** La app se levanta y funciona sin él: sin correo de la plataforma y sin que ninguna clínica configure lo suyo, la API arranca, pero **no envía ningún mensaje**:
 > - no se registran avisos de citas a pacientes;
 > - los correos de contraseña no salen, y el administrador copia el enlace a mano.
->
-> Se puede configurar después del primer despliegue, cuando la clínica tenga sus cuentas. Las variables van en el mismo `back/.env` de § 3.1 y se aplican con `docker compose up -d`. Si falta un dato obligatorio, la API no arranca y `docker compose logs api` dice cuál.
+
+Desde MC-04 hay dos niveles (`back/docs/multiclinica/MC-04-mensajeria-por-clinica.md`):
+- **El servidor** (este `back/.env`): el **correo de la plataforma** y las **llaves** que cifran los secretos de las clínicas.
+- **Cada clínica**, desde la app (**Administración → Mensajería**, módulo Administración): su **WhatsApp** y su **correo** (el de la plataforma o su propio SMTP). Los secretos (clave SMTP, token de Meta, clave secreta de la app, token del webhook) se guardan **cifrados** en la base y la app nunca los vuelve a mostrar: para cambiar uno, se escribe de nuevo.
+
+> [!IMPORTANT]
+> **Mientras el front no tenga esa pantalla** (plan 15 del front), una clínica configura lo suyo con la API, con la sesión de su administrador:
+> `GET /api/messaging/settings`, `PUT /api/messaging/settings/email`, `PUT /api/messaging/settings/whatsapp` y `POST /api/messaging/settings/whatsapp/verify-token` (`back/docs/endpoints-api.md` § 12).
 
 **Cómo elige el canal la app:**
 - **Avisos de citas a pacientes** (confirmación, recordatorio, cambio de horario y cancelación), solo si el paciente tiene "Notificaciones habilitadas":
-  - salen por **WhatsApp** si el paciente tiene celular y la plantilla de WhatsApp de ese aviso está aprobada por Meta y activa;
-  - si no se puede (teléfono fijo o vacío, plantilla sin aprobar, o WhatsApp falla del todo), salen por **correo**, si el paciente tiene correo.
-- **Correos al personal** (recuperación de contraseña e invitación): **solo por correo**.
-- **Con un solo canal configurado**, se usa ese. **Sin ninguno**, no se envía nada.
+  - salen por el **WhatsApp de la clínica** si la clínica lo tiene activo, el paciente tiene celular y la plantilla de WhatsApp de ese aviso está aprobada por Meta y activa;
+  - si no se puede (teléfono fijo o vacío, plantilla sin aprobar, o WhatsApp falla del todo), salen por el **correo de la clínica**, si el paciente tiene correo.
+- **Correos al personal** (recuperación de contraseña e invitación): **siempre con el correo de la plataforma**, porque salen antes de elegir clínica.
+- **Una clínica sin ningún canal** (WhatsApp apagado y correo "apagado", o "correo de la plataforma" sin que el servidor lo tenga) no envía nada a sus pacientes.
 
-**Lo que tiene que conseguir la clínica:**
+**Lo que tiene que conseguir cada clínica:**
 
 | Para | Qué |
 |---|---|
-| Correo | Un proveedor de correo con SMTP (Brevo, Amazon SES, Google Workspace, Zoho…). Un remitente de un dominio de la clínica (`no-responder@clinica.midominio.com`). Acceso al DNS de ese dominio. |
+| Correo propio (opcional) | Un proveedor de correo con SMTP (Brevo, Amazon SES, Google Workspace, Zoho…), un remitente de un dominio de la clínica y acceso a su DNS. **Sin esto**, la clínica usa el correo de la plataforma: sale con su nombre y "Responder a" su correo. |
 | WhatsApp | Una cuenta comercial de Meta (portfolio comercial) **verificada** a nombre de la clínica, con un **método de pago** (cada plantilla entregada se cobra con la tarifa de Meta para Ecuador, categoría Utilidad). Un **número dedicado** (ver el paso 3 de WhatsApp). Una URL de **política de privacidad** de la clínica, que Meta exige para publicar la app. |
-| Las dos | Confirmar con su asesor legal que la ficha de registro del paciente incluye el consentimiento para recibir avisos por WhatsApp o correo (Meta lo exige, y aplica la Ley Orgánica de Protección de Datos Personales). La app guarda la fecha en que se marca "Notificaciones habilitadas". |
+| Los dos | Confirmar con su asesor legal que la ficha de registro del paciente incluye el consentimiento para recibir avisos por WhatsApp o correo (Meta lo exige, y aplica la Ley Orgánica de Protección de Datos Personales). La app guarda la fecha en que se marca "Notificaciones habilitadas". |
 
-#### Correo
+#### Las llaves del cifrado (servidor)
+
+La API guarda sus llaves en el volumen `clinicapp-keys` (`DataProtection__KeysPath`, ya configurado en `docker-compose.yml`). No hay que hacer nada más que **incluirlo en los respaldos** (§ 8). **Si se pierden las llaves, cada clínica tiene que volver a cargar su clave SMTP y sus datos de WhatsApp.**
+
+#### Correo de la plataforma (servidor)
 
 | Variable | Qué poner | Cómo obtenerlo |
 |---|---|---|
-| `EMAIL_PROVIDER` | `smtp`. Vacío: no sale ningún correo. | — |
+| `EMAIL_PROVIDER` | `smtp`. Vacío: sin correo de la plataforma. | — |
 | `SMTP_HOST`, `SMTP_PORT` | Los del proveedor, por ejemplo `smtp-relay.brevo.com` y `587`. Con `465` usa TLS directo y con cualquier otro, STARTTLS. | Panel del proveedor |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | Usuario y clave SMTP. **Secretos.** | Panel del proveedor |
-| `EMAIL_FROM_ADDRESS` | El remitente: `no-responder@clinica.midominio.com`. | — |
-| `EMAIL_FROM_NAME` | Opcional. Sin él, el nombre de la clínica. | — |
+| `EMAIL_FROM_ADDRESS` | El remitente de la plataforma: `no-responder@midominio.com`. | — |
+| `EMAIL_FROM_NAME` | Opcional. Sin él, el nombre de la clínica de cada mensaje. | — |
 
-Para que los correos no caigan en spam, en el DNS del dominio del remitente van los registros que indica el proveedor:
+Para que los correos no caigan en spam, en el DNS del dominio del remitente van los registros que indica el proveedor (lo mismo para el SMTP propio de una clínica, en el dominio de la clínica):
 - **SPF** (`TXT` en el dominio): autoriza al proveedor a enviar en nombre del dominio;
 - **DKIM** (`TXT` o `CNAME` que da el proveedor): firma los correos;
-- **DMARC** (`TXT` en `_dmarc.<dominio>`): para empezar, `v=DMARC1; p=none; rua=mailto:<correo de la clínica>`.
+- **DMARC** (`TXT` en `_dmarc.<dominio>`): para empezar, `v=DMARC1; p=none; rua=mailto:<correo>`.
+
+**El correo de cada clínica**, en la app: "Correo de la plataforma" (por defecto), "SMTP propio" (servidor, puerto, usuario, clave y remitente) o "Apagado". Con el de la plataforma, se puede poner el nombre del remitente y el "Responder a" (sin él, el correo del perfil de la clínica).
 
 **Comprobar**, después de `docker compose up -d`:
-1. Como admin, abrir **Mensajería → Estado del servicio**: el correo debe figurar "Activo", con el remitente.
+1. Como admin de la clínica, abrir **Mensajería → Estado del servicio**: el correo debe figurar "Activo", con el remitente.
 2. **Enviar prueba** a un correo propio. Si el proveedor la rechaza, el error aparece ahí mismo.
 3. Revisar que llegó a la bandeja de entrada y no a spam.
 
-#### WhatsApp (API Cloud de Meta)
+#### WhatsApp de cada clínica (API Cloud de Meta)
 
-| Variable | Qué poner | Cómo obtenerlo |
-|---|---|---|
-| `WHATSAPP_PROVIDER` | `cloud`. Vacío: WhatsApp apagado; los avisos salen por correo. | — |
-| `WHATSAPP_API_VERSION` | La versión vigente de la Graph API (la app trae `v25.0`). | Changelog de la Graph API en developers.facebook.com |
-| `WHATSAPP_PHONE_NUMBER_ID` | Id del número (no el número). | Paso 3 |
-| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Id de la cuenta de WhatsApp Business (WABA). | Paso 3 |
-| `WHATSAPP_ACCESS_TOKEN` | Token de un usuario del sistema, sin vencimiento. **Secreto.** | Paso 4 |
-| `WHATSAPP_APP_SECRET` | Clave secreta de la app: valida la firma del webhook. **Secreto.** | Paso 5 |
-| `WHATSAPP_VERIFY_TOKEN` | Texto que inventamos; se pega también en Meta. **Secreto.** | `openssl rand -hex 24` |
+El servidor ya no lleva los datos de WhatsApp. Solo, opcional, `WHATSAPP_API_VERSION`: la versión de la Graph API por defecto para las clínicas (la app trae `v25.0`; cada clínica puede poner otra).
+
+**Un servidor que ya tenía WhatsApp antes de MC-04:** al arrancar la versión nueva, los `WHATSAPP_*` del `.env` se copian **una sola vez**, cifrados, a la clínica existente (la de `SEED_INSTITUTION_SLUG`, o la primera), activos si `WHATSAPP_PROVIDER` era `cloud`. El log lo avisa. La URL del webhook de antes (sin clave) sigue funcionando mientras estén `WHATSAPP_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN`. Después:
+1. en Meta, cambiar la URL de devolución por la de la clínica (paso 7), con su token de verificación (la app genera uno nuevo con "Nuevo token de verificación");
+2. borrar los `WHATSAPP_*` del `.env` (salvo la versión, si se usa) y aplicar con `docker compose up -d`.
 
 **En Meta** (business.facebook.com y developers.facebook.com, con una cuenta administradora del portfolio de la clínica):
 
@@ -197,13 +205,13 @@ Para que los correos no caigan en spam, en el DNS del dominio del remitente van 
 
    El token temporal de la pantalla "Configuración de la API" vence en 24 h: no sirve.
 5. **Clave secreta de la app:** *Configuración de la app → Básica → Clave secreta de la app → Mostrar*.
-6. **Variables:** completar las siete de la tabla en `back/.env` y aplicar con `docker compose up -d`. La API tiene que estar arriba con `WHATSAPP_VERIFY_TOKEN` antes del paso 7.
+6. **En la app:** cargar los datos de los pasos 3 a 5 en **Administración → Mensajería → WhatsApp** (o con la API, ver abajo) y guardar. Antes de guardar, la app consulta el número en Meta: si el token no sirve, lo dice y no guarda. La primera vez muestra **la URL del webhook de la clínica y su token de verificación**, una sola vez: copiarlos.
 7. **Webhook:**
-   - en *WhatsApp → Configuración*, poner la URL de devolución `https://clinica.midominio.com/api/messaging/webhooks/whatsapp` y el mismo `WHATSAPP_VERIFY_TOKEN`, y pulsar **Verificar y guardar**;
+   - en *WhatsApp → Configuración*, poner la URL de devolución **de la clínica** (`https://clinica.midominio.com/api/messaging/webhooks/whatsapp/<clave>`) y su token de verificación, y pulsar **Verificar y guardar**. Si se perdió el token, la app genera otro ("Nuevo token de verificación");
    - en "Campos del webhook", **suscribir `messages`**;
    - suscribir la app a la cuenta de WhatsApp desde el servidor (cambiando los dos valores):
      ```bash
-     curl -X POST "https://graph.facebook.com/v25.0/<WHATSAPP_BUSINESS_ACCOUNT_ID>/subscribed_apps" -H "Authorization: Bearer <WHATSAPP_ACCESS_TOKEN>"
+     curl -X POST "https://graph.facebook.com/v25.0/<WABA_DE_LA_CLINICA>/subscribed_apps" -H "Authorization: Bearer <TOKEN_DE_LA_CLINICA>"
      # {"success":true}
      ```
 
@@ -223,7 +231,7 @@ Para que los correos no caigan en spam, en el DNS del dominio del remitente van 
 3. La app vuelve a sincronizar sola una vez al día. Si Meta rechaza o pausa una plantilla, aparece en el centro de alertas, y ese aviso sale por correo mientras tanto.
 
 **Comprobar:**
-1. **Mensajería → Estado del servicio**: WhatsApp "Activo", con el número, el nombre verificado y la calidad.
+1. **Mensajería → Estado del servicio**: WhatsApp "Activo", con el número, el nombre verificado y la calidad de **esa clínica**.
 2. **Enviar prueba** a un celular propio. Envía el recordatorio aprobado con datos de ejemplo, y se cobra.
 3. Cuando llega, el "Último evento de Meta" se actualiza. Si no cambia, revisar los pasos 7 y 8.
 
@@ -319,7 +327,7 @@ certbot agrega el bloque `listen 443 ssl` y renueva el certificado solo (`system
 
 ## 8. Respaldos (obligatorios: son historias clínicas)
 
-Se respaldan **la base y los adjuntos**, todos los días. Crear `/usr/local/bin/clinicapp-backup.sh`:
+Se respaldan **la base, los adjuntos y las llaves del cifrado** (MC-04), todos los días. Crear `/usr/local/bin/clinicapp-backup.sh`:
 
 ```bash
 #!/bin/sh
@@ -330,6 +338,8 @@ mkdir -p "$DEST"
 docker exec clinicapp-db pg_dump -U clinicapp -Fc clinicapp > "$DEST/db-$DAY.dump"
 docker run --rm -v clinicapp_clinicapp-attachments:/data:ro -v "$DEST":/backup alpine \
   tar czf "/backup/adjuntos-$DAY.tar.gz" -C /data .
+docker run --rm -v clinicapp_clinicapp-keys:/data:ro -v "$DEST":/backup alpine \
+  tar czf "/backup/llaves-$DAY.tar.gz" -C /data .
 find "$DEST" -type f -mtime +14 -delete     # conserva 14 días
 ```
 
@@ -348,6 +358,8 @@ docker compose stop api
 docker exec -i clinicapp-db pg_restore -U clinicapp -d clinicapp --clean --if-exists < /var/backups/clinicapp/db-AAAA-MM-DD.dump
 docker run --rm -v clinicapp_clinicapp-attachments:/data -v /var/backups/clinicapp:/backup alpine \
   sh -c "rm -rf /data/* && tar xzf /backup/adjuntos-AAAA-MM-DD.tar.gz -C /data"
+docker run --rm -v clinicapp_clinicapp-keys:/data -v /var/backups/clinicapp:/backup alpine \
+  sh -c "rm -rf /data/* && tar xzf /backup/llaves-AAAA-MM-DD.tar.gz -C /data"
 docker compose up -d
 ```
 
@@ -396,4 +408,5 @@ ls -lh /var/backups/clinicapp | tail -4                     # respaldos de los �
 - [ ] HTTPS con redirección desde http (certbot `--redirect`).
 - [ ] Respaldos diarios funcionando **y copiados fuera del Droplet**. Probar una restauración al menos una vez.
 - [ ] SSH solo con llave: `PasswordAuthentication no` en `/etc/ssh/sshd_config`.
-- [ ] WhatsApp: token de un **usuario del sistema** (no el temporal), y `WHATSAPP_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` solo en `back/.env`.
+- [ ] WhatsApp de cada clínica: token de un **usuario del sistema** (no el temporal), cargado en la app (queda cifrado). Sin `WHATSAPP_*` viejos en `back/.env` después de cambiar la URL del webhook en Meta (§ 3.3).
+- [ ] El volumen `clinicapp-keys` (las llaves del cifrado) está en los respaldos (§ 8).

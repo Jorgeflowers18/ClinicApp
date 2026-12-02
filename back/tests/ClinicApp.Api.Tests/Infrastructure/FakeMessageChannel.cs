@@ -24,10 +24,14 @@ public sealed class FakeMessageChannel : IMessageChannel
 
     public int SentCount(Guid messageId) => Sent.Count(message => message.Id == messageId);
 
+    /// <summary>Con qué se envió cada mensaje (MC-04: el correo de la clínica o el de la plataforma).</summary>
+    public ConcurrentDictionary<Guid, SendContext> Contexts { get; } = new();
+
     public Task<ChannelResult> SendAsync(OutboundMessage message, SendContext context, CancellationToken cancellationToken)
     {
         if (_failures.TryGetValue(message.Recipient, out var exception)) throw exception;
         Sent.Enqueue(message);
+        Contexts[message.Id] = context;
         return Task.FromResult(new ChannelResult($"fake-{message.Id:N}"));
     }
 }

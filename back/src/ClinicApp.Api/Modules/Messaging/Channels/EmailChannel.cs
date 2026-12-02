@@ -9,10 +9,11 @@ using MimeKit.Utils;
 namespace ClinicApp.Api.Modules.Messaging.Channels;
 
 /// <summary>
-/// Correo por SMTP (MailKit): sirve con cualquier proveedor (Brevo, Amazon SES, Google Workspace, Zoho…).
+/// Correo por SMTP (MailKit): sirve con cualquier proveedor (Brevo, Amazon SES, Google Workspace, Zoho…). El SMTP y el
+/// remitente vienen en el mensaje (MC-04): los de la clínica o los de la plataforma.
 /// Puerto 465: TLS desde el inicio; cualquier otro (587): STARTTLS obligatorio.
 /// </summary>
-public sealed class EmailChannel(MessagingSettings settings) : IMessageChannel
+public sealed class EmailChannel : IMessageChannel
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
@@ -20,14 +21,16 @@ public sealed class EmailChannel(MessagingSettings settings) : IMessageChannel
 
     public async Task<ChannelResult> SendAsync(OutboundMessage message, SendContext context, CancellationToken cancellationToken)
     {
-        var email = EmailComposer.Build(message, context, settings.Email);
+        var sender = context.Email
+            ?? throw new ChannelException("El correo no está configurado en esta clínica.", retryable: false, "channel");
+        var email = EmailComposer.Build(message, context, sender);
 
         using var client = new SmtpClient { Timeout = (int)Timeout.TotalMilliseconds };
         try
         {
-            var security = settings.Email.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
-            await client.ConnectAsync(settings.Email.Host, settings.Email.Port, security, cancellationToken);
-            await client.AuthenticateAsync(settings.Email.Username, settings.Email.Password, cancellationToken);
+            var security = sender.Port == 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
+            await client.ConnectAsync(sender.Host, sender.Port, security, cancellationToken);
+            await client.AuthenticateAsync(sender.Username, sender.Password, cancellationToken);
             await client.SendAsync(email, cancellationToken);
             await client.DisconnectAsync(quit: true, cancellationToken);
         }
@@ -54,18 +57,20 @@ public static class EmailComposer
 
     private static readonly Regex Links = new(@"https?://[^\s<]+", RegexOptions.Compiled);
 
-    public static MimeMessage Build(OutboundMessage message, SendContext context, EmailSettings settings)
+    public static MimeMessage Build(OutboundMessage message, SendContext context, EmailSender sender)
     {
         if (!MailboxAddress.TryParse(message.Recipient, out var to))
             throw new ChannelException($"La dirección de correo «{message.Recipient}» no es válida.", retryable: false, "address");
 
-        var fromName = settings.FromName.Length > 0 ? settings.FromName : context.ClinicName;
+        var fromName = sender.FromName.Length > 0 ? sender.FromName : context.ClinicName;
         var email = new MimeMessage
         {
             Subject = message.Subject ?? context.ClinicName,
-            MessageId = MimeUtils.GenerateMessageId(DomainOf(settings.FromAddress)),
+            MessageId = MimeUtils.GenerateMessageId(DomainOf(sender.FromAddress)),
         };
-        email.From.Add(new MailboxAddress(fromName, settings.FromAddress));
+        email.From.Add(new MailboxAddress(fromName, sender.FromAddress));
+        // MC-04 D5: con el correo de la plataforma, la respuesta va a la clínica.
+        if (sender.ReplyTo is { } replyTo && MailboxAddress.TryParse(replyTo, out var replyAddress)) email.ReplyTo.Add(replyAddress);
         email.To.Add(to);
 
         var body = new BodyBuilder

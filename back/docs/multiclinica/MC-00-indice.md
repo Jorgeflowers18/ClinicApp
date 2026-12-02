@@ -14,8 +14,8 @@
 |---|---|---|---|
 | [MC-01](./MC-01-clinicas-y-aislamiento.md) ✅ | Clínicas, la ficha como vínculo persona–clínica, elegir la clínica al entrar y el aislamiento automático | ✅ Plan 13 (hecho y borrado): elegir y cambiar de clínica | — |
 | [MC-02](./MC-02-sedes-en-los-datos.md) ✅ | La sede en consultorios, citas, atenciones, stock, órdenes, esterilización y cobros | Se planifica al retomar MC-02 | MC-01 |
-| [MC-03](./MC-03-roles-y-alcance.md) ✅ | El alcance por sede, las historias y la agenda del médico, y el Jefe de inventario | Se planifica al retomar MC-03 | MC-01 (el filtro de sede, también MC-02) |
-| [MC-04](./MC-04-mensajeria-por-clinica.md) | Cada clínica con su WhatsApp y su correo | Se planifica al retomar MC-04 | MC-01 |
+| [MC-03](./MC-03-roles-y-alcance.md) ✅ | El alcance por sede, las historias y la agenda del médico, y el Jefe de inventario | Lo mínimo hecho; el resto en el plan 14 | MC-01 (el filtro de sede, también MC-02) |
+| [MC-04](./MC-04-mensajeria-por-clinica.md) ✅ | Cada clínica con su WhatsApp y su correo | Plan 15: la pantalla de configuración | MC-01 |
 
 Al terminar cada plan se hace su commit. Al terminar los cuatro, lo vigente pasa a `estructura-base.md` y `endpoints-api.md`, lo pendiente a `backlog.md`, y se borra esta carpeta.
 

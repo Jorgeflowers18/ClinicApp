@@ -1,9 +1,9 @@
 # MC-04: mensajería por clínica
 
 - **Responsable:** Jorge Flores
-- **Estado:** 📝 propuesta, pendiente de aprobación (2026-12-01). **No se implementa hasta que lo indiques.**
+- **Estado:** ✅ aprobado e implementado el 2026-12-01 (back), con los cambios de § 8.
 - **Depende de:** [MC-01](./MC-01-clinicas-y-aislamiento.md). Diseño general en [MC-00](./MC-00-indice.md) C16. Cómo funciona hoy el servicio: [`estructura-base.md`](../estructura-base.md) § 13 y [`endpoints-api.md`](../endpoints-api.md) § 12.
-- **Front:** una pantalla en Administración para configurar el correo y el WhatsApp de la clínica y probarlos. Su plan se escribe al retomar este.
+- **Front:** la pantalla de Administración para configurar el correo y el WhatsApp de la clínica queda en el plan 15 del front (`front/docs/planes-implementacion/15-mensajeria-por-clinica.md`). Mientras tanto, se configura con la API.
 - **Obligatorio antes de que una segunda clínica use la mensajería** (MC-01 D10).
 
 ## Objetivo
@@ -150,3 +150,23 @@ back/tests/ClinicApp.Api.Tests/Integration/MultiClinicMessagingTests.cs   ← do
 - Commit "mensajería por clínica (MC-04)", con el plan del front de la pantalla de configuración.
 - Actualizar `documentacion/proceso-despliegue-prod.md` § 3.3, que deja de tener los datos de cada clínica.
 - Marcar este plan como implementado y, con MC-01 a MC-03 hechos, cerrar la multi-clínica (MC-00 § Planes).
+
+## 8. Implementación
+
+**Commit:** "mensajería por clínica (MC-04)". Migración `MensajeriaPorClinica`.
+
+**Cambios respecto de lo aprobado:**
+- **El modo del servidor:** `Messaging:WhatsApp:Provider` ya no enciende ni apaga WhatsApp: `log` es el modo de desarrollo (D10) y cualquier otro valor (`cloud` o vacío) deja que cada clínica envíe con su cuenta. `Messaging:Email:Provider` es el correo de la plataforma (`smtp`, `log` o vacío). Los dos canales se registran siempre; cada mensaje lleva en `SendContext` el correo (`EmailSender`) y la cuenta de Meta (`WhatsAppAccount`) de su clínica, y sin el del canal falla sin reintentos. `ApiVersion` tiene `v25.0` por defecto; el servidor ya no exige los datos de WhatsApp para arrancar.
+- **`ChannelSettingsProvider`** lee la configuración de la clínica una vez por scope (una petición, o una vuelta del despachador por clínica), sin caché entre peticiones: es una lectura por clave primaria y así un cambio se aplica en el acto.
+- **D7, la copia del `.env`:** se copia a la clínica de `Seed:InstitutionSlug` (o la primera) solo si tienen `PhoneNumberId`, `BusinessAccountId` y `AccessToken`, y queda **activa solo si el servidor tenía WhatsApp encendido** (`cloud`, o `log` en desarrollo): con el proveedor vacío se copia apagada, para no empezar a enviar lo que antes no salía. La URL del webhook sin clave sigue validando con `AppSecret` y `VerifyToken` del `.env`, y registra el último evento en la clínica del número del `.env`.
+- **D3, la URL del webhook:** `GET /messaging/settings` la trae siempre (armada con el esquema y el host que llegan por nginx); el **token de verificación** solo en la respuesta del primer guardado y de `POST …/verify-token`.
+- **D8, las llaves:** en el contenedor, `/app/data/keys` (volumen `clinicapp-keys`), igual que los adjuntos, en lugar de `/var/lib/clinicapp/keys`. Sin `DataProtection:KeysPath` (desarrollo), la carpeta por defecto del usuario.
+- **El correo de la clínica:** "correo de la plataforma" no se puede elegir si el servidor no lo tiene (`400` en `mode`). Con el de la plataforma, el remitente es el del servidor con el nombre que elija la clínica (o su nombre) y "Responder a" el que elija (o el correo de su perfil).
+- **Un número en dos clínicas:** `409` en `phoneNumberId` (además del índice único).
+- **El estado (`GET /messaging/status`):** el proveedor de cada canal es el de la clínica: `log`, `smtp` o `cloud`, o vacío sin configurar. El "último evento de Meta" se guarda en `institution_whatsapp_settings.last_webhook_at` (ya no en la memoria del proceso).
+- **La sincronización de plantillas:** `POST /messaging/templates/whatsapp/sync` responde `409` "WhatsApp no está configurado en esta clínica"; la diaria se salta las clínicas sin WhatsApp.
+- **Desarrollo:** `appsettings.Development.json` trae una cuenta de prueba (ids numéricos y token `solo-desarrollo`) que la copia de D7 le da a la clínica de desarrollo; con `log` no sale nada.
+
+**Migración:** las dos tablas; cada clínica recibe su fila de correo en `plataforma`. Se comprobó en `clinicapp_migcheck` (copia de la base de desarrollo, borrada después): subir, bajar y volver a subir.
+
+**Pruebas:** back 606 (`MessagingSettingsTests` y `MultiClinicMessagingTests` nuevas, con `ClinicMessagingKit`; el canal de correo falso guarda con qué se envió cada mensaje y el Meta falso rechaza tokens a pedido; ajustadas la prueba de contingencia sin WhatsApp, las de la configuración y las del correo).
