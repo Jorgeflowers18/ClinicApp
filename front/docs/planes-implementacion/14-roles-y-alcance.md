@@ -2,7 +2,7 @@
 
 - **Responsable:** Jorge Flores
 - **Estado:** 📝 pendiente (2026-12-01).
-- **Depende de:** el plan 13 y [MC-03](../../../back/docs/multiclinica/MC-03-roles-y-alcance.md), ya implementado en el back.
+- **Depende de:** el plan 13 y MC-03, ya implementado en el back (`back/docs/estructura-base.md` § 3.1 y `back/docs/endpoints-api.md` § 1, Clínica y sede).
 
 ## Lo que ya está (commit de MC-03)
 

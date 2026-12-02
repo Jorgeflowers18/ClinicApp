@@ -22,6 +22,21 @@ La asignación de cada módulo a un responsable y el orden de trabajo están en 
 - [x] Paginación estándar donde el frontend la pide (`page`, `pageSize`, `search`) devolviendo `{ items, page, pageSize, totalItems, totalPages }`. Helper compartido: `Common/Paging.cs` (`PageQuery`, `PagedResult<T>`, `ToPagedResultAsync`).
 - [x] **Autorización por módulos en la API (ADM-03, 2026-11-28).** Cada endpoint declara el módulo que pide con `[RequireModule(...)]` (`Common/ModuleAuthorization.cs`, catálogo en `Modules/Auth/AccessModules.cs`), o `[AnyAuthenticated]` si basta la sesión. Los módulos de la cuenta salen de sus roles de acceso (`access_roles`) y viajan en el claim `modules` del token. Las restricciones finas por rol base siguen con `[Authorize(Roles = ...)]` de método (`Modules/Auth/Roles.cs`). La tabla completa está en `docs/endpoints-api.md` § Roles y módulos. Al agregar un endpoint, decide su módulo: `Unit/EndpointCoverageTests.cs` falla si no lo declara.
 
+## Multi-clínica (MC-01 a MC-04, 2026-12-01)
+
+Hecho en el back: varias clínicas aisladas, la sede en los datos, el alcance por sede, la historia y la agenda del médico, el Jefe de inventario y la mensajería de cada clínica. Cómo funciona: [`docs/estructura-base.md`](./docs/estructura-base.md) § 3.1 y [`docs/endpoints-api.md`](./docs/endpoints-api.md) § 1 (Clínica y sede). Lo que quedó para después:
+
+- [ ] **Front de las sedes (MC-02):** selector de sede en la agenda, el inventario (movimientos, mínimo por sede y stock de cada sede), las órdenes de compra, la esterilización y los cobros; consultorios por sede en Administración; filtro de sede en los reportes. Mientras tanto, el back usa la sede principal (o la primera del alcance).
+- [ ] **Front del alcance y del médico (MC-03):** [`front/docs/planes-implementacion/14-roles-y-alcance.md`](../front/docs/planes-implementacion/14-roles-y-alcance.md).
+- [ ] **Front de la mensajería de cada clínica (MC-04):** [`front/docs/planes-implementacion/15-mensajeria-por-clinica.md`](../front/docs/planes-implementacion/15-mensajeria-por-clinica.md). Mientras tanto, se configura con la API.
+- [ ] **El rol de plataforma** (el dueño de ClinicApp), con su pantalla para crear y desactivar clínicas. Hoy una clínica se crea con las variables `Seed__Institution*` al arrancar.
+- [ ] **El cobro a las clínicas por usar ClinicApp** (suscripción, suspender el acceso por falta de pago). Es distinto de los pagos de los pacientes.
+- [ ] **Transferencias de stock entre sedes.**
+- [ ] **"Mi agenda en todas mis clínicas":** una vista del médico solo con sus citas de todas sus clínicas (hora, clínica y nombre del paciente), sin las historias. Evitaría que tenga citas a la misma hora en dos clínicas.
+- [ ] **Una dirección web propia por clínica** (`slug`), con su logo en el login. Hoy, con varias clínicas, el login no muestra ninguna.
+- [ ] **WhatsApp con un clic** (VALO como *Tech Provider* de Meta, con *Embedded Signup*): la clínica conectaría su número sin crear una app. Pide verificar a VALO ante Meta.
+- [ ] **Quitarle "Inventario" a la recepción** de una clínica: ya se puede con un rol propio sin `inventario`; falta decidir si el rol de sistema Recepción lo pierde.
+
 ## `auth`
 
 Implementado en `back/src/ClinicApp.Api/Modules/Auth/`. Sesión: el `accessToken` (JWT, 15 min) va en `Authorization` y el frontend lo guarda solo en memoria; el token de refresh (7 días, se renueva con cada uso) va en la cookie `clinicapp_refresh` (`httpOnly`, `Secure`, `SameSite=Strict`, ruta `/api/auth`). En la base solo se guardan hashes de contraseñas (PBKDF2) y de tokens (SHA-256). Límite de 20 intentos por minuto por IP en login, recuperación, restablecimiento y solicitudes de acceso (`429` con `Retry-After`).
@@ -46,7 +61,7 @@ Implementado en `back/src/ClinicApp.Api/Modules/Auth/`. Sesión: el `accessToken
 - [x] **Gestión de usuarios** (2026-11-28 y 29): `/users` (con nombre de usuario y estados de cuenta), roles de acceso por módulos aplicados por el servidor (`/access-roles`) y la ficha del personal (`/staff`). `UserSeeder` sigue creando en desarrollo las tres cuentas del modo mock si la tabla está vacía, y en cualquier entorno un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
   - [x] **Enviar por correo el enlace de invitación** (MSG-01): `sendEmail` en `POST /users` y `POST /users/:id/password-link`; el enlace se sigue devolviendo al admin.
   - [ ] **Permisos por acción dentro de un módulo** (ver, crear, editar, exportar): el front tiene la idea (`PermissionAction`), pero el modo real no la usa. Las acciones finas siguen con el rol base.
-  - [ ] **Roles distintos por sede:** va con la multi-clínica o la agenda por sede.
+  - [x] **Roles distintos por sede:** el alcance de la ficha (MC-03): toda la clínica o solo sus sedes.
 - [ ] **Limpieza de tokens viejos:** borrar periódicamente los tokens de refresh y de recuperación vencidos (tarea programada o al iniciar sesión).
 
 **Pendiente en el frontend para conectar `auth`** (registrar los cambios en `documentacion/arquitectura-frontend.md`):
@@ -96,8 +111,8 @@ Implementado en `back/src/ClinicApp.Api/Modules/Appointments/`. Roles: los tres 
 - [x] Registrar una atención clínica vinculada a una cita la pasa a `completada`: lo hace `POST …/encounters/register` (si la cita estaba programada o confirmada; si no, avisa en `warnings`).
 - [ ] **Frontend:** enviar `from`/`to` con el rango visible del calendario (hoy pide todas) y dejar de convertir la hora a UTC en el navegador: el mock lo hacía con la hora del equipo, que falla si el navegador está en otra zona.
 - [x] Estado del profesional (activo, inactivo, retirado), vacaciones y permisos (2026-11-29): la agenda no acepta citas con un profesional ausente ese día.
-- [ ] **Horario de cada profesional por sede** (días y horas): existe en la demostración (`SiteAssignment.days/start/end`), pero el modo real no lo usa. Iría junto con la agenda por sede.
-- [ ] **Agenda por sede:** las citas no tienen sede. Se decide con el ítem de sedes del backlog de producto.
+- [ ] **Horario de cada profesional por sede** (días y horas): existe en la demostración (`SiteAssignment.days/start/end`), pero el modo real no lo usa. Las citas ya tienen sede (MC-02).
+- [x] **Agenda por sede** (MC-02): cada cita tiene su sede, y `?branchId=` filtra la agenda.
 - [ ] Bloqueos son puntuales únicamente (sin recurrencia) — si el negocio pide recurrencia (ej. "todos los lunes de 13:00 a 14:00"), es un cambio de modelo, no solo de endpoint.
 
 ## `clinical-history`
@@ -208,7 +223,7 @@ Implementado en `back/src/ClinicApp.Api/Modules/Messaging/` (envío) y `Modules/
 - [x] **Servicio de mensajería (MSG-01, 2026-11-30):** cola única `outbound_messages` (también los correos del personal), canal de correo por SMTP, contenido guardado siempre, reenviar un fallido, estado del servicio y envío de prueba.
 - [x] `GET /api/alerts` (citas y cumpleaños de hoy; stock crítico y envíos fallidos para admin y recepción) y `patientName` y `message` en el historial.
 - [ ] **Configurar el correo en el servidor:** la clínica elige el proveedor SMTP y el remitente, y se cargan `EMAIL_PROVIDER`, `SMTP_*` y los registros SPF, DKIM y DMARC. **Hasta entonces, en producción no se registran avisos a pacientes.**
-- [ ] **`[sede]` en las plantillas:** cuando las citas tengan sede (agenda por sede), agregar la variable al catálogo con una migración.
+- [x] **`[sede]` y `[dirección de la sede]` en las plantillas** (MC-02).
 - [x] **WhatsApp (MSG-03, 2026-12-01):** canal por la API Cloud de Meta con las plantillas aprobadas, webhook de estados (entregado, leído, fallido), sincronización de plantillas, contingencia por correo (`message_contingency_rules`), consentimiento del paciente y resumen por canal.
 - [ ] **Configurar WhatsApp en el servidor:** la clínica crea la cuenta de Meta, el número, el token del usuario del sistema y las 4 plantillas, y se cargan `WHATSAPP_*` (pasos en `documentacion/proceso-despliegue-prod.md` § 3.3). **La clínica debe confirmar** que su ficha de registro incluye el consentimiento para recibir avisos por WhatsApp o correo (MSG-03, W6). El 92 % de los pacientes tiene celular y solo el 4 % tiene correo.
 - [ ] **Respuestas del paciente por WhatsApp** (por ejemplo, botones "Confirmar" o "Reprogramar" que cambian la cita): el webhook ya las recibe; hoy solo las cuenta en el log.
@@ -221,8 +236,7 @@ Quedó fuera del servicio de mensajería (2026-11-30), para decidir cuando haga 
 - [ ] Cuánto tiempo se guarda el historial de mensajes (protección de datos): hoy se guarda todo, sin plazo.
 - [ ] SMS u otro canal nuevo.
 - [ ] Separar el servicio en otro contenedor: ver [`docs/estructura-base.md`](./docs/estructura-base.md) § 13 ("Separarlo en otro contenedor").
-- [ ] **Front de la multi-clínica, sedes (MC-02):** selector de sede en la agenda, el inventario (movimientos, mínimo por sede y stock de cada sede), las órdenes de compra, la esterilización y los cobros; consultorios por sede en Administración; filtro de sede en los reportes. Mientras tanto, el back usa la sede principal.
-- [ ] Varias clínicas con su propio número y remitente: va con [`docs/multiclinica/MC-04-mensajeria-por-clinica.md`](./docs/multiclinica/MC-04-mensajeria-por-clinica.md).
+- [x] Varias clínicas con su propio número y remitente (MC-04): cada clínica configura su WhatsApp y su correo. La pantalla del front, en § Multi-clínica.
 
 ## `finance`
 
@@ -239,7 +253,7 @@ Implementado (etapa A) en `back/src/ClinicApp.Api/Modules/Finance/`. Solo `admin
   - una pantalla para registrar y anular pagos;
   - ocultar al médico los resúmenes financieros de la ficha del paciente y del detalle del tratamiento.
 - [ ] **Etapa B — cuotas, seguros y facturación electrónica del SRI (ítem 8 del backlog de producto):** el modelo existe en el frontend (`Installment`, `InsuranceCoverage`, `Invoice` con clave de acceso, XML y RIDE), pero sus endpoints esperan el diseño del ítem 8. Con las cuotas se calcularán el saldo vencido, el próximo vencimiento y los días de atraso (hoy 0 y `null`).
-- [ ] **Cobro a las clínicas por usar ClinicApp** (suscripción): distinto de estos pagos; no se crea por ahora (ver `docs/multiclinica/MC-00-indice.md`).
+- [ ] **Cobro a las clínicas por usar ClinicApp** (suscripción): distinto de estos pagos; no se crea por ahora (ver § Multi-clínica).
 
 ## `institution`
 

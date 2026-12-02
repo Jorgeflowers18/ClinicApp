@@ -2,7 +2,7 @@
 
 - **Responsable:** Jorge Flores
 - **Estado:** 📝 pendiente (2026-12-01).
-- **Depende de:** el plan 13 y [MC-04](../../../back/docs/multiclinica/MC-04-mensajeria-por-clinica.md), ya implementado en el back.
+- **Depende de:** el plan 13 y MC-04, ya implementado en el back (`back/docs/estructura-base.md` § 13 y `back/docs/endpoints-api.md` § 12).
 - **Mientras no esté:** cada clínica usa el correo de la plataforma. El WhatsApp de antes del servidor quedó copiado a la primera clínica. Para configurar otra clínica, se usa la API con la sesión de su administrador.
 
 ## Objetivo

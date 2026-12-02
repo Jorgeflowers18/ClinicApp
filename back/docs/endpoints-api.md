@@ -1,21 +1,8 @@
 # Endpoints de la API — ClinicApp
 
-Estado al **2026-11-30**: **125 endpoints implementados**:
-- 1 de salud;
-- 22 de `auth`: 10 de la sesión y "Mi perfil", 5 de gestión de usuarios (`users`), 3 de revisión de solicitudes de acceso (`access-requests`) y 4 de roles de acceso (`access-roles`);
-- 8 de `treatments` (catálogo y tratamientos realizados);
-- 19 de `inventory`;
-- 6 de `patients`;
-- 22 de `professionals` y `rooms`: 4 de profesionales, 3 de consultorios, 6 de catálogos de tipos y especialidades, 4 de la ficha del personal (`staff`) y 5 de vacaciones y permisos;
-- 8 de `appointments` y `schedule-blocks`;
-- 17 de `clinical-history` (8 de la historia y 9 del archivo clínico);
-- 4 de `institution`;
-- 3 de `notifications` (la plantilla de los avisos y las alertas del día);
-- 5 de `messaging`, el servicio de mensajería (historial, resumen, reenviar, estado y prueba);
-- 5 de `finance`;
-- 5 de `reports`.
+Estado al **2026-12-01**: **136 operaciones** en el documento OpenAPI (todas las de § 2, también el webhook de WhatsApp).
 
-Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Las etiquetas MSG-01 a MSG-03 son los planes del servicio de mensajería (2026-11-30 y 2026-12-01), borrados igual al completarse. Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
+Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md). Las etiquetas ADM-01 a ADM-07 son los planes de la administración nueva (2026-11-28 y 29): se borraron al completarse, y lo vigente está en estos dos documentos; el detalle de cada decisión queda en el historial de git (un commit por plan). Las etiquetas MSG-01 a MSG-03 son los planes del servicio de mensajería (2026-11-30 y 2026-12-01), y MC-01 a MC-04 los de varias clínicas con sedes (2026-12-01), borrados igual al completarse. Lo que falta, por módulo, está en [`../backlog.md`](../backlog.md). Para probarlos: `src/ClinicApp.Api/ClinicApp.Api.http`, o Scalar en `http://localhost:5000/scalar` (solo en desarrollo).
 
 **Documento OpenAPI** (`/openapi/v1.json`, solo en desarrollo): de él salen los tipos del frontend (`npm run api:types` en `front/`). Los números se documentan solo como `integer`/`number` (`Common/NumericSchemaTransformer.cs`), aunque la API también acepte un número escrito como texto al leer una petición.
 
@@ -29,40 +16,52 @@ Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md
 ### Sesión
 
 - **Todos los endpoints piden sesión**, salvo los marcados como **público**. La sesión va en el encabezado `Authorization: Bearer <accessToken>`.
-- **Access token:** JWT de 15 minutos. Trae los claims `sub` (id del usuario), `email`, `name`, `role` (rol base) y `modules` (los módulos de sus roles activos, separados por espacios; ver § Roles y módulos).
+- **Access token:** JWT de 15 minutos, **de una clínica**. Trae los claims `sub` (id del usuario), `email`, `name`, `institution_id` (la clínica de la sesión), `role` (rol base en esa clínica), `modules` (los módulos de sus roles activos, separados por espacios; ver § Roles y módulos), `scope` y `branches` (el alcance de sede, § Clínica y sede) y `professional_id`. Un token sin clínica responde `401`.
+- **Varias clínicas:** si la persona trabaja en más de una, el login no da la sesión sino un **pase** para elegir (§ 4, `POST /auth/select-institution`). Cambiar de clínica es elegir otra con la sesión actual.
 - **Renovación:** con la cookie `clinicapp_refresh`, que es `httpOnly`, `Secure`, `SameSite=Strict` y con ruta `/api/auth`. Con "Recordarme" dura 7 días (`Auth:RefreshTokenDays`); sin él es una cookie de sesión (el navegador la borra al cerrarse) y el token vence a las 12 horas (`Auth:SessionRefreshHours`). Cada renovación extiende el plazo y conserva el modo. El navegador la manda solo a los endpoints de `/api/auth`.
 - **Sin sesión o con el token vencido:** `401` "Inicia sesión para continuar".
 
+### Clínica y sede
+
+Desde MC-01 a MC-03 (2026-12-01; tablas y reglas en [`estructura-base.md`](./estructura-base.md) § 3.1):
+
+- **Todo es de la clínica de la sesión.** Lo que se crea queda en ella sin enviarla. Un `id` de otra clínica no existe: `404` en la ruta, `400` en el cuerpo.
+- **La sede (`branchId`):** lo que es de un local (consultorios, citas, bloqueos de consultorio, atenciones, tratamientos realizados, movimientos, órdenes, ciclos de esterilización y cobros) lleva su sede. En el cuerpo es opcional: sin él, va la sede principal (o la primera del alcance de la sesión); la cita, la de su consultorio; la atención, la de su cita. Una sede inactiva: `409`. Una de otra clínica o fuera del alcance: `400` "La sede no existe". Las listas de lo que tiene sede aceptan `?branchId=` (`400` si no existe).
+- **El alcance:** con `scope = sedes`, la sesión ve y crea solo en sus sedes (`branches`): consultorios, citas, bloqueos, stock, lotes, movimientos, órdenes y ciclos; un registro de otra sede responde `404`. Los pacientes, la historia y los cobros no se limitan. `GET /branches/mine` da las sedes de la sesión.
+- **La historia del médico:** con `historia_clinica` y sin `historias_todas`, `clinical-history/*` es solo de **sus pacientes** (cita no cancelada, atención o tratamiento realizado con su profesional): otro responde `404` "Paciente no encontrado", también al registrarle una atención o subirle un adjunto.
+- **La agenda del médico:** con `mi_agenda` y sin `citas`, `GET /appointments` (sin `patientId`) trae solo sus citas, en todas las sedes; `GET /alerts` y el Inicio cuentan solo las suyas.
+
 ### Roles y módulos
 
-Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles de acceso**, y lo aplica el servidor:
+Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles de acceso**, y lo aplica el servidor. Los roles son de cada clínica, y se asignan a la ficha de la persona en esa clínica:
 
-- **Módulos:** un catálogo fijo de 12 (`GET /api/access-roles/modules`): `panel`, `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `inventario`, `mensajeria`, `finanzas`, `reportes`, `accesos`, `administracion` y `perfil_institucional`.
-- **Roles de acceso:** cada uno da varios módulos. Una cuenta tiene uno o más, y puede usar la **unión** de los módulos de sus roles **activos**. Hay tres de sistema (Administrador, Recepción y Personal médico), sembrados con lo que permitían los roles fijos de antes, y los que cree el admin.
-- **Rol base (`role`):** cada cuenta sigue teniendo uno, `admin`, `recepcion` o `medico`. Se usa para las **restricciones finas** marcadas en la tabla (por ejemplo, dar de baja pacientes) y para lógica propia de cada rol, como el profesional por defecto del médico o lo que ve cada uno en las alertas.
+- **Módulos:** un catálogo fijo de 14 (`GET /api/access-roles/modules`): `panel`, `pacientes`, `citas`, `historia_clinica`, `mi_agenda`, `historias_todas`, `tratamientos`, `inventario`, `mensajeria`, `finanzas`, `reportes`, `accesos`, `administracion` y `perfil_institucional`. `mi_agenda` da la agenda propia, sin agendar; `historias_todas`, con `historia_clinica`, la historia de cualquier paciente.
+- **Roles de acceso:** cada uno da varios módulos. Una ficha tiene uno o más, y puede usar la **unión** de los módulos de sus roles **activos**. Hay cuatro de sistema en cada clínica (Administrador, Recepción, Personal médico y Jefe de inventario; qué tiene cada uno, en [`estructura-base.md`](./estructura-base.md) § 5), y los que cree el admin.
+- **Rol base (`role`):** cada ficha tiene uno, `admin`, `recepcion`, `medico` o `inventario`. Se usa para las **restricciones finas** marcadas en la tabla (por ejemplo, dar de baja pacientes) y para lógica propia de cada rol, como el profesional por defecto del médico o lo que ve cada uno en las alertas.
 - **Cómo viaja:** los módulos se calculan al iniciar sesión y en cada renovación, y van en el claim `modules`. Un cambio de roles se aplica en la siguiente renovación (15 minutos como máximo). Para cortar el acceso de inmediato está bloquear la cuenta, que cierra sus sesiones. Un token emitido antes de ADM-03, sin el claim, usa los módulos de su rol base hasta que vence.
 - **Sin el módulo:** `403` "No tienes permiso para realizar esta acción". "Varios" significa que basta con **uno** de ellos.
 
 | Endpoints | Módulo | Además, rol base |
 |---|---|---|
-| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /alerts`, `GET /messaging/messages?appointmentId=`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
+| `GET /professionals`, `GET /rooms`, `GET /treatments`, `GET /treatments/:id`, `GET /institution/profile`, `GET /branches/mine`, `GET /alerts`, `GET /messaging/messages?appointmentId=`, `/auth/me*`, `GET /users/username-availability` | cualquier sesión | |
 | `GET /patients`, `GET /patients/:id` | varios: `pacientes`, `citas`, `historia_clinica`, `tratamientos`, `finanzas`, `mensajeria` | |
 | `POST /patients` | `pacientes` | |
 | `PUT /patients/:id` | varios: `pacientes`, `historia_clinica` (la historia edita los datos del paciente) | |
 | `DELETE /patients/:id` | `pacientes` | `admin` o `recepcion` |
 | `POST /patients/:id/restore` | `pacientes` | `admin` |
-| `GET /appointments`, `GET /appointments/:id` | varios: `citas`, `pacientes`, `historia_clinica`, `mensajeria` | |
-| Escrituras de `appointments`, todo `schedule-blocks` | `citas` | |
+| `GET /appointments`, `GET /appointments/:id` | varios: `citas`, `mi_agenda`, `pacientes`, `historia_clinica`, `mensajeria` | |
+| `GET /schedule-blocks` | varios: `citas`, `mi_agenda` | |
+| Escrituras de `appointments` y `schedule-blocks` | `citas` | |
 | `POST`, `PUT`, `DELETE /treatments`, `GET /treatments/:id/assignments` | `tratamientos` | |
 | `GET /treatment-assignments` | varios: `tratamientos`, `historia_clinica`, `finanzas`, `pacientes` | |
 | `POST /treatment-assignments` | `historia_clinica` | |
-| `clinical-history/*` | `historia_clinica` | |
-| `GET /inventory/items`, `GET /inventory/items/:id` | varios: `inventario`, `historia_clinica` | |
+| `clinical-history/*` | `historia_clinica` (sin `historias_todas`, solo sus pacientes) | |
+| `GET /inventory/items`, `GET /inventory/items/:id` | `inventario` | |
 | `GET /inventory/items/options` | varios: `inventario`, `tratamientos`, `historia_clinica` | |
 | Lecturas de movimientos, lotes, proveedores, órdenes de compra y ciclos de esterilización | `inventario` | |
-| Escrituras de `inventory/*` | `inventario` | `admin` o `recepcion` |
+| Escrituras de `inventory/*` | `inventario` | `admin`, `recepcion` o `inventario` |
 | El historial de `GET /messaging/messages` (sin `appointmentId`), `messaging/messages/summary`, `messaging/messages/:id/retry`, `messaging/status` y `messaging/templates` | `mensajeria` | |
-| `POST /messaging/test` y `POST /messaging/templates/whatsapp/sync` | `administracion` | |
+| `POST /messaging/test`, `POST /messaging/templates/whatsapp/sync` y `messaging/settings` | `administracion` | |
 | `finance/*` | `finanzas` | |
 | `GET /reports/summary`, `GET /reports/agenda` | varios: `panel`, `reportes` | |
 | Los demás `reports` | `reportes` | |
@@ -73,7 +72,7 @@ Desde ADM-03 (2026-11-28), **lo que una cuenta puede usar lo deciden sus roles d
 | `POST`, `PUT /professional-types` y `/specialties` | `administracion` | |
 | `staff` (ficha del personal) | `accesos` | |
 | `professionals/:id/absences` (vacaciones y permisos) | `accesos` | |
-| `GET /absences` | varios: `citas`, `accesos` | |
+| `GET /absences` | varios: `citas`, `mi_agenda`, `accesos` | |
 | `PUT /auth/me/identity` | cualquier sesión | |
 | `POST`, `PUT /professionals` | `accesos` | `admin` |
 | `users`, `access-requests`, `access-roles` | `accesos` | |
@@ -130,6 +129,7 @@ La respuesta tiene esta forma:
 |---|---|---|---|
 | `GET` | `/api/health` | público | `200` "Healthy" / `503` "Unhealthy" |
 | `POST` | `/api/auth/login` | público | `200` sesión + cookie |
+| `POST` | `/api/auth/select-institution` | público (pase o cookie) | `200` sesión + cookie |
 | `POST` | `/api/auth/refresh` | público (cookie) | `200` sesión + cookie nueva |
 | `POST` | `/api/auth/logout` | público (cookie) | `204` |
 | `GET` | `/api/auth/me` | con sesión | `200` usuario |
@@ -165,6 +165,7 @@ La respuesta tiene esta forma:
 | `POST` | `/api/inventory/items` | `inventario` + rol `admin` o `recepcion` | `201` |
 | `PUT` | `/api/inventory/items/:id` | `inventario` + rol `admin` o `recepcion` | `200` |
 | `DELETE` | `/api/inventory/items/:id` | `inventario` + rol `admin` o `recepcion` | `204` |
+| `PUT` | `/api/inventory/items/:id/branches/:branchId` | `inventario` + rol `admin`, `recepcion` o `inventario` | `200` |
 | `GET` | `/api/inventory/items/:id/movements` | `inventario` | `200` lista |
 | `POST` | `/api/inventory/items/:id/movements` | `inventario` + rol `admin` o `recepcion` | `201` |
 | `GET` | `/api/inventory/items/:id/lots` | `inventario` | `200` lista |
@@ -235,6 +236,7 @@ La respuesta tiene esta forma:
 | `GET` | `/api/institution/profile` | con sesión | `200` |
 | `PUT` | `/api/institution/profile` | `perfil_institucional`, `administracion` | `200` |
 | `PATCH` | `/api/institution/branches/:id/status` | `administracion` | `200` sede |
+| `GET` | `/api/branches/mine` | con sesión | `200` lista |
 | `GET` | `/api/messaging/messages` | con sesión | `200` paginado o lista |
 | `GET` | `/api/messaging/messages/summary` | `mensajeria` | `200` |
 | `POST` | `/api/messaging/messages/:id/retry` | `mensajeria` | `200` mensaje |
@@ -245,6 +247,12 @@ La respuesta tiene esta forma:
 | `POST` | `/api/messaging/templates/whatsapp/sync` | `administracion` | `200` plantillas |
 | `GET` | `/api/messaging/webhooks/whatsapp` | público (token de verificación) | `200` challenge |
 | `POST` | `/api/messaging/webhooks/whatsapp` | público (firma de Meta) | `200` |
+| `GET` | `/api/messaging/webhooks/whatsapp/:clave` | público (token de verificación de la clínica) | `200` challenge |
+| `POST` | `/api/messaging/webhooks/whatsapp/:clave` | público (firma de la app de la clínica) | `200` |
+| `GET` | `/api/messaging/settings` | `administracion` | `200` |
+| `PUT` | `/api/messaging/settings/email` | `administracion` | `200` |
+| `PUT` | `/api/messaging/settings/whatsapp` | `administracion` | `200` |
+| `POST` | `/api/messaging/settings/whatsapp/verify-token` | `administracion` | `200` |
 | `GET` | `/api/alerts` | con sesión | `200` |
 | `GET` | `/api/finance/portfolio` | `finanzas` | `200` lista |
 | `GET` | `/api/finance/treatments/:treatmentId/summary` | `finanzas` | `200` |
@@ -291,7 +299,7 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 }
 ```
 
-`firstName`, `lastName` y `phone` son los de su ficha del personal (ADM-05; vacíos si no tiene). `modules` son los módulos que puede usar (unión de sus roles activos, § Roles y módulos): el frontend arma con ellos el menú y las guardas, pero quien decide es el servidor. `username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
+`role`, `professionalId`, `modules`, `firstName`, `lastName` y `phone` son los de su ficha **en la clínica de la sesión** (MC-01). Además: `institution` (`{ id, name, logoText, logoImage }`, la clínica de la sesión), `institutions` (las clínicas activas de la persona, para "Cambiar de clínica": `[{ id, name, logoText, logoImage, role, lastSelected }]`), `scope` (`clinica` o `sedes`) y `branchIds` (sus sedes con alcance `sedes`). `modules` son los módulos que puede usar (unión de sus roles activos, § Roles y módulos): el frontend arma con ellos el menú y las guardas, pero quien decide es el servidor. `username` es el nombre de usuario para iniciar sesión sin el correo, o `null` si la cuenta no tiene. `profile` es `null` hasta que el usuario completa "Mi perfil". `professionalId` es el profesional vinculado al usuario (lo asigna el admin con `PUT /api/users/:id`, campo `professionalId`, o con `PUT /api/professionals/:id`, campo `userId`), o `null`.
 
 ### `POST /api/auth/login` — público
 
@@ -301,17 +309,27 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 - `password`: obligatoria, hasta 128 caracteres.
 - `rememberMe`: opcional, `false` por defecto. Ver "Renovación" en § Sesión.
 
-**`200`:** `{ "accessToken": "...", "expiresIn": 900, "user": AuthUser }`, más la cookie de refresh. `expiresIn` va en segundos.
+**`200`:**
+- **Con una sola clínica activa:** `{ "accessToken": "...", "expiresIn": 900, "user": AuthUser }`, más la cookie de refresh. `expiresIn` va en segundos.
+- **Con varias:** sin cookie, `{ "requiresInstitution": true, "selectionToken": "...", "institutions": [{ id, name, logoText, logoImage, role, lastSelected }] }`, la última que usó primero. El pase dura 5 minutos y solo sirve para `select-institution`.
 
 **Errores:**
 - `400`: validación.
 - `401` "Correo, usuario o contraseña incorrectos": el mismo mensaje y el mismo tiempo de respuesta exista o no la cuenta, se haya entrado con el correo o con el usuario.
-- `403` "Tu cuenta está desactivada" o "Tu cuenta está bloqueada", con el detalle "Comunícate con el administrador de la clínica.": solo si la contraseña era correcta.
+- `403` "Tu cuenta está desactivada" (dada de baja en todas sus clínicas) o "Tu cuenta está bloqueada", con el detalle "Comunícate con el administrador de la clínica.", o "No tienes una clínica activa": solo si la contraseña era correcta.
 - `429`: demasiados intentos.
+
+### `POST /api/auth/select-institution` — público, con el pase o la cookie
+
+**Body:** `{ "institutionId": "...", "selectionToken": "..." }`.
+- **Con `selectionToken`:** después del login con varias clínicas.
+- **Sin él:** cambiar de clínica con la sesión actual (la cookie de renovación), que se cierra.
+
+**`200`:** lo mismo que el login con una clínica, con la cookie nueva. **Errores:** `401` si el pase no vale o venció (o no hay cookie); `403` si no tiene una ficha activa en esa clínica o la clínica está desactivada; `429`, el mismo límite del login.
 
 ### `POST /api/auth/refresh` — público, usa la cookie
 
-Renueva la sesión y **rota la cookie**: el token anterior deja de servir. Devuelve `200` con lo mismo que el login.
+Renueva la sesión y **rota la cookie**: el token anterior deja de servir. Devuelve `200` con lo mismo que el login, **en la misma clínica**: `401` si la clínica o la ficha se desactivaron. Un cambio de rol, de roles, de alcance o de sedes se aplica aquí.
 
 **Casos especiales:**
 - **Dos renovaciones con el mismo token en menos de 30 s** (por ejemplo, dos pestañas): ambas funcionan.
@@ -1116,7 +1134,7 @@ Errores:
 
 ## 11. `institution`
 
-Perfil de la clínica (una sola fila por ahora). Contrato: `front/src/modules/institution/types/institution.types.ts` (`InstitutionProfile`).
+Perfil de la clínica de la sesión (una por clínica, MC-01). La respuesta trae además `slug` (el código de la clínica, no se cambia desde la app) y `timeZone` (se puede cambiar: `400` si no es una zona IANA). Con varias clínicas activas, `GET /institution/public` (el login) devuelve el nombre y el logo vacíos. **`GET /api/branches/mine`** (cualquier sesión): las sedes activas de la sesión, `[{ id, name, isMain }]`: todas con alcance `clinica`, las suyas con `sedes`. Contrato: `front/src/modules/institution/types/institution.types.ts` (`InstitutionProfile`).
 
 ```json
 {
@@ -1166,7 +1184,7 @@ El perfil existe desde el primer arranque: `InstitutionSeeder` lo crea con los v
 
 ## 12. `messaging` (servicio de mensajería) y `notifications`
 
-Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modules/Messaging`; cómo está armado, en [`estructura-base.md`](./estructura-base.md) § 13). Todo lo del servicio está bajo `/api/messaging/`, para poder separarlo en otro contenedor sin cambiar las rutas. El resto de la app solo lo usa por `IMessagingService`: nadie más lee sus tablas (las alertas y los reportes le piden los datos).
+Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modules/Messaging`; cómo está armado, en [`estructura-base.md`](./estructura-base.md) § 13). **Cada clínica tiene su WhatsApp y su correo** (MC-04), que configura con `/messaging/settings`; los correos al personal salen con el de la plataforma. El estado, la prueba y la sincronización de plantillas son de la clínica de la sesión. Todo lo del servicio está bajo `/api/messaging/`, para poder separarlo en otro contenedor sin cambiar las rutas. El resto de la app solo lo usa por `IMessagingService`: nadie más lee sus tablas (las alertas y los reportes le piden los datos).
 
 **Mensaje (`MessageDto`):** `{ id, patientId, patientName, appointmentId, type, channel, status, sentAt, message, deliveredAt, readAt, fallbackOfId, contingency }`. Es la forma de `NotificationLog` del frontend.
 - `patientName`: nombre del paciente, para el historial sin pedir cada paciente. `message`: el texto completo que se le envió. El destinatario (teléfono o correo) no se expone.
@@ -1182,13 +1200,19 @@ Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modul
 | `GET /api/messaging/messages?page&pageSize&search&dateFrom&dateTo&channel&status&type&id` | `mensajeria` | `200` paginado, del más reciente al más antiguo. `search`: nombre o cédula del paciente, sin tildes. Fechas `YYYY-MM-DD` inclusivas, en hora de la clínica. `channel` (`email`, `sms`, `whatsapp`), `status` (`enviada`, `fallida`, `descartada`; sin él, solo enviados y fallidos), `type` (los cuatro de citas). `id`: solo ese mensaje (el enlace de una alerta de envío fallido). `400` en su campo con una fecha, canal, estado o tipo inválido (también `pendiente` o un tipo del personal). |
 | `GET /api/messaging/messages/summary?dateFrom&dateTo` | `mensajeria` | `200` `{ total, sent, delivered, read, failed, byChannel: [{ channel, sent, failed }], byContingency: [{ trigger, count }] }` de los mensajes a pacientes, sin pendientes ni descartados. `sent`: aceptados por el proveedor (también entregados y leídos); `delivered` incluye los leídos. Fechas opcionales, inclusivas en hora de la clínica (por `sentAt`), para comparar con la factura de Meta; `400` en su campo si no son válidas. Antes `GET /api/notifications/summary`. |
 | `POST /api/messaging/messages/:id/retry` | `mensajeria` | `200` el mensaje, otra vez `pendiente` con los intentos en cero (sale en la siguiente vuelta). `404` si no existe o es del personal. `409` "Solo se puede reenviar un mensaje fallido."; "Este aviso ya salió por correo." (un WhatsApp con su copia); "La cita se canceló: este aviso ya no corresponde."; "La cita cambió de horario: este aviso tiene la hora anterior."; "La cita ya empezó: el recordatorio ya no corresponde." |
-| `GET /api/messaging/status` | `mensajeria` | `200` `{ email, whatsApp }`. `email`: `{ enabled, provider, from, lastSentAt, lastError, lastErrorAt, pending }`. `whatsApp`: `{ enabled, provider, displayPhoneNumber, verifiedName, qualityRating, lastSentAt, lastError, lastErrorAt, lastWebhookAt, pending }` (los datos del número los pide a Meta y los guarda 10 minutos; `lastWebhookAt` es del proceso). Si el canal está configurado, el último envío, el último error y cuántos esperan. Sin datos secretos. |
-| `POST /api/messaging/test` | `administracion` | Body `{ channel, to }`. Envía **en ese momento**, sin pasar por la cola ni quedar en el historial: con `email`, "Prueba de ClinicApp" al correo `to`; con `whatsapp`, la plantilla de recordatorio **aprobada**, con los valores de ejemplo del catálogo, al celular `to`. `200` `{ providerMessageId }`; `502` "El proveedor de correo rechazó el envío" o "Meta rechazó el envío por WhatsApp", con el error en `detail`; `409` `errors.channel` si el canal no está configurado o (WhatsApp) si la plantilla de recordatorio no está aprobada; `400` `errors.to` si no es un correo o un celular. 5 por minuto por cuenta (`RateLimits:MessagingTestPerMinute`). |
+| `GET /api/messaging/status` | `mensajeria` | `200` `{ email, whatsApp }`. `email`: `{ enabled, provider, from, lastSentAt, lastError, lastErrorAt, pending }`. `whatsApp`: `{ enabled, provider, displayPhoneNumber, verifiedName, qualityRating, lastSentAt, lastError, lastErrorAt, lastWebhookAt, pending }` (los datos del número los pide a Meta y los guarda 10 minutos; `lastWebhookAt` es el último evento de Meta de la clínica). `provider`: `log`, `smtp` o `cloud` si la clínica tiene el canal, o vacío. Si el canal está configurado, el último envío, el último error y cuántos esperan. Sin datos secretos. |
+| `POST /api/messaging/test` | `administracion` | Body `{ channel, to }`. Envía **en ese momento**, sin pasar por la cola ni quedar en el historial: con `email`, "Prueba de ClinicApp" al correo `to`; con `whatsapp`, la plantilla de recordatorio **aprobada**, con los valores de ejemplo del catálogo, al celular `to`. `200` `{ providerMessageId }`; `502` "El proveedor de correo rechazó el envío" o "Meta rechazó el envío por WhatsApp", con el error en `detail`; `409` `errors.channel` "… no está configurado en esta clínica" o (WhatsApp) si la plantilla de recordatorio no está aprobada; `400` `errors.to` si no es un correo o un celular. 5 por minuto por cuenta (`RateLimits:MessagingTestPerMinute`). |
 | `GET /api/messaging/templates` | `mensajeria` | `200` `{ channels, variables, templates }` (MSG-02): **todas** las plantillas, activas o no y editables o no, para que se vea cómo se arma cada mensaje. `channels`: `[{ code, name, inUse }]`. `variables`: el catálogo, `[{ token, label, source, example, fallback, scope }]` en el orden del editor. `templates`: `[{ id, type, channel, name, subject, body, editable, active, variables: [{ position, token }], updatedAt, provider }]`, por tipo y canal: las 6 de correo y las 4 de WhatsApp (MSG-03). `provider` solo en WhatsApp: `{ templateName, language, status, statusReason, syncedAt }`, con `status` `sin_configurar`, `pendiente`, `aprobada`, `rechazada`, `pausada`, `desactivada` o `no_coincide`; en WhatsApp `body` es el texto de Meta con `{{n}}` y la `position` de cada variable es su `n`. Antes `GET /api/notifications/template` (una sola plantilla). |
 | `PUT /api/messaging/templates/:id` | `mensajeria` | Body `{ subject, body, active }` (`subject` solo en correo). `200` la plantilla guardada, con las variantes con llaves (`{nombre_paciente}`…) convertidas a corchetes y sus `variables` recalculadas en el orden en que aparecen. `400` en `subject` (correo: 3 a 150) o `body` (10 a 2000), o por una variable: "La variable [sede] no existe. Usa las variables del editor." o "La variable [enlace] no se puede usar en esta plantilla." `404` si no existe. `409` "Esta plantilla es de solo lectura." (las del personal). Antes `PUT /api/notifications/template`. **WhatsApp** (MSG-03): body `{ templateName, language, variables: ["[nombre del cliente]", …], active }` (el texto lo fija Meta). `400` en `templateName` (minúsculas, números y `_`, hasta 100), `language` (`es`, `es_EC`…) o `variables` (no existe o no se puede usar en el tipo). Cambiar el nombre o el idioma la deja `sin_configurar` hasta sincronizar; si solo cambian las variables, se vuelve a comparar con el texto de Meta (`aprobada` ↔ `no_coincide`). `409` "Solo se puede activar una plantilla aprobada por Meta." |
-| `POST /api/messaging/templates/whatsapp/sync` | `administracion` | Consulta a Meta las plantillas de WhatsApp (por nombre e idioma) y devuelve la lista como `GET`. Trae el estado (`APPROVED` → `aprobada`, `PENDING` → `pendiente`, `REJECTED` → `rechazada` con el motivo, `PAUSED` → `pausada`, el resto → `desactivada`) y el texto aprobado; si su cantidad de `{{n}}` no es la de las variables guardadas, `no_coincide`. Una que no existe en Meta queda `sin_configurar`. Lo que no queda aprobado se desactiva. `409` si WhatsApp no está configurado; `502` si Meta no responde. Con el proveedor `log` (desarrollo) no consulta a Meta: da por aprobadas las que tienen nombre. También corre sola una vez al día. |
-| `GET /api/messaging/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token&hub.challenge` | público | Verificación de la suscripción de Meta: `200` con el `challenge` en texto si el token es `Messaging:WhatsApp:VerifyToken`; si no, `403`. |
-| `POST /api/messaging/webhooks/whatsapp` | público, con firma | Eventos de Meta. `401` si `X-Hub-Signature-256` no es el HMAC-SHA256 del cuerpo con `Messaging:WhatsApp:AppSecret` (comparación en tiempo constante); `413` si pasa de 1 MB; si no, `200` aunque no aplique nada, para que Meta no reintente. Aplica los `statuses` por `provider_message_id`: `delivered` → `entregada` y `read` → `leida` (solo avanzan), `failed` → `fallida` (aunque estuviera enviado) con el código y el error de Meta, y la copia por correo si hay regla. Ignora los ids desconocidos; los mensajes del paciente solo se cuentan en el log. El cuerpo no se guarda. Sin límite por IP (Meta envía en ráfagas). |
+| `POST /api/messaging/templates/whatsapp/sync` | `administracion` | Consulta a Meta las plantillas de WhatsApp (por nombre e idioma) y devuelve la lista como `GET`. Trae el estado (`APPROVED` → `aprobada`, `PENDING` → `pendiente`, `REJECTED` → `rechazada` con el motivo, `PAUSED` → `pausada`, el resto → `desactivada`) y el texto aprobado; si su cantidad de `{{n}}` no es la de las variables guardadas, `no_coincide`. Una que no existe en Meta queda `sin_configurar`. Lo que no queda aprobado se desactiva. Consulta la cuenta de WhatsApp (WABA) de la clínica. `409` "WhatsApp no está configurado en esta clínica."; `502` si Meta no responde. Con el proveedor `log` (desarrollo) no consulta a Meta: da por aprobadas las que tienen nombre. También corre sola una vez al día. |
+| `GET /api/messaging/settings` | `administracion` | `200` `{ email, whatsApp }`. `email`: `{ mode, smtpHost, smtpPort, smtpUsername, smtpPassword, fromAddress, fromName, replyTo, platformAvailable, platformFromAddress, ready }`. `whatsApp`: `{ configured, active, apiVersion, phoneNumberId, businessAccountId, accessToken, appSecret, hasVerifyToken, webhookUrl, lastWebhookAt, ready }`. Los secretos llegan como `{ saved, hint }` (`hint`: los últimos 4 caracteres, `…a1b2`), **nunca el valor**. `ready`: el canal se puede usar. `webhookUrl`: la URL del webhook de la clínica. |
+| `PUT /api/messaging/settings/email` | `administracion` | Body `{ mode, smtpHost, smtpPort, smtpUsername, smtpPassword, fromAddress, fromName, replyTo }`. `mode`: `plataforma` (sale de VALO con el nombre de la clínica y "Responder a" su correo), `smtp` o `apagado`. Con `smtp`: `400` en `smtpHost`, `smtpUsername`, `fromAddress` y `smtpPassword` si faltan; una clave vacía conserva la guardada. `400` en `mode` con `plataforma` si el servidor no tiene correo de la plataforma. `200` como `email` del `GET`. |
+| `PUT /api/messaging/settings/whatsapp` | `administracion` | Body `{ active, apiVersion, phoneNumberId, businessAccountId, accessToken, appSecret }`. Activo: `400` en cada dato que falte; antes de guardar consulta el número en Meta, y si no acepta, `400` en `accessToken` con el error de Meta (en el modo `log` no consulta). Token y clave vacíos conservan los guardados. `409` en `phoneNumberId` si el número está en otra clínica. `200` `{ whatsApp, verifyToken }`: el token de verificación solo la primera vez (se genera con la clave del webhook); después, `null`. |
+| `POST /api/messaging/settings/whatsapp/verify-token` | `administracion` | Otro token de verificación (el anterior deja de servir). `200` `{ verifyToken, webhookUrl }`. `409` si todavía no hay WhatsApp guardado. |
+| `GET /api/messaging/webhooks/whatsapp/:clave?hub.mode=subscribe&hub.verify_token&hub.challenge` | público | Verificación del webhook **de una clínica**: `200` con el `challenge` si el token es el de esa clínica; si no, `403`. Clave desconocida: `404`. |
+| `POST /api/messaging/webhooks/whatsapp/:clave` | público, con firma | Eventos de Meta para **una clínica**: la firma se valida con la clave secreta de su app (`401` si no), y solo cambian sus mensajes. Lo demás, como el webhook sin clave. Clave desconocida: `404`. |
+| `GET /api/messaging/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token&hub.challenge` | público | La URL de antes de MC-04, mientras el servidor tenga `Messaging:WhatsApp:VerifyToken`: `200` con el `challenge` en texto si el token coincide; si no, `403`. |
+| `POST /api/messaging/webhooks/whatsapp` | público, con firma | Eventos de Meta (la URL de antes de MC-04, para la clínica que tenía el número del servidor). `401` si `X-Hub-Signature-256` no es el HMAC-SHA256 del cuerpo con `Messaging:WhatsApp:AppSecret` (comparación en tiempo constante); `413` si pasa de 1 MB; si no, `200` aunque no aplique nada, para que Meta no reintente. Aplica los `statuses` por `provider_message_id`: `delivered` → `entregada` y `read` → `leida` (solo avanzan), `failed` → `fallida` (aunque estuviera enviado) con el código y el error de Meta, y la copia por correo si hay regla. Ignora los ids desconocidos; los mensajes del paciente solo se cuentan en el log. El cuerpo no se guarda. Sin límite por IP (Meta envía en ráfagas). |
 
 **Envío automático** (no hay endpoint para dispararlo):
 - **Avisos de citas**, en la misma transacción de la cita (la cita nunca espera al proveedor):
@@ -1212,7 +1236,7 @@ Un solo servicio envía **todos** los mensajes de la aplicación (módulo `Modul
 | Meta (API Cloud de WhatsApp) | `POST https://graph.facebook.com/{versión}/{phone-number-id}/messages` | Enviar una plantilla; responde el `wamid` |
 | Meta | `GET https://graph.facebook.com/{versión}/{waba-id}/message_templates?name=…` | Estado y texto de las plantillas (sincronización) |
 | Meta | `GET https://graph.facebook.com/{versión}/{phone-number-id}?fields=display_phone_number,verified_name,quality_rating` | El número y su calidad, para `GET /api/messaging/status` (se guarda 10 minutos) |
-| Meta → ClinicApp | `POST https://<dominio>/api/messaging/webhooks/whatsapp`, campo `messages` | Estados de los mensajes (se suscribe una vez en la app de Meta) |
+| Meta → ClinicApp | `POST https://<dominio>/api/messaging/webhooks/whatsapp/<clave de la clínica>`, campo `messages` | Estados de los mensajes (cada clínica lo suscribe una vez en su app de Meta) |
 
 La versión de la Graph API va en `Messaging:WhatsApp:ApiVersion`, no en el código.
 

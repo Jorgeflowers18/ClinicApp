@@ -335,7 +335,7 @@ Todo el tráfico HTTP pasa por `shared/lib/http.ts` (instancia única de Axios).
 
 ### Varias clínicas (MC-01, plan 13)
 
-Desde el 2026-12-01 una persona puede trabajar en varias clínicas (`back/docs/multiclinica/`). En el front:
+Desde el 2026-12-01 una persona puede trabajar en varias clínicas (`back/docs/estructura-base.md` § 3.1). En el front:
 
 - **Login:** `authApi.login` devuelve un `LoginResult`: `kind: "session"` (una clínica: igual que antes) o `kind: "choose"` con el pase (`selectionToken`, 5 minutos) y las clínicas. La pantalla lleva a `/elegir-clinica` (`select-institution-page.tsx`) con el pase en el `state` del router: nunca en el almacenamiento del navegador. Sin pase, esa ruta vuelve al login; con el pase vencido (`401`), también, con el aviso.
 - **Elegir y cambiar:** `useSelectInstitution` (`POST /auth/select-institution`). Sin pase cambia de clínica con la cookie de la sesión: borra las consultas en memoria (`queryClient.clear()`), avisa a las otras pestañas y vuelve al inicio. La lista de clínicas (`InstitutionChoiceList`) la comparten la pantalla y el diálogo "Cambiar de clínica" (`SwitchInstitutionDialog`), que aparece en el menú del usuario solo con más de una clínica.

@@ -129,7 +129,7 @@ echo "VITE_API_BASE_URL=/api" > .env.production.local
 > - no se registran avisos de citas a pacientes;
 > - los correos de contraseña no salen, y el administrador copia el enlace a mano.
 
-Desde MC-04 hay dos niveles (`back/docs/multiclinica/MC-04-mensajeria-por-clinica.md`):
+Desde MC-04 hay dos niveles (`back/docs/estructura-base.md` § 13):
 - **El servidor** (este `back/.env`): el **correo de la plataforma** y las **llaves** que cifran los secretos de las clínicas.
 - **Cada clínica**, desde la app (**Administración → Mensajería**, módulo Administración): su **WhatsApp** y su **correo** (el de la plataforma o su propio SMTP). Los secretos (clave SMTP, token de Meta, clave secreta de la app, token del webhook) se guardan **cifrados** en la base y la app nunca los vuelve a mostrar: para cambiar uno, se escribe de nuevo.
 

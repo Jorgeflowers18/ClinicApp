@@ -37,7 +37,10 @@ back/
     │   ├── ModuleAuthorization.cs           ← [RequireModule(...)] y [AnyAuthenticated]: acceso por módulos
     │   ├── CatalogNames.cs                  ← normalized_name: minúsculas y sin tildes, para nombres únicos
     │   ├── EcuadorianCedula.cs              ← validación de la cédula (mismo algoritmo y mensajes del front)
-    │   ├── ClinicClock.cs                   ← "hoy" y conversión de horas en la zona horaria de la clínica
+    │   ├── ClinicClock.cs                   ← "hoy" y conversión de horas en la zona horaria de la clínica de la sesión (InstitutionTimeZones)
+    │   ├── Tenancy/                         ← varias clínicas (§ 3.1): ITenantEntity, IBranchEntity, IClinicalHistoryEntity, TenantContext,
+    │   │                                       TenantQueryFilters (filtros globales y la guarda al guardar), ClinicalHistoryAccessFilter
+    │   ├── SecretProtector.cs               ← cifra los secretos de la mensajería de cada clínica (Data Protection)
     │   ├── TextSearch.cs                    ← búsqueda sin tildes (unaccent) y patrones ILIKE
     │   ├── JsonbConversion.cs               ← HasJsonbConversion(): una clase de C# en una columna jsonb
     │   ├── RateLimits.cs                    ← límite de intentos de los endpoints públicos de auth y de la prueba de mensajería
@@ -53,9 +56,9 @@ back/
         ├── Patients/     ← pacientes (baja lógica, N.° de historia clínica)
         ├── Appointments/ ← profesionales, consultorios, citas y bloqueos de horario
         ├── ClinicalHistory/ ← historia, versiones, atenciones, notas y adjuntos
-        ├── Institution/  ← perfil de la clínica y sus sedes
-        ├── Notifications/ ← plantilla única de los avisos de citas (hasta MSG-02) y alertas del día
-        ├── Messaging/    ← servicio de mensajería: cola única, despachador, canales (correo), historial, estado y prueba
+        ├── Institution/  ← perfil de cada clínica y sus sedes; crear una clínica (InstitutionProvisioning); la sede de cada registro (BranchRules)
+        ├── Notifications/ ← alertas del día
+        ├── Messaging/    ← servicio de mensajería: cola única, despachador, canales (correo y WhatsApp) con la configuración de cada clínica, historial, estado, prueba y webhook
         ├── Finance/      ← pagos de los pacientes, cartera y resúmenes
         └── Reports/      ← los 5 reportes por periodo (consultas agrupadas)
 ```
@@ -76,11 +79,13 @@ back/
 |---|---|
 | Nombres | snake_case (`UseSnakeCaseNamingConvention`): `DurationMinutes` → `duration_minutes`, `pk_treatments`, `fk_stock_lots_inventory_items_item_id` |
 | Identificadores | `uuid`. Los genera el servidor con `Guid.CreateVersion7()` (UUID v7: crecen con el tiempo, así que también sirven para ordenar). |
+| Clínica | Toda tabla de datos tiene `institution_id` y un filtro global: cada sesión ve solo lo de su clínica (§ 3.1). |
+| Sede | Lo que es de un local (consultorios, citas, stock, lotes, movimientos, órdenes, esterilización, atenciones, tratamientos realizados, cobros) tiene `branch_id` (§ 3.1). |
 | Fechas con hora | `timestamptz`, siempre en UTC (`DateTime.UtcNow`) |
 | Fechas sin hora | `date` (`DateOnly` en C#). En el JSON van como `"YYYY-MM-DD"`. |
 | Dinero | `numeric(10,2)` (`decimal` en C#): hasta 99 999 999,99 sin errores de redondeo |
 | Texto | `varchar(n)` con el largo máximo del formulario |
-| Opciones fijas | Texto con restricción `CHECK` (por ejemplo `role IN ('admin', 'recepcion', 'medico')`). Los valores son los mismos del frontend. |
+| Opciones fijas | Texto con restricción `CHECK` (por ejemplo `role IN ('admin', 'recepcion', 'medico', 'inventario')`). Los valores son los mismos del frontend. |
 | Estructuras anidadas | `jsonb`: `users.profile` y las secciones de la historia clínica |
 | Estados calculados | `users.active` y `professionals.active` son **columnas generadas** (`GENERATED ALWAYS AS (status = …) STORED`; en EF, `HasComputedColumnSql` y un `set` privado). Se escribe `status`, y las consultas que filtran por `active` siguen igual. Lo que depende de la fecha (cuenta pendiente, profesional de vacaciones hoy) **no se guarda**: se calcula al leer. |
 | Nombres únicos de catálogo | Columna `normalized_name` (minúsculas y sin tildes, `CatalogNames`) con índice único: `access_roles`, `professional_types` y `specialties`. Así "Recepción" y "recepcion" no conviven. |
@@ -88,7 +93,60 @@ back/
 | Concurrencia | Las reglas que dependen de otras filas se protegen con índices únicos parciales (por ejemplo, una solicitud abierta por correo) o con candados de PostgreSQL por transacción (`pg_advisory_xact_lock`): choques de citas, periodos de ausencia y cambios que podrían dejar a la clínica sin administración. |
 | Borrados | Las tablas de historia (movimientos, lotes) usan **restrict**: no se puede borrar lo que tiene historial. Las partes de un todo (líneas de una orden, consumos de un tratamiento, tokens de un usuario) usan **cascade**. Las referencias de auditoría a `users` usan **set null**. |
 | Auditoría | `created_by_user_id` en movimientos de stock, órdenes de compra y ciclos de esterilización (no se expone en la API) |
-| Secretos | En la base nunca hay contraseñas ni tokens en claro: contraseñas con PBKDF2 (`PasswordHasher`), tokens de sesión y de recuperación como hash SHA-256 |
+| Secretos | En la base nunca hay contraseñas ni tokens en claro: contraseñas con PBKDF2 (`PasswordHasher`), tokens de sesión y de recuperación como hash SHA-256. Los de la mensajería de cada clínica (clave SMTP, token y clave secreta de Meta, token del webhook), que hay que poder leer para enviar, van **cifrados** con ASP.NET Data Protection (`SecretProtector`); sus llaves están en `DataProtection:KeysPath` y van en los respaldos. |
+
+## 3.1 Varias clínicas y sedes
+
+El sistema se vende a varias clínicas. **Ninguna clínica ve los datos de otra**, aunque tengan el mismo dueño. Se armó con los planes MC-01 a MC-04 (2026-12-01), que se borraron al completarse; el detalle de cada decisión queda en el historial de git (carpeta `back/docs/multiclinica/`, un commit por plan).
+
+| Nivel | Tabla | Qué es |
+|---|---|---|
+| Persona | `users` | Una cuenta: correo, usuario, contraseña y "Mi perfil". Puede trabajar en varias clínicas. |
+| Clínica | `institutions` | Un negocio: sus pacientes, su personal, su catálogo, sus roles, sus plantillas, su mensajería y sus reportes |
+| Sede | `institution_branches` | Un local de la clínica: sus consultorios, su bodega y su esterilización |
+
+**La ficha** (`staff_members`) es el vínculo persona–clínica: el rol base, el profesional, los roles de acceso, el estado y el alcance **en esa clínica** (§ 10).
+
+**La clínica en cada tabla:**
+- **`institution_id`** (`uuid` FK → `institutions`, restrict, obligatoria) en todas las tablas de datos: `access_roles`, `access_requests`, `refresh_tokens`, `staff_members`, `professional_types`, `specialties`, `professional_absences`, `institution_branches`, `professionals`, `rooms`, `appointments`, `schedule_blocks`, `patients`, `treatments`, `treatment_assignments`, `inventory_items`, `inventory_stock`, `stock_lots`, `stock_movements`, `suppliers`, `purchase_orders`, `sterilization_cycles`, `clinical_records`, `clinical_encounters`, `clinical_attachments`, `archive_categories`, `archive_tags`, `financial_payments`, `outbound_messages`, `message_templates`, `institution_email_settings` e `institution_whatsapp_settings`.
+- **No la llevan:** las hijas que se leen por su padre (líneas, consumos, versiones, notas, etiquetas, auditoría, especialidades del profesional, sedes de la ficha, roles de la ficha, variables de la plantilla), lo de la persona (`users`, `password_reset_tokens`) y los catálogos del sistema (`message_channels`, `message_variables`, `message_contingency_rules`).
+- **Únicos por clínica:** `patients (institution_id, record_number)`, `access_roles (institution_id, normalized_name)` y `(institution_id, builtin)`, `professional_types` y `specialties (institution_id, normalized_name)`, `message_templates (institution_id, type, channel)`, `access_requests (institution_id, email)` abierta, `staff_members (institution_id, user_id)` y `(institution_id, document_type, document_number)`. La misma cédula puede estar en dos clínicas.
+
+**Cómo se aísla:**
+- **`TenantContext`** (scoped) lee el claim `institution_id` del token. Sin sesión, su clínica es `Guid.Empty` y el filtro no devuelve nada. El login, `select-institution` y las tareas en segundo plano la fijan con `Use(id)`.
+- **Filtro global** (`TenantQueryFilters`): cada entidad `ITenantEntity` recibe `HasQueryFilter` con la clínica de la sesión (también en `Include`, `Count`, `Any` y `FromSql` componible). Un `id` de otra clínica responde `404` en `GET`, `PUT` y `DELETE`, y `400` dentro de un cuerpo.
+- **Al guardar** (`AppDbContext.SaveChanges` → `TenantQueryFilters.Guard`): a lo nuevo sin clínica le pone la de la sesión; si algo tiene otra clínica, o se le cambia, no guarda nada.
+- **SQL escrito a mano:** las consultas con `FOR UPDATE` usan `IgnoreQueryFilters()` y la clínica explícita (EF no las envuelve y el bloqueo se aplica tal cual); las de `ReportQueries`, también. Los candados de PostgreSQL con nombre fijo llevan la clínica (`access-control:{id}`, `archive-catalog:{id}`, `patient-document:{id}:{cédula}`).
+- **Lo que corre sin sesión** usa `IgnoreQueryFilters()` a propósito, con un comentario: el login, la renovación, `select-institution`, la recuperación de contraseña, el webhook de WhatsApp y la limpieza de adjuntos. El despachador de mensajes y la sincronización de plantillas recorren las clínicas de a una (también las desactivadas).
+- **`TenantCoverageTests`** falla si una entidad con `InstitutionId` no implementa `ITenantEntity`.
+
+**La sesión:** el login con una sola clínica activa da la sesión como siempre; con varias, un **pase** (JWT con audiencia `clinicapp-select`, 5 minutos) y la lista, y `POST /auth/select-institution` da la sesión de la elegida. El token lleva `institution_id`, `modules`, `scope`, `branches` y `professional_id` de esa clínica; un token sin clínica responde `401`. El token de refresh guarda su clínica. Cambiar el rol, el alcance o las sedes, o dar de baja a alguien en una clínica, cierra sus sesiones **de esa clínica**; bloquear la cuenta, todas.
+
+**Crear una clínica:** `InstitutionProvisioning` la crea con su sede principal, los 4 roles de sistema, una copia de las plantillas de mensajes con sus variables y el correo de la plataforma (sin WhatsApp). `InstitutionSeeder` crea la de `Seed:InstitutionSlug` si no existe. El N.° de historia es correlativo por clínica (`institutions.next_record_number`, con `UPDATE … RETURNING`). La zona horaria es la de cada clínica (`ClinicClock` por petición; `InstitutionTimeZones` las guarda 5 minutos).
+
+**La sede (`branch_id`, `uuid` FK → `institution_branches`, restrict):**
+
+| Tabla | Reglas |
+|---|---|
+| `rooms` | Obligatoria. El nombre no se repite entre los activos de la sede: `(branch_id, name) WHERE active`. |
+| `appointments` | Obligatoria. Índice `(branch_id, start)`. El consultorio tiene que ser de la sede de la cita; sin sede, la del consultorio. Un profesional no tiene dos citas a la misma hora en toda la clínica, y atiende en cualquier sede. |
+| `schedule_blocks` | La del consultorio. `null` en el bloqueo de un profesional: vale en todas las sedes. |
+| `clinical_encounters`, `treatment_assignments` | Obligatoria: la de la cita, o la que se envía |
+| `stock_lots`, `stock_movements` | Obligatoria. Índices FEFO `(item_id, branch_id, expiration_date)` y `(item_id, branch_id, created_at)`. |
+| `purchase_orders` | La sede que recibe: los lotes se crean en ella |
+| `sterilization_cycles` | Obligatoria |
+| `financial_payments` | Donde se cobró |
+| `inventory_stock` | El stock y el mínimo de cada insumo en cada sede (§ 7) |
+
+Sin `branchId`, lo nuevo va a la sede principal (o a la primera de su alcance) (`BranchRules.ResolveAsync`); una sede inactiva no recibe nada nuevo (`409`), y una de otra clínica o fuera del alcance no existe (`400` "La sede no existe"). Las listas aceptan `?branchId=`. Una sede con registros no se borra (`409`).
+
+**El alcance** (`staff_members.scope`): `clinica` (toda la clínica) o `sedes` (solo las sedes asignadas). Con `sedes`, un filtro global limita las entidades `IBranchEntity` a sus sedes: consultorios, citas, bloqueos (los de un profesional, sin sede, se ven en todas), stock, lotes, movimientos, órdenes y ciclos. **No se limitan** los pacientes, la historia ni los cobros (el saldo de un paciente que pagó en otra sede tiene que cuadrar). El administrador siempre tiene `clinica` (`ck_staff_members_admin_scope`), y con `sedes` hace falta al menos una sede. `GET /branches/mine` da las sedes de la sesión.
+
+**La historia del médico:** con `historia_clinica` y sin `historias_todas` (el Personal médico), un filtro global limita las entidades `IClinicalHistoryEntity` (`clinical_records`, `clinical_encounters`, `clinical_attachments`) a **sus pacientes**: los que tienen con su profesional una cita no cancelada (también futura), una atención o un tratamiento realizado. `ClinicalHistoryAccessFilter` (filtro de acción global) carga esos ids una vez por petición (`TenantContext.OwnPatientIds`), y los controladores responden `404` "Paciente no encontrado" al abrir o registrar algo de otro (`db.HidesHistoryOf`). Sin profesional vinculado, ninguna historia. La lista de pacientes y su ficha no se limitan.
+
+**La agenda del médico:** con `mi_agenda` y sin `citas`, `GET /appointments` trae solo sus citas, en todas las sedes y sin el alcance de sede; por `patientId` (la ficha del paciente), todas. No crea, mueve ni cancela (`403`). Las alertas de hoy y el Inicio cuentan solo las suyas.
+
+**La mensajería** es de cada clínica (§ 13).
 
 ## 4. Diagrama de tablas
 
@@ -138,8 +196,13 @@ erDiagram
     message_channels ||--o{ outbound_messages : "canal"
     patients ||--o{ financial_payments : "pagos"
     treatments ||--o{ financial_payments : ""
-    users ||--o{ user_access_roles : "roles"
-    access_roles ||--o{ user_access_roles : ""
+    staff_members ||--o{ staff_member_access_roles : "roles"
+    access_roles ||--o{ staff_member_access_roles : ""
+    institutions ||--o{ staff_members : "fichas (cada tabla de datos lleva institution_id, § 3.1)"
+    inventory_items ||--o{ inventory_stock : "stock por sede"
+    institution_branches ||--o{ inventory_stock : ""
+    institutions ||--o| institution_email_settings : "correo"
+    institutions ||--o| institution_whatsapp_settings : "WhatsApp"
     users ||--o{ access_requests : "revisó, sugerida, vinculada"
     professionals ||--o{ access_requests : "sugerido"
     staff_members |o--o| users : "cuenta"
@@ -167,14 +230,14 @@ erDiagram
 | `name` | `varchar(120)` | | Nombre que se muestra |
 | `password_hash` | `varchar(200)` | | PBKDF2. Se vuelve a calcular al iniciar sesión si el algoritmo se actualiza. |
 | `username` | `varchar(30)` | sí | Nombre de usuario para iniciar sesión sin el correo. Único cuando no es `null` (`ix_users_username`) y siempre en minúsculas (`ck_users_username_lowercase`): `CRios` y `crios` no pueden convivir. 3 a 30 caracteres, empieza con letra; letras, números, `.`, `_` y `-`, sin `@`; hay palabras reservadas (`Usernames.cs`). Las cuentas creadas antes no tienen. |
-| `role` | `varchar(20)` | | **Rol base**: `admin`, `recepcion` o `medico` (`ck_users_role`). Lo que la cuenta puede usar lo deciden sus roles de acceso (`user_access_roles`); el rol base queda para las restricciones finas (por ejemplo, dar de baja pacientes) y la lógica propia del rol (el profesional por defecto del médico). |
-| `professional_id` | `uuid` FK → `professionals` (set null) | sí | Profesional vinculado. Único cuando no es `null`: un profesional tiene como máximo un usuario. |
-| `status` | `varchar(10)` | | `active` (por defecto), `inactive` o `blocked` (`ck_users_status`). Ni la inactiva ni la bloqueada inician sesión ni renuevan la sesión, y al pasar a cualquiera de las dos se cierran sus sesiones; solo cambia el mensaje. Bloquear es temporal (seguridad); desactivar, que la persona ya no trabaja allí. |
+| `status` | `varchar(10)` | | `active` (por defecto), `inactive` o `blocked` (`ck_users_status`). `blocked` bloquea a la persona en **todas** sus clínicas y cierra todas sus sesiones (seguridad, temporal). La baja de una clínica es de la ficha (`staff_members.status`); en `/users`, `status` junta los dos. |
 | `active` | `boolean` | | **Generada**: `status = 'active'`. No se escribe. |
 | `password_set_at` | `timestamptz` | sí | Cuándo la persona eligió su contraseña con el enlace (`password-reset`). Mientras es `null`, la API muestra la cuenta como `pending`: ese estado **no se guarda**. |
 | `profile` | `jsonb` | sí | "Mi perfil": `{ fullName, title, specialty, bio, avatarColor, avatarImage }`. `avatarImage` es una data URL de hasta ~300 KB. |
 | `created_at` | `timestamptz` | | |
 | `last_login_at` | `timestamptz` | sí | |
+
+El rol base, el profesional y los roles de acceso son de cada clínica: están en la ficha (`staff_members`, § 10).
 
 ### `refresh_tokens`
 
@@ -185,6 +248,7 @@ erDiagram
 | `token_hash` | `varchar(64)` | | SHA-256 en hexadecimal del token de la cookie. Único. |
 | `created_at`, `expires_at` | `timestamptz` | | Vida: 7 días con "Recordarme" (`Auth:RefreshTokenDays`); 12 horas sin él (`Auth:SessionRefreshHours`) |
 | `persistent` | `boolean` | | "Recordarme": cookie con fecha de vencimiento. Si es `false`, la cookie es de sesión. Se hereda al rotar. |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | | La clínica de la sesión. Sin filtro: se lee por su token. |
 | `revoked_at` | `timestamptz` | sí | Al cerrar sesión, al rotar o al detectar reuso |
 | `replaced_by_token_id` | `uuid` | sí | Token que lo reemplazó al rotar. Sirve para detectar el reuso de un token robado. |
 
@@ -203,7 +267,8 @@ erDiagram
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
 | `id` | `uuid` PK | | |
-| `email` | `varchar(254)` | | Una sola solicitud **abierta** por correo: índice único parcial `ix_access_requests_open_email` (`WHERE status <> 'created'`). Si la persona vuelve a pedir acceso, se actualiza esa solicitud y vuelve a `pending`; si la anterior ya está en `created`, se crea otra. |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | | La clínica de su código (`institutionCode`); sin código, solo si hay una sola clínica activa |
+| `email` | `varchar(254)` | | Una sola solicitud **abierta** por correo en cada clínica: índice único parcial `(institution_id, email) WHERE status <> 'created'`. Si la persona vuelve a pedir acceso, se actualiza esa solicitud y vuelve a `pending`; si la anterior ya está en `created`, se crea otra. |
 | `first_name`, `last_name` | `varchar(80)` | | Vacíos si no se indicaron. Juntos, hasta 120. |
 | `full_name` | `varchar(120)` | | Nombres y apellidos, o el nombre completo si se mandó así |
 | `requested_username` | `varchar(30)` | sí | Usuario propuesto, en minúsculas. Se valida el formato, pero **no se reserva**: la disponibilidad se revisa al crear la cuenta. |
@@ -221,43 +286,52 @@ Los datos de las solicitudes rechazadas se conservan: un borrado automático des
 
 ### `access_roles` (roles de acceso)
 
-Un rol da acceso a varios **módulos**. Una cuenta tiene uno o más (`user_access_roles`), y puede usar la **unión** de los módulos de sus roles **activos**. Los módulos viajan en el token (claim `modules`), así que un cambio se aplica en la siguiente renovación (15 minutos como máximo).
+Un rol da acceso a varios **módulos**. Cada clínica tiene los suyos. Una ficha tiene uno o más (`staff_member_access_roles`), y puede usar la **unión** de los módulos de sus roles **activos**. Los módulos viajan en el token (claim `modules`), así que un cambio se aplica en la siguiente renovación (15 minutos como máximo).
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
-| `id` | `uuid` PK | | Los tres de sistema tienen ids fijos (los siembra la migración `RolesModulos`) |
+| `id` | `uuid` PK | | Los tres primeros de sistema de la primera clínica tienen ids fijos (migración `RolesModulos`) |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | | |
 | `name` | `varchar(80)` | | |
-| `normalized_name` | `varchar(80)` | | Índice único: el nombre no se repite sin distinguir mayúsculas ni tildes |
+| `normalized_name` | `varchar(80)` | | Único por clínica: el nombre no se repite sin distinguir mayúsculas ni tildes |
 | `description` | `varchar(300)` | | |
 | `active` | `boolean` | | Los roles no se borran: se desactivan, y quien tiene un rol inactivo deja de tener sus módulos |
-| `builtin` | `varchar(10)` | sí | `admin`, `recepcion` o `medico` en los tres **roles de sistema** (Administrador, Recepción y Personal médico); `null` en los que crea el admin. Índice único parcial. El Administrador no se renombra, no se desactiva y conserva `accesos` y `administracion`. |
+| `builtin` | `varchar(10)` | sí | `admin`, `recepcion`, `medico` o `inventario` en los cuatro **roles de sistema** (Administrador, Recepción, Personal médico y Jefe de inventario); `null` en los que crea el admin. Único por clínica. El Administrador no se renombra, no se desactiva y conserva `accesos` y `administracion`. Una cuenta nueva recibe el rol de sistema de su rol base. |
 | `modules` | `text[]` | | Ids del catálogo fijo de módulos (`AccessModules.cs`; se valida en el código) |
 | `created_at`, `updated_at` | `timestamptz` | | |
 
 **Catálogo de módulos** (fijo en el código) y lo que tienen los roles de sistema al sembrarse:
 
-| Id | Etiqueta en el front | Administrador | Recepción | Personal médico |
-|---|---|:-:|:-:|:-:|
-| `panel` | Panel | ✅ | ✅ | ✅ |
-| `pacientes` | Pacientes | ✅ | ✅ | ✅ |
-| `citas` | Citas | ✅ | ✅ | ✅ |
-| `historia_clinica` | Historia clínica | ✅ | — | ✅ |
-| `tratamientos` | Tratamientos | ✅ | ✅ | ✅ |
-| `inventario` | Inventario | ✅ | ✅ | — |
-| `mensajeria` | Mensajería | ✅ | ✅ | — |
-| `finanzas` | Finanzas | ✅ | ✅ | — |
-| `reportes` | Reportes | ✅ | — | — |
-| `accesos` | Personal y accesos | ✅ | — | — |
-| `administracion` | Administración | ✅ | — | — |
-| `perfil_institucional` | Perfil institucional | ✅ | — | — |
+| Id | Etiqueta en el front | Administrador | Recepción | Personal médico | Jefe de inventario |
+|---|---|:-:|:-:|:-:|:-:|
+| `panel` | Panel | ✅ | ✅ | ✅ | ✅ |
+| `pacientes` | Pacientes | ✅ | ✅ | ✅ | — |
+| `citas` | Citas | ✅ | ✅ | — | — |
+| `historia_clinica` | Historia clínica | ✅ | — | ✅ | — |
+| `mi_agenda` | Mi agenda: sus citas, sin agendar (§ 3.1) | ✅ | — | ✅ | — |
+| `historias_todas` | Todas las historias clínicas: con `historia_clinica`, la de cualquier paciente (§ 3.1) | ✅ | — | — | — |
+| `tratamientos` | Tratamientos | ✅ | ✅ | ✅ | — |
+| `inventario` | Inventario | ✅ | ✅ | — | ✅ |
+| `mensajeria` | Mensajería | ✅ | ✅ | — | — |
+| `finanzas` | Finanzas | ✅ | ✅ | — | — |
+| `reportes` | Reportes | ✅ | — | — | — |
+| `accesos` | Personal y accesos | ✅ | — | — | — |
+| `administracion` | Administración | ✅ | — | — | — |
+| `perfil_institucional` | Perfil institucional | ✅ | — | — | — |
+
+La migración `RolesYAlcance` les dio `historias_todas` a los roles propios que tenían `historia_clinica`, para que nadie perdiera lo que veía.
 
 Qué módulo pide cada endpoint: [`endpoints-api.md` § Roles y módulos](./endpoints-api.md#roles-y-módulos).
 
-### `user_access_roles`
+### `staff_member_access_roles`
 
-`(user_id, access_role_id)` PK. `user_id` FK → `users` (cascade); `access_role_id` FK → `access_roles` (restrict). La migración `RolesModulos` le dio a cada cuenta el rol de sistema de su rol base. Siempre queda al menos una cuenta activa con `accesos` y `administracion`, y nadie se quita a sí mismo `accesos`.
+`(staff_member_id, access_role_id)` PK. `staff_member_id` FK → `staff_members` (cascade); `access_role_id` FK → `access_roles` (restrict), de la misma clínica. Reemplazó a `user_access_roles` (MC-01): los roles son de la ficha en cada clínica. En cada clínica siempre queda al menos una ficha activa con `accesos` y `administracion`, y nadie se quita a sí mismo `accesos`.
 
-**Cuentas de desarrollo** (`UserSeeder`): con la tabla `users` vacía y en `Development`, se crean `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123` y `medico@clinica.com` / `medico123`, con los usuarios `admin`, `recepcion` y `medico`, y su rol de sistema. En cualquier entorno se crea un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres).
+**Cuentas de desarrollo** (`UserSeeder`): con la tabla `users` vacía y en `Development`:
+- en "ClinicApp Odontología" (`demo`): `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123`, `medico@clinica.com` / `medico123` y `bodega@clinica.com` / `bodega123` (Jefe de inventario con alcance `sedes` en la sede principal), con los usuarios `admin`, `recepcion`, `medico` y `bodega`;
+- en "Clínica prueba" (`prueba`): `admin2@clinica.com` / `admin123`, y una ficha de administrador para `medico@clinica.com`, para probar la elección y el cambio de clínica.
+
+En cualquier entorno se crea un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres), con su ficha en la clínica de `Seed__InstitutionSlug` (o la primera).
 
 ## 6. Módulo `treatments`
 
@@ -300,14 +374,15 @@ Tratamientos realizados a un paciente. La API los registra ya completados desde 
 | `source_encounter_id` | `uuid` | sí | Atención de origen. **Sin FK** por ahora: el frontend registra el tratamiento antes de crear la atención. |
 | `source_key` | `varchar(200)` | sí | Idempotencia (atención + ítem). Único cuando no es `null`. |
 | `price` | `numeric(10,2)` | sí | Costo cobrado (`CHECK ≥ 0`). `null` en asignaciones antiguas: vale el precio del catálogo. |
-| `professional_id` | `uuid` FK → `professionals` (restrict) | sí | Profesional que lo realizó: lo llena `POST …/encounters/register` (el registro por pasos lo deja vacío) |
+| `professional_id` | `uuid` FK → `professionals` (restrict) | sí | Profesional que lo realizó: lo llena `POST …/encounters/register` (el registro por pasos lo deja vacío). Índice `(professional_id, start_date)`, para "sus pacientes" (§ 3.1). |
+| `branch_id` | `uuid` FK → `institution_branches` (restrict) | | La sede donde se realizó: de ella se descuentan los insumos |
 | `created_at` | `timestamptz` | | |
 | `created_by_user_id` | `uuid` FK → `users` (set null) | sí | |
 
 ## 7. Módulo `inventory`
 
-**Regla central:** `inventory_items.stock` es siempre igual a la suma de `stock_lots.quantity` del insumo.
-- **Quién lo cambia:** solo `StockService`. Bloquea la fila del insumo (`SELECT … FOR UPDATE`) dentro de una transacción, así dos salidas simultáneas no pueden dejar el stock negativo.
+**Regla central:** cada sede tiene su stock. `inventory_stock.stock` es siempre igual a la suma de `stock_lots.quantity` del insumo **en esa sede**, e `inventory_items.stock` es el total de la clínica (la suma de las sedes).
+- **Quién lo cambia:** solo `StockService` (`AddEntryAsync`, `ConsumeAsync` y `StockAtAsync`, siempre con la sede). Bloquea la fila del insumo (`SELECT … FOR UPDATE`) dentro de una transacción, así dos salidas simultáneas no pueden dejar el stock negativo. Una salida en una sede no pasa con el stock de otra.
 - **Entradas:** cada entrada crea un lote.
 - **Salidas:** descuentan por FEFO (primero en vencer, primero en salir). Los lotes sin vencimiento salen al final y, entre lotes iguales, sale primero el más antiguo. Se crea un movimiento por cada lote tocado.
 
@@ -320,11 +395,23 @@ Tratamientos realizados a un paciente. La API los registra ya completados desde 
 | `category` | `varchar(80)` | | 2 a 80 |
 | `unit` | `varchar(30)` | | "caja", "unidad", "ml"... |
 | `kind` | `varchar(20)` | | `consumible` o `instrumental` (`CHECK`) |
-| `min_stock` | `integer` | | ≥ 0. Si `stock <= min_stock`, el insumo está en stock crítico. |
+| `min_stock` | `integer` | | ≥ 0. El **mínimo por defecto**: lo recibe cada sede al crear el insumo y al cambiarlo. El de una sede está en `inventory_stock`. |
 | `unit_cost` | `numeric(10,2)` | | ≥ 0 |
 | `supplier` | `varchar(120)` | sí | Texto libre (no enlaza con `suppliers`) |
-| `stock` | `integer` | | ≥ 0 (`CHECK`). Solo lo cambia el servidor. |
+| `stock` | `integer` | | ≥ 0 (`CHECK`). El total de la clínica. Solo lo cambia el servidor. |
 | `created_at` | `timestamptz` | | |
+
+### `inventory_stock` (stock por sede)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `item_id` | `uuid` FK → `inventory_items` (cascade) | | PK `(item_id, branch_id)` |
+| `branch_id` | `uuid` FK → `institution_branches` (restrict) | | Cada sede nueva recibe una fila por insumo |
+| `stock` | `integer` | | ≥ 0 (`CHECK`). Solo lo cambia `StockService`. |
+| `min_stock` | `integer` | | ≥ 0. Crítico si `stock <= min_stock`: la alerta es por sede. Se cambia con `PUT /inventory/items/{id}/branches/{branchId}`. |
+| `updated_at` | `timestamptz` | | |
+
+Con alcance `sedes`, el `stock` del insumo en la API es la suma de **sus** sedes. `stock_lots`, `stock_movements`, `purchase_orders` y `sterilization_cycles` tienen `branch_id` (§ 3.1).
 
 ### `stock_lots`
 
@@ -464,7 +551,7 @@ Agenda: catálogos (que no se borran, se desactivan con `active = false`), citas
 | `active` | `boolean` | | **Generada**: `status = 'ACTIVE'`. Un profesional inactivo o retirado no recibe citas. |
 | `created_at` | `timestamptz` | | |
 
-El usuario vinculado está en `users.professional_id` (único), y la persona, en `staff_members.professional_id`. La API calcula además `effectiveStatus`: `INACTIVE` o `RETIRED` si es su estado; si no, `VACATION` o `LEAVE` cuando hoy (hora de la clínica) cae dentro de un periodo; si no, `ACTIVE`.
+La persona y su cuenta están en `staff_members.professional_id` (único: un profesional es de una sola clínica). La API calcula además `effectiveStatus`: `INACTIVE` o `RETIRED` si es su estado; si no, `VACATION` o `LEAVE` cuando hoy (hora de la clínica) cae dentro de un periodo; si no, `ACTIVE`.
 
 ### `rooms`
 
@@ -506,6 +593,8 @@ Las horas van en UTC; la API convierte desde y hacia la hora de la clínica.
 | `created_at` | `timestamptz` | | |
 | `created_by_user_id` | `uuid` FK → `users` (set null) | sí | |
 
+`rooms`, `appointments` y `schedule_blocks` tienen `branch_id` (§ 3.1): el nombre del consultorio es único entre los activos **de su sede**.
+
 **Sin choques de horario:** lo garantiza la API (`AvailabilityService`), no la base, porque el choque puede ser con otra tabla (un bloqueo). Para que dos peticiones simultáneas no pasen las dos, toma un candado de PostgreSQL (`pg_advisory_xact_lock`) por profesional y por consultorio durante la transacción.
 
 ## 10. Módulo `staff` (personal)
@@ -514,16 +603,21 @@ La **persona** del personal, con su cuenta y su profesional; los catálogos de t
 
 ### `staff_members` (ficha del personal)
 
-Una fila por persona. Se vincula con su cuenta (0 o 1) y con su profesional (0 o 1), y tiene al menos uno de los dos. Una cuenta y el profesional vinculado a ella son la misma persona: al vincularlos, queda la ficha de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos; al desvincularlos, el profesional recibe una ficha nueva con los mismos nombres (el documento no se copia, porque es único). Lo resuelve `StaffPeople.ReconcileAsync`, desde `/users`, `/professionals` o los seeders. Es también la base de "una persona, varias clínicas" de `multiclinica/MC-00-indice.md`.
+Una fila por persona **y clínica** (§ 3.1). Se vincula con su cuenta (0 o 1) y con su profesional (0 o 1), y tiene al menos uno de los dos. Una cuenta y el profesional vinculado a ella son la misma persona: al vincularlos, queda la ficha de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos; al desvincularlos, el profesional recibe una ficha nueva con los mismos nombres (el documento no se copia, porque es único). Lo resuelve `StaffPeople.ReconcileAsync`, desde `/users`, `/professionals` o los seeders. Es el vínculo de la persona con cada clínica (§ 3.1).
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
 | `id` | `uuid` PK | | |
-| `user_id` | `uuid` FK → `users` (restrict) | sí | Único cuando no es `null` |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | | |
+| `user_id` | `uuid` FK → `users` (restrict) | sí | Único por clínica cuando no es `null` (`(institution_id, user_id)`): una ficha por persona y clínica |
 | `professional_id` | `uuid` FK → `professionals` (restrict) | sí | Único cuando no es `null` |
+| `role` | `varchar(20)` | | **Rol base en esta clínica**: `admin`, `recepcion`, `medico` o `inventario` (`ck_staff_members_role`). Lo que la persona puede usar lo deciden sus roles de acceso; el rol base queda para las restricciones finas (por ejemplo, dar de baja pacientes, o las escrituras del inventario: `Roles.GestionInventario`). Las fichas de un profesional sin cuenta tienen `medico`. |
+| `status` | `varchar(10)` | | `active` o `inactive` (`ck_staff_members_status`): dar de baja a alguien **en esta clínica** |
+| `scope` | `varchar(10)` | | `clinica` (por defecto) o `sedes` (`ck_staff_members_scope`): el alcance (§ 3.1). El administrador, siempre `clinica` (`ck_staff_members_admin_scope`). |
+| `last_selected_at` | `timestamptz` | sí | Última vez que entró a esta clínica: ordena la lista para elegir |
 | `first_name`, `last_name` | `varchar(80)` | | Obligatorios. Al cambiarlos, `users.name` y `professionals.name` pasan a "Nombres Apellidos" (esos siguen siendo el nombre que se muestra; el título "Dra." va en Mi perfil). |
 | `document_type` | `varchar(12)` | | `cedula`, `pasaporte`, `extranjero`, `ruc` u `otro` (`ck_staff_members_document_type`; la API usa `otro` por defecto) |
-| `document_number` | `varchar(20)` | | Vacío si no se indicó. Único por tipo cuando no está vacío (`ix_staff_members_document`). La cédula se valida con el algoritmo del front (`EcuadorianCedula.cs`), solo si el documento cambió: un dato viejo no bloquea la ficha. |
+| `document_number` | `varchar(20)` | | Vacío si no se indicó. Único por clínica y tipo cuando no está vacío (`ix_staff_members_document`). La cédula se valida con el algoritmo del front (`EcuadorianCedula.cs`), solo si el documento cambió: un dato viejo no bloquea la ficha. |
 | `phone` | `varchar(25)` | | Opcional, `^\+?[\d ()-]{7,20}$` |
 | `created_at`, `updated_at` | `timestamptz` | | |
 
@@ -685,14 +779,17 @@ Los nombres no se repiten sin tildes ni mayúsculas: lo controla la API, con un 
 
 ## 12. Módulo `institution`
 
-### `institutions` (una sola fila por ahora)
-
-Si se aprueba la multi-clínica (`multiclinica/MC-00-indice.md`, C1), esta misma tabla tendrá una fila por clínica.
+### `institutions` (una fila por clínica)
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
-| `id` | `uuid` PK | | Fijo (`00000000-0000-7000-8000-0000000000c1`) |
-| `name` | `varchar(160)` | | Nombre comercial |
+| `id` | `uuid` PK | | La primera clínica tiene un id fijo (`00000000-0000-7000-8000-0000000000c1`, `InstitutionProfile.DemoId`); las demás, UUID v7 |
+| `slug` | `varchar(60)` | | El **código** de la clínica (solicitudes de acceso). Único; minúsculas, números y guiones (`CHECK`). La primera, `demo`. |
+| `time_zone` | `varchar(60)` | | Zona horaria IANA de la clínica: define "hoy" y las horas. La API la valida al guardar. |
+| `active` | `boolean` | | Con `false`, nadie entra a esa clínica |
+| `next_record_number` | `integer` | | Próximo N.° de historia de la clínica (`CHECK >= 1`) |
+| `created_at` | `timestamptz` | | |
+| `name` | `varchar(160)` | | Nombre comercial. Con varias clínicas activas, `GET /institution/public` lo devuelve vacío. |
 | `subtitle` | `varchar(120)` | | Texto debajo del nombre (login y barra lateral); `''` si no hay |
 | `legal_name` | `varchar(200)` | | Razón social |
 | `ruc` | `varchar(13)` | | 13 dígitos o `''` (`CHECK`) |
@@ -725,7 +822,8 @@ El módulo `notifications` ya no tiene tablas: solo `GET /alerts`. La plantilla 
 **Cómo está armado:**
 - **Módulo, no microservicio:** `Modules/Messaging` dentro de la API (un VPS chico y cientos de mensajes al día), con una frontera estricta. El resto de la aplicación solo conoce `IMessagingService`, y **fuera de `Modules/Messaging` nadie lee ni escribe estas tablas**: las alertas y los reportes le piden los datos. Ningún otro módulo sabe qué canal ni qué proveedor se usa.
 - **Una sola cola:** `outbound_messages` es la cola y el historial, también de los correos del personal (patrón *outbox*: el mensaje se guarda en la misma transacción que la cita, así no se pierde).
-- **Canales intercambiables:** cada canal implementa `IMessageChannel`, con un proveedor real (`smtp`, `cloud`) y uno de desarrollo (`log`), y se activa por separado en `Messaging:*`. El SMS ya no se usa: queda en el catálogo de canales solo por el historial.
+- **Canales intercambiables:** cada canal implementa `IMessageChannel`, con un proveedor real (`smtp`, `cloud`) y uno de desarrollo (`log`). El SMS ya no se usa: queda en el catálogo de canales solo por el historial.
+- **De cada clínica** (MC-04): su WhatsApp (su app de Meta y su número) y su correo (el **de la plataforma**, con su nombre y "Responder a" su correo, o **su propio SMTP**) se configuran en la app y se guardan en `institution_email_settings` e `institution_whatsapp_settings`, con los secretos cifrados. El servidor solo tiene el correo de la plataforma (`Messaging:Email:*`), que usan los correos al personal (salen antes de elegir clínica), y el modo `log` de desarrollo, en el que nada sale de verdad. Cada mensaje se envía con la configuración de su clínica (`SendContext`). Una clínica sin WhatsApp manda sus avisos por correo; sin ningún canal, no los registra.
 - **Ruta propia:** todo lo del servicio está bajo `/api/messaging/` (historial, plantillas, estado, prueba y webhook). Lo que queda fuera (`/api/auth/*`, `/api/users/*`, `/api/alerts`) es de los módulos que lo **usan**.
 - **Todo queda guardado:** el contenido completo de cada mensaje, con su error si falló, también el de los correos con el enlace de contraseña (un solo uso, 60 min o 72 h; ningún endpoint ni pantalla muestra los correos del personal). Ninguna fila se borra: lo que ya no corresponde pasa a `descartada`.
 - **Catálogos sin CRUD:** canales, variables y reglas de contingencia los llena la migración y cambian con otra migración.
@@ -739,7 +837,10 @@ El módulo `notifications` ya no tiene tablas: solo `GET /alerts`. La plantilla 
 | `Channels/` | `EmailChannel` (MailKit) y `LogEmailChannel`; `WhatsAppChannel` (`WhatsAppClient`, API Cloud de Meta) y `LogWhatsAppChannel`. `ChannelException` dice si un error se reintenta. |
 | `WhatsAppWebhook`, `WhatsAppTemplateSync` | Firma y estados del webhook; sincronización de plantillas con Meta. |
 | `PhoneNumbers` | El celular en formato internacional, o `null` si no es un celular. |
-| `MessagingSettings` | `Messaging:*`; la API no arranca si un canal activo no tiene sus datos. |
+| `ChannelSettingsProvider` | Los canales de la clínica de la sesión (`ClinicChannels`: el correo a sus pacientes, su cuenta de WhatsApp y el correo de la plataforma), leídos una vez por scope con los secretos descifrados solo en memoria. |
+| `MessagingSettingsController` | `/api/messaging/settings`: la configuración de la clínica (módulo `administracion`). Comprueba la cuenta en Meta antes de guardarla. |
+| `ChannelSettingsImport` | Al arrancar, copia una sola vez el WhatsApp que el servidor tenía en el `.env` antes de MC-04 a la clínica existente, cifrado. |
+| `MessagingSettings` | `Messaging:*` del servidor: el despachador, el correo de la plataforma (la API no arranca con `smtp` sin sus datos), el modo `log`, la versión de la Graph API por defecto y el WhatsApp de antes (solo para la copia). |
 
 **Separarlo en otro contenedor:** el despachador ya se puede apagar en la API (`Messaging:RunDispatcher = false`) y correr con la misma imagen contra la misma base (`FOR UPDATE SKIP LOCKED`), y nginx mandaría `/api/messaging/` al contenedor nuevo sin cambiar la URL del webhook. Lo que hoy lo ata al resto (se resuelve el día que se separe):
 - el historial busca por nombre o cédula del paciente con un join a `patients`;
@@ -755,7 +856,7 @@ El módulo `notifications` ya no tiene tablas: solo `GET /alerts`. La plantilla 
 | `in_use` | `boolean` | | `false` en `sms`: ya no se usa, solo existe por el historial |
 | `sort_order` | `integer` | | Orden en el front |
 
-La llena la migración. Que un canal esté configurado lo dice `Messaging:*`, no esta tabla.
+La llena la migración. Que un canal esté configurado lo dice la configuración de cada clínica, no esta tabla.
 
 ### `outbound_messages` (cola e historial; antes `notification_logs`)
 
@@ -848,7 +949,37 @@ La llena la migración con 13 variables. El servidor sabe resolver exactamente e
 
 Único `(primary_channel, trigger, message_type)` con `NULLS NOT DISTINCT`: una sola regla por caso. La migración crea tres, **WhatsApp → correo** para todos los tipos: `fallo_envio` (WhatsApp falló del todo), `sin_destinatario` (el paciente no tiene un celular válido) y `plantilla_no_disponible` (la plantilla de WhatsApp no está aprobada y activa).
 
-**Envío:** el mensaje se guarda `pendiente` en la transacción de quien lo pide (patrón *outbox*) y lo envía la tarea `MessageDispatcher`, en el momento (la despiertan `SavedChanges` y el interceptor de transacciones) o cada 10 s. Toma las pendientes de a una con `FOR UPDATE SKIP LOCKED` y las entrega al canal (`IMessageChannel`: `EmailChannel` por SMTP con MailKit o `LogEmailChannel` en desarrollo; `WhatsAppChannel` por la API Cloud de Meta o `LogWhatsAppChannel` en desarrollo). Un WhatsApp que falla del todo deja su copia por correo en la misma transacción. **Ninguna fila se borra.**
+### `institution_email_settings` (el correo de cada clínica)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `institution_id` | `uuid` PK, FK → `institutions` (cascade) | | Una por clínica. La migración y `InstitutionProvisioning` la crean en `plataforma`. |
+| `mode` | `varchar(12)` | | `plataforma`, `smtp` o `apagado` (`CHECK`) |
+| `smtp_host`, `smtp_port`, `smtp_username` | `varchar(200)`, `integer`, `varchar(200)` | | Con `smtp`. Puerto 1 a 65535 (`CHECK`): 465 con TLS directo; otro, STARTTLS. |
+| `smtp_password_protected` | `text` | sí | Cifrada. Nunca se devuelve: la API dice si está y sus últimos 4 caracteres. |
+| `from_address` | `varchar(254)` | | El remitente con `smtp` |
+| `from_name` | `varchar(120)` | | Vacío: el nombre de la clínica |
+| `reply_to` | `varchar(254)` | | "Responder a". Con `plataforma` y vacío, el correo del perfil de la clínica. |
+| `updated_at` | `timestamptz` | | |
+| `updated_by_user_id` | `uuid` FK → `users` (set null) | sí | |
+
+### `institution_whatsapp_settings` (el WhatsApp de cada clínica)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `institution_id` | `uuid` PK, FK → `institutions` (cascade) | | Sin fila, la clínica no tiene WhatsApp |
+| `active` | `boolean` | | Apagado, los avisos salen por correo |
+| `api_version` | `varchar(10)` | | La versión de la Graph API (`v25.0` por defecto, `Messaging:WhatsApp:ApiVersion`) |
+| `phone_number_id`, `business_account_id` | `varchar(40)` | | Los ids del número y de la cuenta de WhatsApp Business (WABA). El número es único entre clínicas cuando no está vacío. |
+| `access_token_protected`, `app_secret_protected`, `verify_token_protected` | `text` | sí | Cifrados: el token del usuario del sistema de Meta, la clave secreta de la app (firma del webhook) y el token de verificación (lo genera la app). |
+| `webhook_key` | `varchar(40)` | | Único. La parte final de la URL del webhook de la clínica (`/api/messaging/webhooks/whatsapp/{clave}`), aleatoria. |
+| `last_webhook_at` | `timestamptz` | sí | Último evento de Meta |
+| `updated_at` | `timestamptz` | | |
+| `updated_by_user_id` | `uuid` FK → `users` (set null) | sí | |
+
+**Envío:** el mensaje se guarda `pendiente` en la transacción de quien lo pide (patrón *outbox*) y lo envía la tarea `MessageDispatcher`, en el momento (la despiertan `SavedChanges` y el interceptor de transacciones) o cada 10 s, **clínica por clínica**. Toma las pendientes de a una con `FOR UPDATE SKIP LOCKED` y las entrega al canal con la configuración de su clínica (`IMessageChannel`: `EmailChannel` por SMTP con MailKit o `LogEmailChannel` en desarrollo; `WhatsAppChannel` por la API Cloud de Meta o `LogWhatsAppChannel` en desarrollo); los correos al personal, con el de la plataforma. Un WhatsApp que falla del todo deja su copia por correo en la misma transacción. **Ninguna fila se borra.**
+
+**El webhook:** cada clínica tiene su URL (`…/whatsapp/{clave}`), y la firma y el token de verificación se validan con los suyos; solo cambia sus mensajes. La URL sin clave valida con `Messaging:WhatsApp:AppSecret` y `VerifyToken` del servidor mientras estén (la de antes de MC-04).
 
 ## 14. Módulo `finance`
 
@@ -869,6 +1000,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `void_reason` | `varchar(300)` | sí | Obligatorio al anular |
 | `registered_by_user_id`, `voided_by_user_id` | `uuid` FK → `users` (set null) | sí | |
 | `created_at`, `voided_at` | `timestamptz` | `voided_at` sí | |
+| `branch_id` | `uuid` FK → `institution_branches` (restrict) | | Donde se cobró. Los cobros **no** se limitan por el alcance de sede: el saldo de un paciente tiene que cuadrar. |
 
 **La cartera no tiene tabla propia:** se calcula al leer, agrupando `treatment_assignments.price` y `financial_payments.amount` por paciente + tratamiento (`FinanceCalculator`). Cuotas, seguros y factura electrónica (etapa B) tendrán sus tablas cuando se diseñe el ítem 8.
 
@@ -904,6 +1036,10 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `20261201013436_ColaMensajes` | MSG-01: `message_channels` (con sus 3 canales) y `outbound_messages`, que reemplaza a `notification_logs` **copiando sus filas** (`appointment_start` sale de la cita y `next_attempt_at` de `created_at`). `Down` devuelve a `notification_logs` las filas que caben en ella. |
 | `20261201051021_PlantillasPorTipo` | MSG-02: `message_templates` (las 6 de correo), `message_variables` (13 variables), `message_template_variables` y `outbound_messages.template_id`. El texto de `notification_templates` pasa a la plantilla de recordatorio (con las variantes con llaves convertidas a corchetes) y la tabla se borra. `Down` la recrea con ese texto. |
 | `20261201055426_CanalWhatsApp` | MSG-03: `message_contingency_rules` (con sus 3 reglas), las 4 plantillas de WhatsApp con sus variables, las columnas de WhatsApp de `outbound_messages` y `message_templates`, `patients.notifications_consent_at` (null en los existentes), los estados `entregada` y `leida`, y el índice único de avisos sin las copias por correo. `Down` pasa `entregada` y `leida` a `enviada` y suelta la referencia a las plantillas de WhatsApp; si ya hay copias por correo, no se puede revertir. |
+| `20261202012354_MultiClinica` | MC-01: `slug`, `time_zone`, `active`, `next_record_number` y `created_at` en `institutions` (la existente queda `demo`); `institution_id` en las tablas de § 3.1, llenada con la clínica existente; `role`, `status` y `last_selected_at` en `staff_members` (desde `users`); `staff_member_access_roles` reemplaza a `user_access_roles`; se quitan `users.role` y `users.professional_id`; los índices únicos por clínica; se quita la secuencia `patient_record_number_seq`. Con más de una clínica no se puede revertir. |
+| `20261202024732_SedesEnLosDatos` | MC-02: cada clínica sin sede recibe "Sede principal"; `branch_id` en las tablas de § 3.1, llenada con la principal; `inventory_stock` con el stock y el mínimo de cada insumo en la principal. Con datos en más de una sede no se puede revertir. |
+| `20261202032402_RolesYAlcance` | MC-03: `staff_members.scope` (`clinica`) y sus checks (con el rol `inventario`); el índice `treatment_assignments (professional_id, start_date)`; el rol médico cambia `citas` por `mi_agenda`, el administrador recibe `mi_agenda` e `historias_todas`, los roles propios con `historia_clinica` reciben `historias_todas`, y cada clínica recibe "Jefe de inventario". Si alguien tiene ese rol, no se puede revertir. |
+| `20261202035348_MensajeriaPorClinica` | MC-04: `institution_email_settings` (cada clínica en `plataforma`) e `institution_whatsapp_settings`. El WhatsApp del `.env` no se copia aquí: lo copia la API al arrancar, porque se cifra con sus llaves. |
 
 Para crear o actualizar la base local: `dotnet ef database update --project src/ClinicApp.Api` (desde `back/`). Antes de aplicar una migración nueva, se revisa su SQL con `dotnet ef migrations script <anterior> <nueva> --project src/ClinicApp.Api`.
 
@@ -916,7 +1052,7 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 **Módulos sin tablas propias:**
 - `reports`: calcula sobre las demás tablas (con `ReportQueries`), sin tablas propias. Lo pendiente de cada módulo está en [`backlog.md`](../backlog.md).
 
-**Multi-clínica (propuesta en espera):** el sistema se venderá a varias clínicas, cada una con sus sedes. Cuando se apruebe, las tablas de datos reciben `institution_id` (y `branch_id` las de una sede), con filtros automáticos para que cada clínica vea solo lo suyo y cada persona solo las sedes de su alcance. Detalle en [`multiclinica/`](./multiclinica/MC-00-indice.md) (planes MC-01 a MC-04). Mientras tanto, los módulos se hacen para una sola clínica.
+**Varias clínicas:** ver § 3.1. Lo que queda para después (el rol de plataforma, el cobro a las clínicas, las transferencias de stock entre sedes, la agenda del médico en todas sus clínicas y una dirección propia por clínica) está en [`backlog.md`](../backlog.md) § Multi-clínica.
 
 ## 16. Configuración
 
@@ -931,16 +1067,20 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 | `Auth:FrontendBaseUrl` | Igual que la anterior | URL del frontend, para armar el enlace de recuperación de contraseña |
 | `Cors:AllowedOrigins` | `appsettings*.json` | Orígenes del frontend (con cookies: `AllowCredentials`) |
 | `Seed:AdminEmail`, `Seed:AdminPassword`, `Seed:AdminName` | Variable de entorno, solo la primera vez | Administrador inicial |
-| `Seed:InstitutionName` | Variable de entorno, solo la primera vez | Nombre inicial del perfil de la institución |
+| `Seed:InstitutionName`, `Seed:InstitutionSlug`, `Seed:InstitutionTimeZone` | Variable de entorno | La clínica: se crea si ese código no existe (o toma la primera si está vacía). El administrador inicial queda en ella. |
 | `ASPNETCORE_URLS`, `AllowedHosts` | Variable de entorno en producción | `http://127.0.0.1:5000`, el dominio |
-| `Clinic:TimeZone` | `appsettings.json`; en producción, variable `Clinic__TimeZone` | Zona horaria IANA de la clínica (`America/Guayaquil`). Define "hoy" para las fechas que no pueden ser futuras. Un nombre inválido detiene el arranque. |
+| `Clinic:DefaultTimeZone` | `appsettings.json` | Zona horaria IANA por defecto (`America/Guayaquil`): la de las clínicas nuevas y la que se usa sin clínica. Cada clínica tiene la suya (`institutions.time_zone`). Un nombre inválido detiene el arranque. |
 | `Attachments:RootPath` | `appsettings.json` (vacío = `App_Data/attachments`); en producción, `Attachments__RootPath=/var/lib/clinicapp/attachments` | Carpeta de los adjuntos. **Debe estar en los respaldos.** |
 | `Attachments:OrphanHours`, `Attachments:CleanupIntervalMinutes` | `appsettings.json` | 24 y 60: los adjuntos nunca guardados se borran a las 24 h; la tarea corre cada hora |
 | `Attachments:Retention:RemovedDays`, `Attachments:Retention:DryRun` | `appsettings.json` | Vacío y `true`: el protocolo de conservación está apagado. Ver `backlog.md` § `clinical-history`. |
-| `Messaging:Email:Provider` | Desarrollo: `log`. Producción: `EMAIL_PROVIDER` del `.env` (vacío o `smtp`). | Vacío: canal de correo apagado (no se registran avisos a pacientes y los correos del personal no salen). `log` escribe el correo en el log (solo su contenido en desarrollo). `smtp` envía. Un valor desconocido detiene el arranque. |
-| `Messaging:Email:Host`, `Port`, `FromAddress`, `FromName` | Producción: `SMTP_HOST`, `SMTP_PORT` (587), `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | Servidor SMTP y remitente. Sin `FromName`, el nombre de la clínica. |
+| `Messaging:Email:Provider` | Desarrollo: `log`. Producción: `EMAIL_PROVIDER` del `.env` (vacío o `smtp`). | El **correo de la plataforma** (MC-04): los correos al personal y las clínicas que eligen "correo de la plataforma". Vacío: no hay. `log`: ningún correo sale de verdad, de ninguna clínica (solo su contenido en el log, en desarrollo). `smtp` envía. Un valor desconocido detiene el arranque. |
+| `Messaging:Email:Host`, `Port`, `FromAddress`, `FromName` | Producción: `SMTP_HOST`, `SMTP_PORT` (587), `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | Servidor SMTP y remitente de la plataforma. Sin `FromName`, el nombre de la clínica de cada mensaje. |
 | `Messaging:Email:Username`, `Messaging:Email:Password` | Producción: `SMTP_USERNAME`, `SMTP_PASSWORD` (secretos) | Con `smtp`, la API no arranca si falta alguno de estos, el host o el remitente. |
 | `Messaging:ReminderHoursBefore`, `Messaging:DispatchIntervalSeconds`, `Messaging:RetryDelaysMinutes` | `appsettings.json` | 24, 10 y `[1, 5]` (3 intentos) |
 | `Messaging:RunDispatcher` | `appsettings.json` | `true`. `false` apaga el despachador en ese proceso, para correrlo en otro contenedor contra la misma base. |
+| `Messaging:WhatsApp:Provider` | Desarrollo: `log` | `log`: ningún WhatsApp sale de verdad, de ninguna clínica. Otro valor (`cloud` o vacío): cada clínica envía con su cuenta. |
+| `Messaging:WhatsApp:ApiVersion`, `Language` | `appsettings.json` | `v25.0` (la versión por defecto de las clínicas) y `es` |
+| `Messaging:WhatsApp:PhoneNumberId`, `BusinessAccountId`, `AccessToken`, `AppSecret`, `VerifyToken` | Obsoletos (`WHATSAPP_*`) | El WhatsApp de antes de MC-04: se copia una vez a la clínica existente, y el secreto y el token sirven para la URL del webhook sin clave mientras estén |
+| `DataProtection:KeysPath` | Producción: `/app/data/keys` (volumen `clinicapp-keys`, `docker-compose.yml`) | Las llaves que cifran los secretos de la mensajería. **Debe estar en los respaldos.** Vacía (desarrollo): la carpeta por defecto del usuario. |
 
 Los logs de consola incluyen el `TraceId` de cada petición (formato `simple` con scopes), el mismo que devuelven las respuestas de error.
