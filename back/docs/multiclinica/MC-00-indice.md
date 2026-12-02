@@ -1,12 +1,23 @@
-# Plan de implementación: multi-clínica con sedes
+# MC-00: multi-clínica con sedes (índice y diseño general)
 
 - **Responsable:** Jorge Flores
-- **Estado:** **propuesta en espera**, replanteada el 2026-12-01. Reemplaza la versión del 2026-11-16, que no tenía sedes ni alcance por sede. **No se implementa hasta que lo indiques.**
+- **Estado:** **propuesta en espera**, replanteada el 2026-12-01. Reemplaza la versión del 2026-11-16 (`plan-multiclinica.md`), que no tenía sedes ni alcance por sede. **No se implementa hasta que lo indiques.**
   - Las decisiones marcadas ✅ son las que ya tomaste.
   - Las marcadas 🔍 son propuestas que faltan aprobar; sus preguntas están en § 3.
   - Por ahora el backend sigue para una sola clínica.
 - **Por qué:** el sistema se venderá a varias clínicas. **Ninguna clínica puede ver los datos de otra**, aunque tengan el mismo dueño. Dentro de una clínica, el personal ve todas las sedes o solo las suyas, según su rol y su alcance.
-- **Cuándo se retoma:** cuando se decida. Al retomarlo, se divide en los planes MC-01 a MC-04 (§ 9), con un commit cada uno.
+- **Este documento** es el diseño general. Lo que se implementa, archivo por archivo, está en los planes de cada fase.
+
+## Planes
+
+| Plan | Qué hace | Front | Depende de |
+|---|---|---|---|
+| [MC-01](./MC-01-clinicas-y-aislamiento.md) | Clínicas, la ficha como vínculo persona–clínica, elegir la clínica al entrar y el aislamiento automático | [Plan 13](../../../front/docs/planes-implementacion/13-multiclinica-eleccion-de-clinica.md): elegir y cambiar de clínica | — |
+| [MC-02](./MC-02-sedes-en-los-datos.md) | La sede en consultorios, citas, atenciones, stock, órdenes, esterilización y cobros | Se planifica al retomar MC-02 | MC-01 |
+| [MC-03](./MC-03-roles-y-alcance.md) | El alcance por sede, el médico con sus pacientes y su agenda, y el Jefe de inventario | Se planifica al retomar MC-03 | MC-01 (el filtro de sede, también MC-02) |
+| [MC-04](./MC-04-mensajeria-por-clinica.md) | Cada clínica con su WhatsApp y su correo | Se planifica al retomar MC-04 | MC-01 |
+
+Al terminar cada plan se hace su commit. Al terminar los cuatro, lo vigente pasa a `estructura-base.md` y `endpoints-api.md`, lo pendiente a `backlog.md`, y se borra esta carpeta.
 
 ## 1. La idea en simple
 
@@ -168,7 +179,7 @@ Sin ninguna clínica activa, el login responde `403`: "No tienes una clínica ac
 | `patients` | ✅ | — | **De la clínica.** La cédula repetida se revisa dentro de la clínica: la revisión de la API ya pasa por el filtro global, y la base no tiene un índice único. El candado por cédula (`patient-document:…`) agrega la clínica, para que dos clínicas no se esperen entre sí. El mismo paciente en dos clínicas son **dos registros independientes**, cada uno con su número de historia, su consentimiento y su historia, sin enlace entre ellos (C2). |
 | Historia clínica: `clinical_records`, `clinical_encounters`, `clinical_attachments` | ✅ | atención: ✅ | La atención guarda la sede donde se atendió: la de la cita o, sin cita, la que se elige |
 | `treatments` | ✅ | — | Un precio para todas las sedes (C10) |
-| `treatment_assignments` | ✅ | — | Los insumos salen de la sede de su atención |
+| `treatment_assignments` | ✅ | ✅ | La de su atención o, en el registro por pasos, la que se elige. Los insumos salen de esa sede. |
 | `rooms` | ✅ | ✅ obligatoria | El nombre no se repite dentro de la sede |
 | `appointments` | ✅ | ✅ obligatoria | Hace falta aunque la cita no tenga consultorio. Si tiene, el consultorio debe ser de esa sede. |
 | `schedule_blocks` | ✅ | la del consultorio | Un bloqueo de un profesional vale en todas las sedes |
@@ -258,14 +269,14 @@ La migración se revisa con `dotnet ef migrations script` y se prueba en `clinic
 
 ## 9. Fases
 
-Cada fase será un plan (MC-01 a MC-04, en `back/docs/multiclinica/`) con su lista exacta de archivos y entidades, y un commit.
+Cada fase es un plan de esta carpeta, con su lista exacta de archivos y entidades, y un commit (§ Planes).
 
 | Fase | Qué incluye | Back | Front |
 |---|---|---|---|
 | **MC-01: clínicas y aislamiento** | `institution_id` en las tablas de § 5; la ficha como vínculo (C5); login con elección de clínica; token; filtro global; zona horaria por clínica; numeración por clínica; semillas; migración de los datos existentes | `Common/Tenancy/` (nuevo), `AppDbContext`, `Auth/*`, `Staff/*`, `Institution/*`, las configuraciones de todos los módulos, `Program.cs` | Pantalla "¿A qué clínica quieres entrar?", "Cambiar de clínica" en el menú, aviso entre pestañas, clínica en el encabezado |
 | **MC-02: sedes en los datos** | `branch_id` en consultorios, citas, atenciones, stock, órdenes, ciclos y pagos; `inventory_stock`; `StockService` por sede; la agenda valida que el consultorio sea de la sede | `Appointments/*`, `Inventory/*`, `ClinicalHistory/*`, `Finance/*`, `Reports/*` | Selector de sede en agenda, inventario, esterilización y cobros; consultorios por sede en Administración |
 | **MC-03: roles y alcance** | Alcance en la ficha; filtro de sede; módulos `mi_agenda` y `mis_pacientes`; rol de sistema y rol base Jefe de inventario (las escrituras del inventario lo aceptan); filtro del médico (§ 2.3) con el índice por profesional en `treatment_assignments`; migración de los roles | `Auth/AccessModules.cs`, `Auth/Roles.cs`, `AccessRoles*`, `Inventory/*` (la regla del rol base), `Staff/*`, `Common/Tenancy/` | Alcance en la ficha del personal; agenda de solo lectura y lista "Mis pacientes" del médico; menú según los módulos nuevos |
-| **MC-04: mensajería por clínica** | Cada clínica administra sus medios de contacto con los pacientes (C16): <ul><li>la configuración de correo y WhatsApp pasa del `.env` del servidor a la base, por clínica, con los secretos cifrados (ASP.NET Data Protection);</li><li>el webhook reconoce la clínica por `phone_number_id`;</li><li>el despachador procesa clínica por clínica;</li><li>plantillas, historial e indicadores por clínica.</li></ul> **Queda por decidir al escribir MC-04:** los correos del personal (contraseña, invitación) se envían antes de elegir clínica, así que necesitan un remitente de ClinicApp en el servidor. | `Messaging/*` | En Administración, una pantalla para configurar los canales de la clínica (datos de Meta y del proveedor de correo) y probarlos |
+| **MC-04: mensajería por clínica** | Cada clínica administra sus medios de contacto con los pacientes (C16): <ul><li>la configuración de correo y WhatsApp pasa del `.env` del servidor a la base, por clínica, con los secretos cifrados (ASP.NET Data Protection);</li><li>cada clínica tiene su URL de webhook;</li><li>el despachador procesa clínica por clínica;</li><li>plantillas, historial e indicadores por clínica;</li><li>los correos al personal salen con el correo de la plataforma (VALO), que sigue en el servidor.</li></ul> | `Messaging/*` | En Administración, una pantalla para configurar los canales de la clínica (datos de Meta y del proveedor de correo) y probarlos |
 
 **El orden importa:**
 - MC-01 va primero;

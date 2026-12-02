@@ -25,7 +25,15 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 | 10 | ✅ Hecho (2026-11-22). `reports`: reportes e Inicio | 4–9 | No |
 | 12 | [`12-campos-sin-conectar.md`](./12-campos-sin-conectar.md): campos, selectores y controles que aún no usan datos reales. **Hechos** (2026-11-22): punto 1 (lecturas que no escalaban), 2.3, 2.6, 4.2 y 3.2 y 3.3 (administración de profesionales, consultorios y usuarios); 2.2, 2.3 y 3.1 (2026-11-23) | 0–10 | Sí (varios puntos) |
 
-**El back ya no bloquea ningún plan:** lo que los planes 2, 3, 7 y 8 le pedían está implementado, con pruebas, y documentado en `back/docs/endpoints-api.md`. Queda una sola decisión de la clínica que afecta al frontend: si el teléfono del paciente es opcional. La API ya lo acepta vacío.
+**Multi-clínica (propuesta, 2026-12-01):** el diseño está en [`back/docs/multiclinica/`](../../../back/docs/multiclinica/MC-00-indice.md).
+
+| # | Plan | Necesita | Cambios en el back |
+|---|---|---|---|
+| 13 | [`13-multiclinica-eleccion-de-clinica.md`](./13-multiclinica-eleccion-de-clinica.md): elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas | — | MC-01, que se implementa junto con este plan |
+
+Las fases MC-02 a MC-04 también cambian el frontend: selectores de sede, alcance en la ficha, "Mis pacientes" del médico y la configuración de la mensajería. Esos planes se escriben al retomar cada fase.
+
+**El back ya no bloquea ningún plan del 0 al 12:** lo que los planes 2, 3, 7 y 8 le pedían está implementado, con pruebas, y documentado en `back/docs/endpoints-api.md`. Queda una sola decisión de la clínica que afecta al frontend: si el teléfono del paciente es opcional. La API ya lo acepta vacío.
 
 Los planes 5 y 6 se pueden hacer en paralelo con el 4.
 

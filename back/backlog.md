@@ -221,7 +221,7 @@ Quedó fuera del servicio de mensajería (2026-11-30), para decidir cuando haga 
 - [ ] Cuánto tiempo se guarda el historial de mensajes (protección de datos): hoy se guarda todo, sin plazo.
 - [ ] SMS u otro canal nuevo.
 - [ ] Separar el servicio en otro contenedor: ver [`docs/estructura-base.md`](./docs/estructura-base.md) § 13 ("Separarlo en otro contenedor").
-- [ ] Varias clínicas con su propio número y remitente: va con [`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md).
+- [ ] Varias clínicas con su propio número y remitente: va con [`docs/multiclinica/MC-04-mensajeria-por-clinica.md`](./docs/multiclinica/MC-04-mensajeria-por-clinica.md).
 
 ## `finance`
 
@@ -238,7 +238,7 @@ Implementado (etapa A) en `back/src/ClinicApp.Api/Modules/Finance/`. Solo `admin
   - una pantalla para registrar y anular pagos;
   - ocultar al médico los resúmenes financieros de la ficha del paciente y del detalle del tratamiento.
 - [ ] **Etapa B — cuotas, seguros y facturación electrónica del SRI (ítem 8 del backlog de producto):** el modelo existe en el frontend (`Installment`, `InsuranceCoverage`, `Invoice` con clave de acceso, XML y RIDE), pero sus endpoints esperan el diseño del ítem 8. Con las cuotas se calcularán el saldo vencido, el próximo vencimiento y los días de atraso (hoy 0 y `null`).
-- [ ] **Cobro a las clínicas por usar ClinicApp** (suscripción): distinto de estos pagos; no se crea por ahora (ver `docs/plan-multiclinica.md`).
+- [ ] **Cobro a las clínicas por usar ClinicApp** (suscripción): distinto de estos pagos; no se crea por ahora (ver `docs/multiclinica/MC-00-indice.md`).
 
 ## `institution`
 

@@ -46,7 +46,7 @@ Los 9 planes están implementados, más lo que pidió el frontend el 2026-11-20 
 - Limpieza de tokens de sesión vencidos.
 - Etapa B de finanzas; ingresos reales en el reporte de tratamientos.
 - Antivirus de adjuntos.
-- Multi-clínica, si se aprueba ([`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md)).
+- Multi-clínica, si se aprueba ([`docs/multiclinica/`](./docs/multiclinica/MC-00-indice.md)).
 - Sesiones por profesional en el reporte de productividad (los tratamientos realizados ya guardan el profesional al registrarse con `…/encounters/register`).
 
 **3. Frontend, para consumir la API:** **los planes 0 a 11 están hechos (2026-11-22)**; queda el 12 (`front/docs/planes-implementacion/12-campos-sin-conectar.md`: lo que aún no está conectado, con lo que le toca al back). Antes eran los 12 planes de [`front/docs/planes-implementacion/`](../front/docs/planes-implementacion/README.md), en orden. Lo que esos planes pedían al back ya está hecho (subtítulo de la institución, filtros y tipo de documento de pacientes, archivo clínico digital, registro de la atención en una transacción y alertas del día). Incluyen la sesión con refresh, el estándar de recurso de API, los pares Mock/Real que faltan (`institution` y `finance`), las pantallas nuevas (profesionales y consultorios, pagos, pacientes dados de baja) y los ajustes por módulo. El plan 0 está hecho: el frontend compila, el cliente HTTP normaliza los errores, existía el conmutador `VITE_API_MODULES` (se quitó con el modo demostración en el plan 11) y los tipos se generan desde OpenAPI. La conversión `[0]` → `.0` ya la hace `shared/lib/field-issues.ts`. Quedó del plan 0:
@@ -76,7 +76,7 @@ Los 9 planes están implementados, más lo que pidió el frontend el 2026-11-20 
 - **`notifications`** espera la decisión del proveedor de correo o SMS.
 - **`finance` y `reports` al final,** porque calculan sobre los datos de los demás módulos.
 
-**Multi-clínica:** es una propuesta en espera, [`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md). Mientras no se apruebe, los módulos se hacen para una sola clínica.
+**Multi-clínica:** es una propuesta en espera, [`docs/multiclinica/`](./docs/multiclinica/MC-00-indice.md). Mientras no se apruebe, los módulos se hacen para una sola clínica.
 
 ## Fases
 
@@ -282,7 +282,7 @@ Siguen por definir:
 - [x] `GET /institution/profile` y `GET /institution/public` (sin sesión, para el logo del inicio de sesión)
 - [x] `PUT /institution/profile` (solo `admin`)
 
-**Relación con otros módulos:** el perfil ya está en la tabla `institutions` (una fila), lista para la multi-clínica ([`docs/plan-multiclinica.md`](./docs/plan-multiclinica.md), C1). Las notificaciones usan su nombre.
+**Relación con otros módulos:** el perfil ya está en la tabla `institutions` (una fila), lista para la multi-clínica ([`docs/multiclinica/`](./docs/multiclinica/MC-00-indice.md), C1). Las notificaciones usan su nombre.
 
 **Por definir:** si el grupo maneja una o varias sedes (ítem 2 del backlog de producto); cómo se sube el logo.
 

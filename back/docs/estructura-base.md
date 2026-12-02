@@ -514,7 +514,7 @@ La **persona** del personal, con su cuenta y su profesional; los catálogos de t
 
 ### `staff_members` (ficha del personal)
 
-Una fila por persona. Se vincula con su cuenta (0 o 1) y con su profesional (0 o 1), y tiene al menos uno de los dos. Una cuenta y el profesional vinculado a ella son la misma persona: al vincularlos, queda la ficha de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos; al desvincularlos, el profesional recibe una ficha nueva con los mismos nombres (el documento no se copia, porque es único). Lo resuelve `StaffPeople.ReconcileAsync`, desde `/users`, `/professionals` o los seeders. Es también la base de "una persona, varias clínicas" de `plan-multiclinica.md`.
+Una fila por persona. Se vincula con su cuenta (0 o 1) y con su profesional (0 o 1), y tiene al menos uno de los dos. Una cuenta y el profesional vinculado a ella son la misma persona: al vincularlos, queda la ficha de la cuenta, con lo que le faltaba (documento, teléfono) y las sedes de las dos; al desvincularlos, el profesional recibe una ficha nueva con los mismos nombres (el documento no se copia, porque es único). Lo resuelve `StaffPeople.ReconcileAsync`, desde `/users`, `/professionals` o los seeders. Es también la base de "una persona, varias clínicas" de `multiclinica/MC-00-indice.md`.
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
@@ -687,7 +687,7 @@ Los nombres no se repiten sin tildes ni mayúsculas: lo controla la API, con un 
 
 ### `institutions` (una sola fila por ahora)
 
-Si se aprueba la multi-clínica (`plan-multiclinica.md`, C1), esta misma tabla tendrá una fila por clínica.
+Si se aprueba la multi-clínica (`multiclinica/MC-00-indice.md`, C1), esta misma tabla tendrá una fila por clínica.
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
@@ -916,7 +916,7 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 **Módulos sin tablas propias:**
 - `reports`: calcula sobre las demás tablas (con `ReportQueries`), sin tablas propias. Lo pendiente de cada módulo está en [`backlog.md`](../backlog.md).
 
-**Multi-clínica (propuesta en espera):** el sistema se venderá a varias clínicas. Cuando se apruebe, se agrega la tabla `institutions` y la columna `institution_id` en las tablas de datos, con un filtro automático para que cada clínica vea solo lo suyo. Detalle en [`plan-multiclinica.md`](./plan-multiclinica.md). Mientras tanto, los módulos se hacen para una sola clínica.
+**Multi-clínica (propuesta en espera):** el sistema se venderá a varias clínicas, cada una con sus sedes. Cuando se apruebe, las tablas de datos reciben `institution_id` (y `branch_id` las de una sede), con filtros automáticos para que cada clínica vea solo lo suyo y cada persona solo las sedes de su alcance. Detalle en [`multiclinica/`](./multiclinica/MC-00-indice.md) (planes MC-01 a MC-04). Mientras tanto, los módulos se hacen para una sola clínica.
 
 ## 16. Configuración
 
