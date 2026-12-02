@@ -31,7 +31,7 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
 
     /// <summary>POST /api/inventory/purchase-orders → 201, estado "pendiente". No mueve stock hasta recibirla.</summary>
     [HttpPost]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<PurchaseOrderDto>> Create(PurchaseOrderRequest request, CancellationToken cancellationToken)
     {
         // El formato ya lo validó [ApiController]; aquí se valida contra la base.
@@ -90,7 +90,7 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
     /// Todo en una transacción: si algo falla, no se recibe nada.
     /// </summary>
     [HttpPost("{id:guid}/receive")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<PurchaseOrderDto>> Receive(Guid id, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -124,7 +124,7 @@ public class PurchaseOrdersController(AppDbContext db, StockService stock) : Con
 
     /// <summary>POST /api/inventory/purchase-orders/{id}/cancel → solo si está pendiente. No mueve stock.</summary>
     [HttpPost("{id:guid}/cancel")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<PurchaseOrderDto>> Cancel(Guid id, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);

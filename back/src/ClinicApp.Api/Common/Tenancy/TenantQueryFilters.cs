@@ -29,9 +29,31 @@ public static class TenantQueryFilters
 
             // e => e.InstitutionId == context.CurrentInstitutionId (EF lee la propiedad del contexto en cada consulta).
             var parameter = Expression.Parameter(entityType.ClrType, "entity");
-            var body = Expression.Equal(
+            var self = Expression.Constant(context);
+            Expression body = Expression.Equal(
                 Expression.Property(parameter, nameof(ITenantEntity.InstitutionId)),
-                Expression.Property(Expression.Constant(context), nameof(AppDbContext.CurrentInstitutionId)));
+                Expression.Property(self, nameof(AppDbContext.CurrentInstitutionId)));
+
+            // MC-03 D1: con alcance "sedes", solo las de la sesión.
+            if (typeof(IBranchEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                body = Expression.AndAlso(body, Limited(self, nameof(AppDbContext.CurrentLimitsBranches), nameof(AppDbContext.CurrentBranchIds),
+                    Expression.Property(parameter, nameof(IBranchEntity.BranchId))));
+            }
+            // Los bloqueos: el de un profesional (sin sede) vale en todas.
+            if (entityType.ClrType == typeof(Modules.Appointments.ScheduleBlock))
+            {
+                var branch = Expression.Property(parameter, nameof(Modules.Appointments.ScheduleBlock.BranchId));
+                body = Expression.AndAlso(body, Expression.OrElse(
+                    Expression.Equal(branch, Expression.Constant(null, typeof(Guid?))),
+                    Limited(self, nameof(AppDbContext.CurrentLimitsBranches), nameof(AppDbContext.CurrentBranchIds), Expression.Property(branch, "Value"))));
+            }
+            // MC-03 D6: la historia clínica, solo la de sus pacientes.
+            if (typeof(IClinicalHistoryEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                body = Expression.AndAlso(body, Limited(self, nameof(AppDbContext.CurrentLimitsHistory), nameof(AppDbContext.CurrentOwnPatientIds),
+                    Expression.Property(parameter, nameof(IClinicalHistoryEntity.PatientId))));
+            }
             entity.HasQueryFilter(Expression.Lambda(body, parameter));
 
             var hasForeignKey = entityType.GetForeignKeys()
@@ -43,6 +65,16 @@ public static class TenantQueryFilters
                     .OnDelete(DeleteBehavior.Restrict);
             }
         }
+    }
+
+    /// <summary><c>!context.{limits} || context.{ids}.Contains(value)</c>.</summary>
+    private static Expression Limited(Expression context, string limits, string ids, Expression value)
+    {
+        var contains = typeof(Enumerable).GetMethods().Single(method => method.Name == nameof(Enumerable.Contains) && method.GetParameters().Length == 2)
+            .MakeGenericMethod(typeof(Guid));
+        return Expression.OrElse(
+            Expression.Not(Expression.Property(context, limits)),
+            Expression.Call(contains, Expression.Property(context, ids), value));
     }
 
     /// <summary>Antes de guardar: asigna la clínica a lo nuevo y rechaza lo de otra clínica.</summary>

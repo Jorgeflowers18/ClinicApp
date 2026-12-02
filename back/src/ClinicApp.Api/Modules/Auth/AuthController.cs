@@ -481,7 +481,15 @@ public sealed class AuthController(
             await db.ModulesForUserAsync(user.Id, cancellationToken),
             person,
             await SessionInstitutions.CurrentAsync(db, tenant.InstitutionId, cancellationToken),
-            await SessionInstitutions.ChoicesAsync(db, user.Id, cancellationToken));
+            await SessionInstitutions.ChoicesAsync(db, user.Id, cancellationToken),
+            await ScopeBranchesAsync(person, cancellationToken));
+    }
+
+    /// <summary>MC-03: con alcance <c>sedes</c>, sus sedes asignadas; con <c>clinica</c>, ninguna (ve todas).</summary>
+    private async Task<Guid[]> ScopeBranchesAsync(Staff.StaffMember person, CancellationToken cancellationToken)
+    {
+        if (person.Scope != Staff.StaffScopes.Sedes) return [];
+        return [.. await db.StaffBranchAssignments.Where(link => link.StaffMemberId == person.Id).Select(link => link.BranchId).ToListAsync(cancellationToken)];
     }
 
     /// <summary>La cuenta del correo (si el identificador lleva <c>@</c>) o del nombre de usuario, o null.</summary>
@@ -531,7 +539,7 @@ public sealed class AuthController(
         SetRefreshCookie(rawToken, persistent ? refreshToken.ExpiresAt : null);
         // Los módulos se calculan en cada inicio y renovación: un cambio de roles se aplica al renovar (15 min como máximo).
         var modules = await db.ModulesForUserAsync(user.Id, cancellationToken);
-        var (accessToken, expiresIn) = tokens.CreateAccessToken(user, member, modules);
+        var (accessToken, expiresIn) = tokens.CreateAccessToken(user, member, modules, await ScopeBranchesAsync(member, cancellationToken));
         return new LoginResponse(accessToken, expiresIn, await ToDtoAsync(user, cancellationToken));
     }
 

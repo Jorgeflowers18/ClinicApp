@@ -503,7 +503,7 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.ToTable("access_roles", null, t =>
                         {
-                            t.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico')");
+                            t.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico', 'inventario')");
                         });
                 });
 
@@ -3852,6 +3852,14 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("role");
 
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("clinica")
+                        .HasColumnName("scope");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -3893,9 +3901,13 @@ namespace ClinicApp.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_staff_members_account_or_professional", "user_id IS NOT NULL OR professional_id IS NOT NULL");
 
+                            t.HasCheckConstraint("ck_staff_members_admin_scope", "scope = 'clinica' OR role <> 'admin'");
+
                             t.HasCheckConstraint("ck_staff_members_document_type", "document_type IN ('cedula', 'pasaporte', 'extranjero', 'ruc', 'otro')");
 
-                            t.HasCheckConstraint("ck_staff_members_role", "role IN ('admin', 'recepcion', 'medico')");
+                            t.HasCheckConstraint("ck_staff_members_role", "role IN ('admin', 'recepcion', 'medico', 'inventario')");
+
+                            t.HasCheckConstraint("ck_staff_members_scope", "scope IN ('clinica', 'sedes')");
 
                             t.HasCheckConstraint("ck_staff_members_status", "status IN ('active', 'inactive')");
                         });
@@ -4040,9 +4052,6 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("InstitutionId")
                         .HasDatabaseName("ix_treatment_assignments_institution_id");
 
-                    b.HasIndex("ProfessionalId")
-                        .HasDatabaseName("ix_treatment_assignments_professional_id");
-
                     b.HasIndex("SourceKey")
                         .IsUnique()
                         .HasDatabaseName("ix_treatment_assignments_source_key")
@@ -4050,6 +4059,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("PatientId", "StartDate")
                         .HasDatabaseName("ix_treatment_assignments_patient_id_start_date");
+
+                    b.HasIndex("ProfessionalId", "StartDate")
+                        .HasDatabaseName("ix_treatment_assignments_professional_id_start_date");
 
                     b.HasIndex("TreatmentId", "StartDate")
                         .HasDatabaseName("ix_treatment_assignments_treatment_id_start_date");

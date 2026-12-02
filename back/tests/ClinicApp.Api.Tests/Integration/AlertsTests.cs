@@ -59,9 +59,16 @@ public class AlertsTests(ApiFactory api)
         Assert.All(critical, entry => Assert.Equal(0, entry!["stock"]!.GetValue<int>()));
         Assert.Contains(alerts["failedDeliveries"]!.AsArray(), entry => entry.Str("id") == failedId.ToString());
 
-        // El médico ve citas y cumpleaños, pero no stock ni envíos.
+        // El médico ve sus citas de hoy (MC-03 D8) y los cumpleaños, pero no stock ni envíos.
+        var own = await admin.PostJson("/api/appointments", new
+        {
+            patientId = patient.Str("id"), professionalId = (await api.MedicoProfessionalIdAsync()).ToString(), treatmentId = "", roomId = "",
+            date = today.Iso(), startTime = "23:30", endTime = "23:45", notes = "",
+        }, HttpStatusCode.Created);
         var forDoctor = await (await api.As("medico")).GetJson("/api/alerts");
-        Assert.Contains(forDoctor!["appointmentsToday"]!.AsArray(), entry => entry.Str("id") == appointment.Str("id"));
+        Assert.Contains(forDoctor!["appointmentsToday"]!.AsArray(), entry => entry.Str("id") == own.Str("id"));
+        Assert.DoesNotContain(forDoctor["appointmentsToday"]!.AsArray(), entry => entry.Str("id") == appointment.Str("id"));
+        Assert.Contains(forDoctor["birthdaysToday"]!.AsArray(), entry => entry.Str("patientId") == patient.Str("id"));
         Assert.Empty(forDoctor["criticalItems"]!.AsArray());
         Assert.Empty(forDoctor["failedDeliveries"]!.AsArray());
 

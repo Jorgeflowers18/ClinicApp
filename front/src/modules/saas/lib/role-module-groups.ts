@@ -1,6 +1,6 @@
 export type RoleModule = { id: string; label: string }
 export type RoleModuleGroup = { id: "clinical" | "operations" | "configuration"; label: string; modules: RoleModule[] }
-const clinical = new Set(["Pacientes", "Citas", "Historia clínica", "Tratamientos"])
+const clinical = new Set(["Pacientes", "Citas", "Historia clínica", "Tratamientos", "Mi agenda", "Todas las historias clínicas"])
 const configuration = new Set(["Personal y accesos", "Administración", "Perfil institucional"])
 
 /** Group the real navigation catalog without inventing, duplicating or renaming permission IDs. */

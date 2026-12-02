@@ -68,6 +68,18 @@ export async function createPatient(api: APIRequestContext, firstName: string, l
   }))
 }
 
+/**
+ * MC-03 D6: el médico abre solo la historia de sus pacientes. Una cita futura con su profesional (la agenda el admin)
+ * hace suyo al paciente. Cada llamada usa otro día, para no chocar.
+ */
+let doctorPatientDay = 400
+export async function makeDoctorPatient(admin: APIRequestContext, doctor: APIRequestContext, patientId: string) {
+  const me: { professionalId: string | null } = await ok(await doctor.get("auth/me"))
+  await ok(await admin.post("appointments", {
+    data: { patientId, professionalId: me.professionalId, roomId: "", treatmentId: "", notes: "", date: inDays(doctorPatientDay++), startTime: "05:00", endTime: "05:20" },
+  }))
+}
+
 export async function activeProfessional(api: APIRequestContext) {
   const list: Array<{ id: string; name: string; active: boolean }> = await ok(await api.get("professionals"))
   return list.find((item) => item.active)!

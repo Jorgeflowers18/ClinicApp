@@ -59,7 +59,7 @@ public static class ProfessionalStatuses
 }
 
 /// <summary>Consultorio. Tabla <c>rooms</c>. Tampoco se borra: se desactiva.</summary>
-public class Room : ITenantEntity
+public class Room : ITenantEntity, IBranchEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }

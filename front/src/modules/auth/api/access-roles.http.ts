@@ -11,8 +11,11 @@ type AccessRoleDto = components["schemas"]["AccessRoleDto"]
 /** Los roles de la API no pertenecen a una institución del front: es una sola clínica. */
 export const serverRoleScope = "server"
 
-/** Ids fijos de los roles de sistema en la API (`AccessRole.AdminId`, `RecepcionId` y `MedicoId`). */
-export const serverBuiltinRoleIds: Record<Role, string> = {
+/**
+ * Ids fijos de los roles de sistema de la primera clínica (`AccessRole.AdminId`, `RecepcionId` y `MedicoId`). El Jefe
+ * de inventario (MC-03) no tiene id fijo.
+ */
+export const serverBuiltinRoleIds: Partial<Record<Role, string>> = {
   admin: "01940000-0000-7000-8000-000000000001",
   recepcion: "01940000-0000-7000-8000-000000000002",
   medico: "01940000-0000-7000-8000-000000000003",

@@ -27,6 +27,7 @@ public class ClinicalHistoryTests(ApiFactory api)
     {
         var admin = await api.As("admin");
         var patient = await admin.CreatePatientAsync();
+        await api.MakeMedicoPatientAsync(patient.Id()); // MC-03 D6: la historia, solo de sus pacientes
         return (await api.As("medico"), patient.Id(), await admin.ProfessionalIdAsync());
     }
 
@@ -389,6 +390,7 @@ public class ClinicalHistoryTests(ApiFactory api)
         var admin = await api.As("admin");
         var lastName = $"Zúñiga{TestData.Next()}";
         var patient = await admin.PostJson("/api/patients", TestData.PatientBody(firstName: "Lucía", lastName: lastName), HttpStatusCode.Created);
+        await api.MakeMedicoPatientAsync(patient.Id());
         var today = TestData.TodayInClinic();
         var body = EncounterBody(professionalId, date: today.AddDays(-2).Iso());
         body["reason"] = $"Sensibilidad {lastName}";

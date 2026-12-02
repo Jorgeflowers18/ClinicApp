@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { activeProfessional, apiAs, createPatient, login, ok, today, unique } from "./helpers/api"
+import { activeProfessional, apiAs, createPatient, login, makeDoctorPatient, ok, today, unique } from "./helpers/api"
 
 test("registrar una atención descuenta insumos, completa la cita y se ve en la historia", async ({ page }) => {
   const api = await apiAs("admin")
@@ -48,6 +48,7 @@ test("el archivo clínico detecta duplicados en el servidor y audita los cambios
   const api = await apiAs("medico")
   const admin = await apiAs("admin")
   const patient = await createPatient(admin, `Archivo${unique()}`)
+  await makeDoctorPatient(admin, api, patient.id)
   // PNG válido de 1×1: el servidor reconoce el formato por los primeros bytes.
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
   const form = { file: { name: "rx.png", mimeType: "image/png", buffer: png }, displayName: "Rx de prueba", clinicalType: "panoramica" }

@@ -16,6 +16,7 @@ public class ClinicalArchiveTests(ApiFactory api)
     {
         var admin = await api.As("admin");
         var patient = await admin.CreatePatientAsync();
+        await api.MakeMedicoPatientAsync(patient.Id()); // MC-03 D6: la historia, solo de sus pacientes
         return (await api.As("medico"), patient.Id(), await admin.ProfessionalIdAsync());
     }
 

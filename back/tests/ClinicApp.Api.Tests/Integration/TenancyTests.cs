@@ -120,7 +120,7 @@ public class TenancyTests(ApiFactory api)
 
         var aRoles = (await a.GetJson("/api/access-roles"))!.AsArray().Select(role => role.Id()).ToHashSet();
         var bRoles = (await b.GetJson("/api/access-roles"))!.AsArray().Select(role => role.Id()).ToList();
-        Assert.Equal(3, bRoles.Count);
+        Assert.Equal(4, bRoles.Count); // los cuatro roles de sistema (MC-03: también Jefe de inventario)
         Assert.DoesNotContain(bRoles, aRoles.Contains);
 
         // MC-01 D6: la clínica nueva tiene su propia copia de las plantillas.

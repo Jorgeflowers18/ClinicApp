@@ -2,7 +2,7 @@ import type { NavItem } from "@/app/nav-config"
 import type { AuthUser } from "@/modules/auth/types/auth.types"
 import type { SaasData, StaffUser } from "../types"
 import { demoCan, permissionModuleForPath } from "./permissions"
-import { sectionsOf } from "./api-modules"
+import { opensSection, sectionsOf } from "./api-modules"
 
 /**
  * ¿Se muestra el ítem de navegación? Con la API (ADM-03) decide `user.modules`, que calcula el servidor con los roles
@@ -15,6 +15,6 @@ export function canViewNavigationItem(item: Pick<NavItem, "to" | "roles">, conte
   if (!user) return false
   const module = permissionModuleForPath(item.to)
   if (member) return !module || demoCan(member, data, module, "view", organizationId)
-  if (module) return sectionsOf(user.modules).includes(module)
+  if (module) return opensSection(sectionsOf(user.modules), module)
   return !item.roles || item.roles.includes(user.role)
 }

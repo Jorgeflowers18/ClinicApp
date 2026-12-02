@@ -32,7 +32,7 @@ public class SterilizationCyclesController(AppDbContext db, ClinicClock clock) :
 
     /// <summary>POST /api/inventory/sterilization-cycles → 201. Solo admite insumos de tipo instrumental.</summary>
     [HttpPost]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<SterilizationCycleDto>> Create(SterilizationCycleRequest request, CancellationToken cancellationToken)
     {
         var performedAt = Validation.ParseDate(request.PerformedAt)!.Value;

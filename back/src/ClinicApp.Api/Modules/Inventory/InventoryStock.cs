@@ -9,7 +9,7 @@ namespace ClinicApp.Api.Modules.Inventory;
 /// El stock de un insumo en una sede (MC-02 D8). Tabla <c>inventory_stock</c>. Solo lo cambia <see cref="StockService"/>:
 /// es la suma de los lotes del insumo en esa sede. <see cref="InventoryItem.Stock"/> es la suma de todas las sedes.
 /// </summary>
-public class InventoryStock : ITenantEntity
+public class InventoryStock : ITenantEntity, IBranchEntity
 {
     public Guid InstitutionId { get; set; }
     public Guid ItemId { get; set; }

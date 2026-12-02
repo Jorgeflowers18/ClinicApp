@@ -26,7 +26,7 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
     /// <summary>POST /api/inventory/suppliers → 201.</summary>
     [HttpPost]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<SupplierDto>> Create(SupplierRequest request, CancellationToken cancellationToken)
     {
         var supplier = new Supplier { Id = Guid.CreateVersion7(), CreatedAt = DateTime.UtcNow };
@@ -41,7 +41,7 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
     /// <summary>PUT /api/inventory/suppliers/{id}</summary>
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<SupplierDto>> Update(Guid id, SupplierRequest request, CancellationToken cancellationToken)
     {
         var supplier = await db.Suppliers.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -55,7 +55,7 @@ public class SuppliersController(AppDbContext db) : ControllerBase
 
     /// <summary>DELETE /api/inventory/suppliers/{id} → 204, o 409 si tiene órdenes de compra.</summary>
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var supplier = await db.Suppliers.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);

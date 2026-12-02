@@ -22,6 +22,8 @@ import { useAbsencesRange } from "@/modules/saas/api/absences.queries"
 import { useDemoContext } from "@/modules/saas/state"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { useActiveTreatments } from "@/modules/treatments/api/treatments.queries"
+import { useAuthStore } from "@/modules/auth/store/auth-store"
+import { isAgendaReadOnly } from "../lib/agenda-access"
 
 import {
   useAppointmentsList,
@@ -90,6 +92,7 @@ export function AppointmentsCalendarPage() {
   const { data: treatments } = useActiveTreatments()
   const deleteScheduleBlock = useDeleteScheduleBlock()
   const [formOpen, setFormOpen] = useState(false)
+  const readOnly = useAuthStore(state => isAgendaReadOnly(state.user?.modules))
   const [editingAppointment, setEditingAppointment] = useState<Appointment | undefined>(undefined)
   const [blockFormOpen, setBlockFormOpen] = useState(false)
   const [initialSlot, setInitialSlot] = useState<{ date: string; startTime: string; endTime: string } | undefined>()
@@ -222,6 +225,7 @@ export function AppointmentsCalendarPage() {
   }
 
   function handleSelectSlot(slotInfo: SlotInfo) {
+    if (readOnly) return
     setEditingAppointment(undefined)
     setInitialSlot({
       date: toDateInputValue(slotInfo.start),
@@ -238,6 +242,10 @@ export function AppointmentsCalendarPage() {
       return
     }
     if (event.kind === "block") {
+      if (readOnly) {
+        toast.info(event.title, { description: "Horario bloqueado. Lo cambia recepción." })
+        return
+      }
       setBlockToDelete(event.resource)
     } else {
       setSelectedAppointment(event.resource)
@@ -258,9 +266,9 @@ export function AppointmentsCalendarPage() {
   return (
     <div className="clinic-appointments-page">
       <PageHeader
-        title="Citas"
-        description="Calendario de citas de la clínica."
-        actions={
+        title={readOnly ? "Mi agenda" : "Citas"}
+        description={readOnly ? "Tus citas en todas las sedes. Recepción las agenda y las cambia." : "Calendario de citas de la clínica."}
+        actions={readOnly ? undefined : (
           <DemoPermission module="Citas" action="create">
             <Button
               variant="outline"
@@ -283,7 +291,7 @@ export function AppointmentsCalendarPage() {
               Nueva cita
             </Button>
           </DemoPermission>
-        }
+        )}
       />
 
       <div className="clinic-calendar-workspace">
@@ -359,7 +367,7 @@ export function AppointmentsCalendarPage() {
             onNavigate={setDate}
             scrollToTime={scrollToTime}
             views={["month", "week", "day"]}
-            selectable
+            selectable={!readOnly}
             popup
             dayPropGetter={(day) => isSameDay(day, date) ? { className: "clinic-calendar-selected-day" } : {}}
             onSelectSlot={handleSelectSlot}
@@ -402,6 +410,7 @@ export function AppointmentsCalendarPage() {
         professionalName={selectedAppointment ? professionalName(selectedAppointment.professionalId) : ""}
         treatmentName={selectedAppointment ? treatmentName(selectedAppointment.treatmentId) : undefined}
         roomName={selectedAppointment ? roomName(selectedAppointment.roomId) : undefined}
+        readOnly={readOnly}
         onEdit={() => {
           if (!selectedAppointment) return
           setEditingAppointment(selectedAppointment)

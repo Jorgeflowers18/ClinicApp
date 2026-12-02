@@ -25,6 +25,8 @@ public class ClinicalRecordsController(AppDbContext db, ClinicClock clock, Clini
     [HttpGet]
     public async Task<ActionResult<PatientClinicalHistoryDto>> Get(Guid patientId, CancellationToken cancellationToken)
     {
+        // MC-03 D6: la historia de un paciente que no es suyo no existe para esta sesión.
+        if (db.HidesHistoryOf(patientId)) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
         if (!await db.Patients.AnyAsync(patient => patient.Id == patientId, cancellationToken)) return PatientNotFound();
 
         return await loader.LoadAsync(patientId, cancellationToken);
@@ -38,6 +40,8 @@ public class ClinicalRecordsController(AppDbContext db, ClinicClock clock, Clini
     [HttpPut]
     public async Task<ActionResult<ClinicalRecordDto>> Save(Guid patientId, SaveRecordRequest request, CancellationToken cancellationToken)
     {
+        // MC-03 D6: la historia de un paciente que no es suyo no existe para esta sesión.
+        if (db.HidesHistoryOf(patientId)) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
         var patient = await db.Patients.AsNoTracking().Where(entry => entry.Id == patientId).Select(entry => new { entry.DeletedAt }).FirstOrDefaultAsync(cancellationToken);
         if (patient is null) return PatientNotFound();
         if (patient.DeletedAt is not null) return Problem(statusCode: StatusCodes.Status409Conflict, title: "Reactiva al paciente antes de editar su historia");

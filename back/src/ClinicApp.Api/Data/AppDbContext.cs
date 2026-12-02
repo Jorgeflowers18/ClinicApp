@@ -26,6 +26,19 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext?
     /// </summary>
     public Guid CurrentInstitutionId => tenant?.InstitutionId ?? Guid.Empty;
 
+    /// <summary>MC-03: con alcance <c>sedes</c>, lo que es de una sede se limita a <see cref="CurrentBranchIds"/>.</summary>
+    public bool CurrentLimitsBranches => tenant?.LimitsBranches ?? false;
+
+    public List<Guid> CurrentBranchIds => [.. tenant?.BranchIds ?? []];
+
+    /// <summary>MC-03 D6: la historia clínica se limita a <see cref="CurrentOwnPatientIds"/>.</summary>
+    public bool CurrentLimitsHistory => tenant?.LimitsHistory ?? false;
+
+    public List<Guid> CurrentOwnPatientIds => [.. tenant?.OwnPatientIds ?? []];
+
+    /// <summary>MC-03 D6: ¿la historia de este paciente está fuera de lo que ve la sesión? (responde 404, como si no existiera)</summary>
+    public bool HidesHistoryOf(Guid patientId) => CurrentLimitsHistory && !CurrentOwnPatientIds.Contains(patientId);
+
     public DbSet<Treatment> Treatments => Set<Treatment>();
     public DbSet<TreatmentConsumption> TreatmentConsumptions => Set<TreatmentConsumption>();
     public DbSet<TreatmentAssignment> TreatmentAssignments => Set<TreatmentAssignment>();

@@ -68,11 +68,16 @@ public class EndpointCoverageTests
     [Fact]
     public void Los_roles_de_sistema_reproducen_los_permisos_de_antes()
     {
-        Assert.Equal(12, AccessModules.Catalog.Count);
+        Assert.Equal(14, AccessModules.Catalog.Count);
         Assert.Equal(AccessModules.Catalog.Select(module => module.Id), AccessModules.BuiltinGrants[Roles.Admin]);
         Assert.DoesNotContain(AccessModules.HistoriaClinica, AccessModules.BuiltinGrants[Roles.Recepcion]);
         Assert.DoesNotContain(AccessModules.Finanzas, AccessModules.BuiltinGrants[Roles.Medico]);
         Assert.DoesNotContain(AccessModules.Inventario, AccessModules.BuiltinGrants[Roles.Medico]);
+        // MC-03: el médico ve su agenda sin agendar, y la historia solo de sus pacientes.
+        Assert.DoesNotContain(AccessModules.Citas, AccessModules.BuiltinGrants[Roles.Medico]);
+        Assert.Contains(AccessModules.MiAgenda, AccessModules.BuiltinGrants[Roles.Medico]);
+        Assert.DoesNotContain(AccessModules.HistoriasTodas, AccessModules.BuiltinGrants[Roles.Medico]);
+        Assert.Equal([AccessModules.Panel, AccessModules.Inventario], AccessModules.BuiltinGrants[Roles.Inventario]);
         Assert.All(AccessModules.BuiltinGrants.Values, grants => Assert.Contains(AccessModules.Panel, grants));
     }
 

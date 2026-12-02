@@ -48,4 +48,4 @@ export class ApiError extends Error {
   }
 }
 
-export type Role = "admin" | "recepcion" | "medico"
+export type Role = "admin" | "recepcion" | "medico" | "inventario"

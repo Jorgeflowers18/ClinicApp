@@ -14,6 +14,12 @@ public static class AccessModules
     public const string Pacientes = "pacientes";
     public const string Citas = "citas";
     public const string HistoriaClinica = "historia_clinica";
+
+    /// <summary>MC-03 D7: ver solo sus propias citas, en todas las sedes, sin crearlas ni moverlas.</summary>
+    public const string MiAgenda = "mi_agenda";
+
+    /// <summary>MC-03 D6: con <see cref="HistoriaClinica"/>, la historia de cualquier paciente; sin él, solo la de sus pacientes.</summary>
+    public const string HistoriasTodas = "historias_todas";
     public const string Tratamientos = "tratamientos";
     public const string Inventario = "inventario";
     public const string Mensajeria = "mensajeria";
@@ -34,6 +40,8 @@ public static class AccessModules
         new(Pacientes, "Pacientes", AtencionClinica),
         new(Citas, "Citas", AtencionClinica),
         new(HistoriaClinica, "Historia clínica", AtencionClinica),
+        new(MiAgenda, "Mi agenda", AtencionClinica),
+        new(HistoriasTodas, "Todas las historias clínicas", AtencionClinica),
         new(Tratamientos, "Tratamientos", AtencionClinica),
         new(Inventario, "Inventario", Operacion),
         new(Mensajeria, "Mensajería", Operacion),
@@ -54,7 +62,9 @@ public static class AccessModules
     {
         [Roles.Admin] = [.. Catalog.Select(module => module.Id)],
         [Roles.Recepcion] = [Panel, Pacientes, Citas, Tratamientos, Inventario, Mensajeria, Finanzas],
-        [Roles.Medico] = [Panel, Pacientes, Citas, HistoriaClinica, Tratamientos],
+        // MC-03: el médico ve a todos los pacientes, su agenda (sin agendar) y la historia de sus pacientes.
+        [Roles.Medico] = [Panel, Pacientes, HistoriaClinica, MiAgenda, Tratamientos],
+        [Roles.Inventario] = [Panel, Inventario],
     };
 
     /// <summary>Los dos módulos que hacen falta para administrar la clínica (P7): no se puede quedar nadie sin ellos.</summary>

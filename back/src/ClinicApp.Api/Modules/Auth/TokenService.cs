@@ -17,7 +17,7 @@ public sealed class TokenService(AuthOptions options)
     /// (claim <c>institution_id</c>, MC-01), el rol base y los módulos (claim <c>modules</c>, separados por espacios;
     /// ADM-03). Devuelve también su vida en segundos.
     /// </summary>
-    public (string Token, int ExpiresIn) CreateAccessToken(User user, Staff.StaffMember member, IEnumerable<string> modules)
+    public (string Token, int ExpiresIn) CreateAccessToken(User user, Staff.StaffMember member, IEnumerable<string> modules, IEnumerable<Guid> branchIds)
     {
         var now = DateTime.UtcNow;
         var lifetime = TimeSpan.FromMinutes(options.AccessTokenMinutes);
@@ -36,6 +36,10 @@ public sealed class TokenService(AuthOptions options)
                 new Claim(AuthClaims.Name, user.Name),
                 new Claim(AuthClaims.Role, member.Role),
                 new Claim(Common.Tenancy.TenantContext.Claim, member.InstitutionId.ToString()),
+                // MC-03 D11: el alcance, sus sedes y su profesional.
+                new Claim(Common.Tenancy.TenantContext.ScopeClaim, member.Scope),
+                new Claim(Common.Tenancy.TenantContext.BranchesClaim, string.Join(' ', branchIds)),
+                new Claim(Common.Tenancy.TenantContext.ProfessionalClaim, member.ProfessionalId?.ToString() ?? ""),
                 // Siempre presente, aunque esté vacío: así se distingue de un token anterior a ADM-03.
                 new Claim(Common.ModuleAuthorization.Claim, string.Join(' ', modules)),
             ]),

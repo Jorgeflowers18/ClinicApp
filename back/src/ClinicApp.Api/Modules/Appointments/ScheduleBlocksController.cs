@@ -10,7 +10,6 @@ namespace ClinicApp.Api.Modules.Appointments;
 /// <summary>Bloqueos puntuales de horario: /api/schedule-blocks. Los tres roles.</summary>
 [ApiController]
 [Route("api/schedule-blocks")]
-[RequireModule(AccessModules.Citas)]
 public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, AvailabilityService availability) : ControllerBase
 {
     /// <summary>
@@ -18,6 +17,7 @@ public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, Availa
     /// Con rango, los que se cruzan con esos días (en hora de la clínica).
     /// </summary>
     [HttpGet]
+    [RequireModule(AccessModules.Citas, AccessModules.MiAgenda)] // MC-03: el médico ve los bloqueos en su agenda
     public async Task<ActionResult<List<ScheduleBlockDto>>> List(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
@@ -43,6 +43,7 @@ public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, Availa
 
     /// <summary>POST /api/schedule-blocks → 201. 409 si cae sobre una cita no cancelada.</summary>
     [HttpPost]
+    [RequireModule(AccessModules.Citas)]
     public async Task<ActionResult<ScheduleBlockDto>> Create(ScheduleBlockRequest request, CancellationToken cancellationToken)
     {
         foreach (var (field, message) in request.ValidateRange()) ModelState.AddModelError(field, message);
@@ -93,6 +94,7 @@ public class ScheduleBlocksController(AppDbContext db, ClinicClock clock, Availa
 
     /// <summary>DELETE /api/schedule-blocks/{id} → 204.</summary>
     [HttpDelete("{id:guid}")]
+    [RequireModule(AccessModules.Citas)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         var deleted = await db.ScheduleBlocks.Where(block => block.Id == id).ExecuteDeleteAsync(cancellationToken);

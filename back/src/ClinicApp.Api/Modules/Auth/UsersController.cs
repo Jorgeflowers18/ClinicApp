@@ -243,6 +243,8 @@ public sealed class UsersController(
         user.Status = status == AccountStatuses.Blocked ? AccountStatuses.Blocked : AccountStatuses.Active;
         member.Status = status == AccountStatuses.Inactive ? StaffStatuses.Inactive : StaffStatuses.Active;
         member.Role = request.Role;
+        // MC-03 D2: el administrador siempre ve toda la clínica.
+        if (member.Role == Roles.Admin) member.Scope = StaffScopes.Clinica;
         member.UpdatedAt = DateTime.UtcNow;
         try
         {

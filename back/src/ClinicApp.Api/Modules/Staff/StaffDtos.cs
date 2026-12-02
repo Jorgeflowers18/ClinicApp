@@ -19,7 +19,8 @@ public record StaffMemberDto(
     string Phone,
     Guid[] BranchIds,
     UserDto? User,
-    ProfessionalDto? Professional);
+    ProfessionalDto? Professional,
+    string Scope);
 
 /// <summary>Respuesta de <c>PUT /api/staff/{id}</c>: la persona y cuántas citas futuras tiene si se desactivó su profesional.</summary>
 public record StaffMemberSavedDto(StaffMemberDto Person, int FutureAppointments);
@@ -71,6 +72,13 @@ public class StaffMemberRequest
 
     /// <summary>Sedes asignadas. Sin enviarlas, se conservan.</summary>
     public List<Guid>? BranchIds { get; set; }
+
+    /// <summary>
+    /// MC-03: <c>clinica</c> (toda la clínica) o <c>sedes</c> (solo sus sedes asignadas). Sin enviarlo, se conserva. El
+    /// administrador siempre <c>clinica</c> (D2); con <c>sedes</c>, al menos una sede (D3).
+    /// </summary>
+    [AllowedValues(null, StaffScopes.Clinica, StaffScopes.Sedes, ErrorMessage = "Elige el alcance")]
+    public string? Scope { get; set; }
 
     /// <summary>Perfil profesional. Sin enviarlo, el profesional (si tiene) no cambia; con él, se crea si no tenía.</summary>
     public StaffProfessionalRequest? Professional { get; set; }

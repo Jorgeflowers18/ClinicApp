@@ -84,6 +84,8 @@ public class TreatmentAssignmentConfiguration : IEntityTypeConfiguration<Treatme
         builder.HasIndex(assignment => assignment.SourceKey).IsUnique().HasFilter("source_key IS NOT NULL");
         builder.HasIndex(assignment => new { assignment.PatientId, assignment.StartDate });
         builder.HasIndex(assignment => new { assignment.TreatmentId, assignment.StartDate });
+        // MC-03 D6: "sus pacientes" se calcula por profesional.
+        builder.HasIndex(assignment => new { assignment.ProfessionalId, assignment.StartDate });
         builder.HasOne<Institution.InstitutionBranch>().WithMany().HasForeignKey(assignment => assignment.BranchId).OnDelete(DeleteBehavior.Restrict);
 
     }

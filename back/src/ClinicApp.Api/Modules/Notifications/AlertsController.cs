@@ -40,7 +40,7 @@ public record AlertsDto(
 [ApiController]
 [Route("api/alerts")]
 [AnyAuthenticated]
-public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingService messaging) : ControllerBase
+public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingService messaging, Common.Tenancy.TenantContext tenant) : ControllerBase
 {
     /// <summary>Días hacia atrás en los que se muestran los envíos fallidos.</summary>
     public const int FailedDeliveryDays = 7;
@@ -64,11 +64,14 @@ public class AlertsController(AppDbContext db, ClinicClock clock, IMessagingServ
         var modules = ModuleAuthorization.ModulesOf(User);
 
         var active = new[] { AppointmentStatuses.Programada, AppointmentStatuses.Confirmada };
+        // MC-03 D8: con "Mi agenda" y sin "Citas", solo sus citas de hoy.
+        Guid? own = tenant.LimitsAgenda ? tenant.ProfessionalId ?? Guid.Empty : null;
         var appointments = await (
                 from appointment in db.Appointments.AsNoTracking()
                 join patient in db.Patients on appointment.PatientId equals patient.Id
                 join professional in db.Professionals on appointment.ProfessionalId equals professional.Id
                 where appointment.Start >= start && appointment.Start < end && active.Contains(appointment.Status)
+                    && (own == null || appointment.ProfessionalId == own)
                 orderby appointment.Start
                 select new AlertAppointmentDto(
                     appointment.Id, appointment.Start, appointment.End, appointment.Status,

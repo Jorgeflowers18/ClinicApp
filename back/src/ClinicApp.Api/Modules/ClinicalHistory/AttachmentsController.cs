@@ -29,7 +29,8 @@ public class AttachmentsController(AppDbContext db, ClinicClock clock, Attachmen
         var invalidFile = $"{alias}: utiliza JPG, PNG, WebP o PDF de hasta 20 MB";
 
         if (!ClinicalHistoryKeys.AttachmentKinds.Contains(request.Kind)) ModelState.AddModelError("kind", "Tipo de documento inválido");
-        if (!await db.Patients.AnyAsync(patient => patient.Id == request.PatientId, cancellationToken)) ModelState.AddModelError("patientId", "El paciente no existe");
+        if (!await db.Patients.AnyAsync(patient => patient.Id == request.PatientId, cancellationToken)
+            || (request.PatientId is { } patientId && db.HidesHistoryOf(patientId))) ModelState.AddModelError("patientId", "El paciente no existe");
         if (file.Length is 0 or > AttachmentStorage.MaxSize) ModelState.AddModelError("file", "Formato o tamaño no permitido");
         if (!ModelState.IsValid) return this.ValidationError(ModelState, ModelState.ContainsKey("file") ? invalidFile : Validation.Title);
 

@@ -30,6 +30,7 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 | # | Plan | Necesita | Cambios en el back |
 |---|---|---|---|
 | 13 | ✅ Hecho (2026-12-01). Elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas (`documentacion/arquitectura-frontend.md` § Varias clínicas) | — | ✅ MC-01 |
+| 14 | [`14-roles-y-alcance.md`](./14-roles-y-alcance.md): el alcance y las sedes en la ficha del personal, el aviso de la historia que no es suya, los selectores de sede según `/branches/mine` y el Jefe de inventario en las pantallas | 13 | ✅ MC-03 |
 
 Las fases MC-02 a MC-04 también cambian el frontend: selectores de sede, alcance en la ficha, la agenda y las historias del médico y la configuración de la mensajería. Esos planes se escriben al retomar cada fase.
 

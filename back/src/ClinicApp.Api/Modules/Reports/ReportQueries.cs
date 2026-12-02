@@ -35,12 +35,22 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
     /// <summary>La sede del reporte (MC-02, <c>?branchId=</c>); null: toda la clínica.</summary>
     public Guid? Branch { get; set; }
 
-    /// <summary>Para el SQL escrito a mano: la sede, o el uuid vacío para toda la clínica.</summary>
-    private Guid BranchParameter => Branch ?? Guid.Empty;
+    /// <summary>MC-03 D8: con "Mi agenda" y sin "Citas", las citas del reporte son solo las de este profesional.</summary>
+    public Guid? OwnProfessional { get; set; }
+
+    /// <summary>Para el SQL escrito a mano (no pasa por los filtros de EF): las sedes del reporte, o ninguna para todas.</summary>
+    private Guid[] BranchArray => Branch is { } branch ? [branch] : db.CurrentLimitsBranches ? [.. db.CurrentBranchIds] : [];
+
+    private bool AllBranches => Branch is null && !db.CurrentLimitsBranches;
+
+    private Guid ProfessionalParameter => OwnProfessional ?? Guid.Empty;
+
+    private bool AllProfessionals => OwnProfessional is null;
 
     private IQueryable<Appointment> AppointmentsIn(ReportPeriod period) =>
         db.Appointments.AsNoTracking().Where(appointment => appointment.Start >= period.StartUtc && appointment.Start < period.EndUtc
-            && (Branch == null || appointment.BranchId == Branch));
+            && (Branch == null || appointment.BranchId == Branch)
+            && (OwnProfessional == null || appointment.ProfessionalId == OwnProfessional));
 
     /// <summary>Los insumos en su mínimo o por debajo, por sede (MC-02 D9).</summary>
     private IQueryable<Inventory.InventoryStock> CriticalStock() =>
@@ -78,7 +88,8 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT (start AT TIME ZONE {clock.ZoneId})::date AS day, status AS status, count(*)::int AS count
             FROM appointments
             WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc}
-              AND ({BranchParameter} = '00000000-0000-0000-0000-000000000000'::uuid OR branch_id = {BranchParameter})
+              AND ({AllBranches} OR branch_id = ANY({BranchArray}))
+              AND ({AllProfessionals} OR professional_id = {ProfessionalParameter})
             GROUP BY 1, 2
             """).ToListAsync(cancellationToken);
 
@@ -99,7 +110,8 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
             SELECT room_id, count(*)::int AS count, COALESCE(sum(EXTRACT(EPOCH FROM ("end" - start)) / 60), 0)::int AS minutes
             FROM appointments
             WHERE institution_id = {db.CurrentInstitutionId} AND start >= {period.StartUtc} AND start < {period.EndUtc} AND status <> 'cancelada'
-              AND ({BranchParameter} = '00000000-0000-0000-0000-000000000000'::uuid OR branch_id = {BranchParameter})
+              AND ({AllBranches} OR branch_id = ANY({BranchArray}))
+              AND ({AllProfessionals} OR professional_id = {ProfessionalParameter})
             GROUP BY room_id
             """).ToListAsync(cancellationToken);
 
@@ -108,7 +120,7 @@ public class ReportQueries(AppDbContext db, ClinicClock clock, IMessagingService
                    COALESCE(sum(EXTRACT(EPOCH FROM (LEAST("end", {period.EndUtc}) - GREATEST(start, {period.StartUtc}))) / 60), 0)::int AS minutes
             FROM schedule_blocks
             WHERE institution_id = {db.CurrentInstitutionId} AND room_id IS NOT NULL AND start < {period.EndUtc} AND "end" > {period.StartUtc}
-              AND ({BranchParameter} = '00000000-0000-0000-0000-000000000000'::uuid OR branch_id = {BranchParameter})
+              AND ({AllBranches} OR branch_id = ANY({BranchArray}))
             GROUP BY room_id
             """).ToListAsync(cancellationToken);
 

@@ -24,6 +24,7 @@ public class EncounterRegistrationTests(ApiFactory api)
         var admin = await api.As("admin");
         var medico = await api.As("medico");
         var patient = await admin.CreatePatientAsync();
+        await api.MakeMedicoPatientAsync(patient.Id()); // MC-03 D6: la historia, solo de sus pacientes
         var professional = await admin.ProfessionalIdAsync();
         var item = await admin.PostJson("/api/inventory/items", new
         {

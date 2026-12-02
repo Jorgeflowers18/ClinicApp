@@ -52,6 +52,16 @@ public static class UserSeeder
                 await db.SaveChangesAsync();
                 foreach (var (email, _, _, _, role) in DevelopmentAccounts) await AddMemberAsync(db, users[email], role);
 
+                // MC-03: un Jefe de inventario que ve solo la sede principal.
+                var bodega = NewUser(hasher, "bodega@clinica.com", "bodega123", "Marta Bodega", "bodega");
+                db.Users.Add(bodega);
+                await db.SaveChangesAsync();
+                var bodegaMember = await AddMemberAsync(db, bodega, Roles.Inventario);
+                var main = await db.InstitutionBranches.Where(branch => branch.IsMain).Select(branch => branch.Id).FirstAsync();
+                db.StaffBranchAssignments.Add(new StaffBranchAssignment { StaffMemberId = bodegaMember.Id, BranchId = main });
+                bodegaMember.Scope = StaffScopes.Sedes;
+                await db.SaveChangesAsync();
+
                 // La segunda clínica (InstitutionSeeder la crea antes).
                 var second = await db.Institutions.Where(institution => institution.Slug == InstitutionSeeder.DevelopmentSecondSlug)
                     .Select(institution => (Guid?)institution.Id).FirstOrDefaultAsync();
@@ -107,7 +117,7 @@ public static class UserSeeder
     }
 
     /// <summary>La ficha de la cuenta en la clínica de la sesión, con el rol de sistema de su rol base (ADM-03).</summary>
-    private static async Task AddMemberAsync(AppDbContext db, User user, string role)
+    private static async Task<StaffMember> AddMemberAsync(AppDbContext db, User user, string role)
     {
         var member = await StaffPeople.AddForUserAsync(db, user, role, null, null, CancellationToken.None);
         if (await db.BuiltinRoleIdAsync(role, CancellationToken.None) is { } roleId)
@@ -115,6 +125,7 @@ public static class UserSeeder
             db.StaffMemberAccessRoles.Add(new StaffMemberAccessRole { StaffMemberId = member.Id, AccessRoleId = roleId });
             await db.SaveChangesAsync();
         }
+        return member;
     }
 
     private static User NewUser(IPasswordHasher<User> hasher, string email, string password, string name, string? username = null)

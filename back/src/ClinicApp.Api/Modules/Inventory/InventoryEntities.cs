@@ -64,7 +64,7 @@ public class InventoryItem : ITenantEntity
 /// Lote de stock: se crea en cada entrada (manual o al recibir una orden de compra).
 /// Las salidas lo van descontando por FEFO (primero en vencer, primero en salir).
 /// </summary>
-public class StockLot : ITenantEntity
+public class StockLot : ITenantEntity, IBranchEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }
@@ -87,7 +87,7 @@ public class StockLot : ITenantEntity
 }
 
 /// <summary>Historial de entradas y salidas. No se edita ni se borra.</summary>
-public class StockMovement : ITenantEntity
+public class StockMovement : ITenantEntity, IBranchEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }
@@ -132,7 +132,7 @@ public class Supplier : ITenantEntity
     public DateTime CreatedAt { get; set; }
 }
 
-public class PurchaseOrder : ITenantEntity
+public class PurchaseOrder : ITenantEntity, IBranchEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }
@@ -170,7 +170,7 @@ public class PurchaseOrderLine
     public DateOnly? ExpirationDate { get; set; }
 }
 
-public class SterilizationCycle : ITenantEntity
+public class SterilizationCycle : ITenantEntity, IBranchEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }

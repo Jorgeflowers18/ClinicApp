@@ -56,7 +56,7 @@ public class UserCreateRequest
     public string Email { get; set; } = "";
 
     [Required(ErrorMessage = "Elige un rol")]
-    [AllowedValues(Roles.Admin, Roles.Recepcion, Roles.Medico, ErrorMessage = "Elige un rol válido")]
+    [AllowedValues(Roles.Admin, Roles.Recepcion, Roles.Medico, Roles.Inventario, ErrorMessage = "Elige un rol válido")]
     public string Role { get; set; } = "";
 
     /// <summary>Profesional del catálogo que es esta persona (o null). Un profesional tiene como máximo una cuenta.</summary>

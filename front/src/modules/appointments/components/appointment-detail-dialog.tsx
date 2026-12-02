@@ -33,6 +33,8 @@ interface AppointmentDetailDialogProps {
   professionalName: string
   treatmentName?: string
   roomName?: string
+  /** MC-03: la agenda del médico; sin cambiar el estado ni reprogramar. */
+  readOnly?: boolean
   onEdit: () => void
 }
 
@@ -47,6 +49,7 @@ export function AppointmentDetailDialog({
   professionalName,
   treatmentName,
   roomName,
+  readOnly = false,
   onEdit,
 }: AppointmentDetailDialogProps) {
   const navigate = useNavigate()
@@ -147,19 +150,19 @@ export function AppointmentDetailDialog({
 
         <DialogFooter className="flex-wrap gap-2 sm:justify-between">
           <div className="flex flex-wrap gap-2">
-            {appointment.status === "programada" && (
+            {!readOnly && appointment.status === "programada" && (
               <Button size="sm" variant="outline" onClick={() => changeStatus("confirmada")}>
                 Confirmar
               </Button>
             )}
-            {appointment.status !== "completada" &&
+            {!readOnly && appointment.status !== "completada" &&
               appointment.status !== "cancelada" &&
               appointment.status !== "no_asistio" && (
                 <Button size="sm" variant="outline" onClick={() => changeStatus("completada")}>
                   Completar
                 </Button>
               )}
-            {appointment.status !== "cancelada" &&
+            {!readOnly && appointment.status !== "cancelada" &&
               appointment.status !== "completada" &&
               appointment.status !== "no_asistio" && (
                 <>
@@ -186,10 +189,12 @@ export function AppointmentDetailDialog({
                 Abrir historia clínica
               </Button>
             )}
-            <Button size="sm" onClick={onEdit}>
-              <Pencil />
-              Editar / reprogramar
-            </Button>
+            {!readOnly && (
+              <Button size="sm" onClick={onEdit}>
+                <Pencil />
+                Editar / reprogramar
+              </Button>
+            )}
           </div>
         </DialogFooter>
       </DialogContent>

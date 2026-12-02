@@ -20,6 +20,7 @@ public static class InstitutionProvisioning
         (Roles.Admin, "Administrador", "Rol de sistema: acceso completo"),
         (Roles.Recepcion, "Recepción", "Rol de sistema"),
         (Roles.Medico, "Personal médico", "Rol de sistema"),
+        (Roles.Inventario, "Jefe de inventario", "Rol de sistema: el inventario (MC-03)"),
     ];
 
     public static async Task<InstitutionProfile> CreateAsync(

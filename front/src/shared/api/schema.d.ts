@@ -2337,6 +2337,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/branches/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InstitutionBranchDto"][];
+                        "application/json": components["schemas"]["InstitutionBranchDto"][];
+                        "text/json": components["schemas"]["InstitutionBranchDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/institution/profile": {
         parameters: {
             query?: never;
@@ -5139,6 +5176,8 @@ export interface components {
             phone: string;
             institution: null | components["schemas"]["CurrentInstitutionDto"];
             institutions: components["schemas"]["InstitutionChoiceDto"][];
+            scope: string;
+            branchIds: string[];
         };
         BranchMinStockRequest: {
             /** Format: int32 */
@@ -6278,6 +6317,7 @@ export interface components {
             branchIds: string[];
             user: null | components["schemas"]["UserDto"];
             professional: null | components["schemas"]["ProfessionalDto"];
+            scope: string;
         };
         StaffMemberRequest: {
             firstName: string;
@@ -6286,6 +6326,7 @@ export interface components {
             documentNumber?: null | string;
             phone?: null | string;
             branchIds?: null | string[];
+            scope?: null | string;
             professional?: null | components["schemas"]["StaffProfessionalRequest"];
         };
         StaffMemberSavedDto: {

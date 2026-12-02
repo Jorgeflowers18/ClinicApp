@@ -2,7 +2,7 @@ using ClinicApp.Api.Common.Tenancy;
 namespace ClinicApp.Api.Modules.Appointments;
 
 /// <summary>Cita de la agenda. Tabla <c>appointments</c>. Las horas se guardan en UTC.</summary>
-public class Appointment : ITenantEntity
+public class Appointment : ITenantEntity, IBranchEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }

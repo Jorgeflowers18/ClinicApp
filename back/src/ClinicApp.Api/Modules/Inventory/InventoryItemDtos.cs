@@ -21,10 +21,12 @@ public record InventoryItemDto(
     DateTime CreatedAt,
     List<InventoryBranchStockDto> Branches)
 {
-    public static InventoryItemDto FromEntity(InventoryItem item, List<InventoryBranchStockDto>? branches = null, Guid? branchId = null)
+    /// <summary>Con <paramref name="onlyVisibleBranches"/> (alcance "sus sedes", MC-03), el total es el de sus sedes.</summary>
+    public static InventoryItemDto FromEntity(InventoryItem item, List<InventoryBranchStockDto>? branches = null, Guid? branchId = null, bool onlyVisibleBranches = false)
     {
         branches ??= [];
-        var stock = branchId is { } id ? branches.FirstOrDefault(branch => branch.BranchId == id)?.Stock ?? 0 : item.Stock;
+        var stock = branchId is { } id ? branches.FirstOrDefault(branch => branch.BranchId == id)?.Stock ?? 0
+            : onlyVisibleBranches ? branches.Sum(branch => branch.Stock) : item.Stock;
         return new(item.Id, item.Name, item.Category, item.Unit, item.Kind, item.MinStock, item.UnitCost, item.Supplier, stock, item.CreatedAt, branches);
     }
 }

@@ -76,4 +76,7 @@ export const navItems: NavItem[] = [
 export const navigationSections = [...new Map([
   ...navItems.map(item => [item.module ?? (item.to === "/historial-clinico" ? "Historia clínica" : item.label), { id: item.module ?? (item.to === "/historial-clinico" ? "Historia clínica" : item.label), label: item.module === "Personal y accesos" ? "Accesos" : item.module ?? item.label }] as const),
   ["Perfil institucional", { id: "Perfil institucional", label: "Perfil institucional" }] as const,
+  // MC-03: sin pantalla propia. "Mi agenda" abre Citas en solo lectura; "Todas las historias clínicas" amplía la historia.
+  ["Mi agenda", { id: "Mi agenda", label: "Mi agenda" }] as const,
+  ["Todas las historias clínicas", { id: "Todas las historias clínicas", label: "Todas las historias clínicas" }] as const,
 ]).values()]

@@ -55,6 +55,7 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         member.ProfessionalId = professional.Id;
         db.StaffMembers.Add(member);
         await ApplyBranchesAsync(member, request.BranchIds ?? [], cancellationToken);
+        if (ApplyScope(member, request.Scope, request.BranchIds?.Count ?? 0) is { } scopeError) return scopeError;
 
         if (await SaveAsync(cancellationToken) is { } conflict) return conflict;
         await transaction.CommitAsync(cancellationToken);
@@ -111,8 +112,14 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
             if (await CheckBranchesAsync(branchIds, member.Id, cancellationToken) is { } branchError) return branchError;
             await ApplyBranchesAsync(member, branchIds, cancellationToken);
         }
+        var branchCount = request.BranchIds?.Distinct().Count()
+            ?? await db.StaffBranchAssignments.CountAsync(link => link.StaffMemberId == member.Id, cancellationToken);
+        var scopeChanged = request.Scope is not null && request.Scope != member.Scope;
+        if (ApplyScope(member, request.Scope, branchCount) is { } scopeError) return scopeError;
 
         if (await SaveAsync(cancellationToken) is { } conflict) return conflict;
+        // MC-03 D11: con otro alcance o con otras sedes, la sesión de esta clínica se renueva con los nuevos.
+        if ((scopeChanged || request.BranchIds is not null) && member.UserId is { } account) await db.RevokeClinicSessionsAsync(account, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         var future = deactivated && professional is not null ? await ProfessionalAppointments.FutureCountAsync(db, clock, professional.Id, cancellationToken) : 0;
@@ -166,6 +173,27 @@ public sealed class StaffController(AppDbContext db, ClinicClock clock) : Contro
         professional.Status = profile.RequestedStatus;
         professional.ProfessionalTypeId = profile.ProfessionalTypeId;
         await ProfessionalSpecialtyRules.ApplyAsync(db, professional, wanted, cancellationToken);
+        return null;
+    }
+
+    /// <summary>
+    /// MC-03: el alcance pedido (o el que tenía). El administrador, siempre toda la clínica (D2); con "sus sedes", al
+    /// menos una (D3). 400 en <c>scope</c>, o null.
+    /// </summary>
+    private ObjectResult? ApplyScope(StaffMember member, string? requested, int branchCount)
+    {
+        var scope = requested ?? member.Scope;
+        if (scope == StaffScopes.Sedes && member.Role == Auth.Roles.Admin)
+        {
+            ModelState.AddModelError("scope", "El administrador siempre ve toda la clínica");
+            return this.ValidationError(ModelState);
+        }
+        if (scope == StaffScopes.Sedes && branchCount == 0)
+        {
+            ModelState.AddModelError("scope", "Asigna al menos una sede");
+            return this.ValidationError(ModelState);
+        }
+        member.Scope = scope;
         return null;
     }
 
@@ -242,7 +270,7 @@ public static class StaffQueries
             var professional = member.ProfessionalId is { } professionalId ? professionals.GetValueOrDefault(professionalId) : null;
             return new StaffMemberDto(
                 member.Id, member.FirstName, member.LastName, professional?.Name ?? user?.Name ?? member.FullName(),
-                member.DocumentType, member.DocumentNumber, member.Phone, [.. branches[member.Id]], user, professional);
+                member.DocumentType, member.DocumentNumber, member.Phone, [.. branches[member.Id]], user, professional, member.Scope);
         })];
     }
 }

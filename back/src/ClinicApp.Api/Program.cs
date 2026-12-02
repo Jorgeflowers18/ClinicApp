@@ -45,6 +45,8 @@ builder.Services
         // Los errores de validación usan los nombres del JSON ("name", no "Name"),
         // que son los nombres de los campos en los formularios del frontend.
         options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider());
+        // MC-03 D6: carga "sus pacientes" antes de cada petición de una sesión con la historia limitada.
+        options.Filters.Add<ClinicalHistoryAccessFilter>();
     })
     .ConfigureApiBehaviorOptions(options =>
     {

@@ -346,6 +346,14 @@ Desde el 2026-12-01 una persona puede trabajar en varias clínicas (`back/docs/m
 - **Crear una cuenta** con un correo que ya existe en otra clínica crea solo su ficha: `passwordLink` llega `null` y no se muestra el enlace.
 - **Pruebas:** `tests/unit/institution-switch.test.mjs`; E2E `tests/multiclinic.spec.ts` (elegir al entrar, cambiar desde el menú, aviso entre pestañas, ruta sin pase, una sola clínica). El `login()` de `tests/helpers/api.ts` y `global-setup.ts` eligen la primera clínica cuando aparece la pantalla.
 
+### Roles y alcance (MC-03)
+
+- **Módulos nuevos:** `mi_agenda` ("Mi agenda") e `historias_todas` ("Todas las historias clínicas") en `saas/lib/api-modules.ts` y en `navigationSections`, en el grupo "Atención clínica" de la pantalla de roles. No tienen pantalla propia.
+- **La agenda del médico:** `opensSection` (`api-modules.ts`) hace que "Mi agenda" abra `/citas` (menú y `ProtectedRoute`). Con "Mi agenda" y sin "Citas", `isAgendaReadOnly` (`appointments/lib/agenda-access.ts`) deja la pantalla de solo lectura: título "Mi agenda", sin crear, bloquear, seleccionar horas, cambiar el estado ni reprogramar. La API trae solo sus citas.
+- **La historia:** el médico abre solo la de sus pacientes; la de otro responde `404` ("Paciente no encontrado"). El aviso propio para este caso está en el plan 14.
+- **El rol `inventario`** (Jefe de inventario) está en `roles` y en `roleLabels`.
+- **Pruebas:** `tests/unit/agenda-access.test.mjs`.
+
 ### Patrón de recurso de API
 
 Cada módulo expone un recurso con esta forma:

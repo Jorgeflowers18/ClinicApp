@@ -43,11 +43,24 @@ public class StaffMember : ITenantEntity
     /// </summary>
     public string Status { get; set; } = StaffStatuses.Active;
 
+    /// <summary>
+    /// MC-03: <see cref="StaffScopes.Clinica"/> (toda la clínica) o <see cref="StaffScopes.Sedes"/> (solo sus sedes
+    /// asignadas). Limita lo que es de una sede; nunca los pacientes ni su historia. El admin, siempre toda la clínica.
+    /// </summary>
+    public string Scope { get; set; } = StaffScopes.Clinica;
+
     /// <summary>Última vez que entró a esta clínica: ordena la lista para elegir (MC-01 § 6).</summary>
     public DateTime? LastSelectedAt { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>El alcance de una ficha (MC-03 D1).</summary>
+public static class StaffScopes
+{
+    public const string Clinica = "clinica";
+    public const string Sedes = "sedes";
 }
 
 /// <summary>Estados de la ficha en una clínica.</summary>
@@ -84,7 +97,10 @@ public class StaffMemberConfiguration : IEntityTypeConfiguration<StaffMember>
         {
             table.HasCheckConstraint("ck_staff_members_document_type", "document_type IN ('cedula', 'pasaporte', 'extranjero', 'ruc', 'otro')");
             table.HasCheckConstraint("ck_staff_members_account_or_professional", "user_id IS NOT NULL OR professional_id IS NOT NULL");
-            table.HasCheckConstraint("ck_staff_members_role", "role IN ('admin', 'recepcion', 'medico')");
+            table.HasCheckConstraint("ck_staff_members_role", "role IN ('admin', 'recepcion', 'medico', 'inventario')");
+            table.HasCheckConstraint("ck_staff_members_scope", "scope IN ('clinica', 'sedes')");
+            // D2: el administrador siempre ve toda la clínica.
+            table.HasCheckConstraint("ck_staff_members_admin_scope", "scope = 'clinica' OR role <> 'admin'");
             table.HasCheckConstraint("ck_staff_members_status", "status IN ('active', 'inactive')");
         });
 
@@ -96,6 +112,7 @@ public class StaffMemberConfiguration : IEntityTypeConfiguration<StaffMember>
         builder.Property(member => member.Phone).HasMaxLength(25);
         builder.Property(member => member.Role).HasMaxLength(20);
         builder.Property(member => member.Status).HasMaxLength(10).HasDefaultValue(StaffStatuses.Active);
+        builder.Property(member => member.Scope).HasMaxLength(10).HasDefaultValue(StaffScopes.Clinica);
 
         builder.HasOne<User>().WithMany().HasForeignKey(member => member.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Professional>().WithMany().HasForeignKey(member => member.ProfessionalId).OnDelete(DeleteBehavior.Restrict);

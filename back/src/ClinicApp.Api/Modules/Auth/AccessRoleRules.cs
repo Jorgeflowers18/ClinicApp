@@ -44,7 +44,7 @@ public static class AccessRoleRules
 
     /// <summary>El rol de sistema de la clínica de la sesión que corresponde a un rol base, o null.</summary>
     public static Task<Guid?> BuiltinRoleIdAsync(this AppDbContext db, string baseRole, CancellationToken cancellationToken) =>
-        db.AccessRoles.Where(role => role.Builtin == (baseRole == Roles.Admin || baseRole == Roles.Medico ? baseRole : Roles.Recepcion))
+        db.AccessRoles.Where(role => role.Builtin == (Roles.All.Contains(baseRole) ? baseRole : Roles.Recepcion))
             .Select(role => (Guid?)role.Id).FirstOrDefaultAsync(cancellationToken);
 
     /// <summary>

@@ -61,15 +61,16 @@ public class AppointmentsTests(ApiFactory api)
         Assert.Equal("Rosa Agenda Nombre", list.Single(item => item!["id"]!.GetValue<string>() == created.Id().ToString())!.Str("patientName"));
     }
 
+    /// <summary>MC-03 D7: el médico tiene "Mi agenda" y no "Citas": ve su agenda, pero no agenda.</summary>
     [Theory]
-    [InlineData("recepcion")]
-    [InlineData("medico")]
-    public async Task Los_tres_roles_agendan(string role)
+    [InlineData("recepcion", HttpStatusCode.Created)]
+    [InlineData("medico", HttpStatusCode.Forbidden)]
+    public async Task Recepcion_agenda_y_el_medico_no(string role, HttpStatusCode expected)
     {
         var agenda = await NewAgendaAsync();
         var client = await api.As(role);
 
-        await client.PostJson("/api/appointments", Body(agenda), HttpStatusCode.Created);
+        await client.PostJson("/api/appointments", Body(agenda), expected);
     }
 
     [Fact]

@@ -81,6 +81,82 @@ public static class ClinicKit
     };
 
     /// <summary>El administrador de la segunda clínica.</summary>
+    /// <summary>El profesional de medico@clinica.com en la primera clínica.</summary>
+    public static async Task<Guid> MedicoProfessionalIdAsync(this ApiFactory api)
+    {
+        await using var scope = api.Db();
+        var db = scope.Context;
+        return await (from member in db.StaffMembers
+                      join user in db.Users on member.UserId equals user.Id
+                      where user.Email == "medico@clinica.com" && member.ProfessionalId != null
+                      select member.ProfessionalId!.Value).SingleAsync();
+    }
+
+    /// <summary>
+    /// MC-03 D6: medico@clinica.com solo ve la historia de sus pacientes. Esto hace suyo al paciente con una cita
+    /// programada con su profesional, lejos en el futuro (cada llamada en otra hora, para no chocar). Devuelve su
+    /// profesional.
+    /// </summary>
+    public static async Task<Guid> MakeMedicoPatientAsync(this ApiFactory api, Guid patientId)
+    {
+        var professional = await api.MedicoProfessionalIdAsync();
+        await using var scope = api.Db();
+        var db = scope.Context;
+        var start = new DateTime(2090, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(TestData.Next());
+        db.Appointments.Add(new Modules.Appointments.Appointment
+        {
+            Id = Guid.CreateVersion7(),
+            BranchId = await db.InstitutionBranches.Where(branch => branch.IsMain).Select(branch => branch.Id).SingleAsync(),
+            PatientId = patientId,
+            ProfessionalId = professional,
+            Start = start,
+            End = start.AddMinutes(30),
+            CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+        return professional;
+    }
+
+    /// <summary>Una cuenta del personal, ya con sesión (MC-03).</summary>
+    public sealed record StaffAccount(HttpClient Client, Guid StaffId, string Email, string Password);
+
+    /// <summary>
+    /// Crea una cuenta en la clínica del admin (con <paramref name="accessRoleIds"/>, o el rol de sistema de su rol
+    /// base), le pone contraseña y, con <paramref name="scope"/>, su alcance y sus sedes por <c>PUT /staff/:id</c>.
+    /// Después inicia sesión.
+    /// </summary>
+    public static async Task<StaffAccount> StaffAccountAsync(this ApiFactory api, HttpClient admin, string role, Guid? professionalId = null,
+        string? scope = null, Guid[]? branches = null, Guid[]? accessRoleIds = null)
+    {
+        var email = $"alcance{TestData.Next()}@clinica.com";
+        const string password = "Clave-segura-123";
+        var created = await admin.PostJson("/api/users", new Dictionary<string, object?>
+        {
+            ["name"] = $"Persona Alcance {TestData.Next()}", ["email"] = email, ["role"] = role, ["professionalId"] = professionalId,
+            ["accessRoleIds"] = accessRoleIds,
+        }, HttpStatusCode.Created);
+        await api.Anonymous().PostJson("/api/auth/password-reset", new { token = PasswordToken(created), password }, HttpStatusCode.NoContent);
+
+        Guid staffId;
+        await using (var scopeDb = api.Db())
+        {
+            var db = scopeDb.Context;
+            staffId = await (from member in db.StaffMembers.IgnoreQueryFilters()
+                             join user in db.Users on member.UserId equals user.Id
+                             where user.Email == email
+                             select member.Id).SingleAsync();
+        }
+        if (scope is not null) await admin.PutJson($"/api/staff/{staffId}", ScopeBody(scope, branches), HttpStatusCode.OK);
+        return new StaffAccount(api.Bearer((await api.SessionAsync(email, password, null)).Str("accessToken")), staffId, email, password);
+    }
+
+    /// <summary>El cuerpo de <c>PUT /staff/:id</c> que cambia el alcance y las sedes (y deja la persona con datos mínimos).</summary>
+    public static Dictionary<string, object?> ScopeBody(string scope, Guid[]? branches) => new()
+    {
+        ["firstName"] = "Persona", ["lastName"] = "Alcance", ["documentType"] = "otro", ["documentNumber"] = "", ["phone"] = "",
+        ["branchIds"] = branches, ["scope"] = scope,
+    };
+
     public static async Task<HttpClient> SecondAdminAsync(this ApiFactory api) =>
         api.Bearer((await api.SessionAsync("admin2@clinica.com", "admin123", null)).Str("accessToken"));
 

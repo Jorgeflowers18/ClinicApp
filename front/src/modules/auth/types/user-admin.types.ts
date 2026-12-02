@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { roles, type Role } from "./auth.types"
 
-export const roleLabels: Record<Role, string> = { admin: "Administrador", recepcion: "Recepción", medico: "Personal médico" }
+export const roleLabels: Record<Role, string> = { admin: "Administrador", recepcion: "Recepción", medico: "Personal médico", inventario: "Jefe de inventario" }
 
 /**
  * Estado de la cuenta en la API. `pending` no se guarda: es una cuenta activa que todavía no eligió su contraseña

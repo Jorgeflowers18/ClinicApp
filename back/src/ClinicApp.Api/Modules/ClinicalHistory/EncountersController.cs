@@ -72,6 +72,8 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
     [RequestSizeLimit(5 * 1024 * 1024)]
     public async Task<ActionResult<ClinicalEncounterDto>> Create(Guid patientId, CreateEncounterRequest request, CancellationToken cancellationToken)
     {
+        // MC-03 D6: la historia de un paciente que no es suyo no existe para esta sesión.
+        if (db.HidesHistoryOf(patientId)) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
         var id = request.Id!.Value;
         var patient = await db.Patients.AsNoTracking().Where(entry => entry.Id == patientId).Select(entry => new { entry.DeletedAt }).FirstOrDefaultAsync(cancellationToken);
         if (patient is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
@@ -137,6 +139,8 @@ public class EncountersController(AppDbContext db, ClinicClock clock, StockServi
     [RequestSizeLimit(5 * 1024 * 1024)]
     public async Task<ActionResult<RegisterEncounterResultDto>> Register(Guid patientId, CreateEncounterRequest request, CancellationToken cancellationToken)
     {
+        // MC-03 D6: la historia de un paciente que no es suyo no existe para esta sesión.
+        if (db.HidesHistoryOf(patientId)) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
         var id = request.Id!.Value;
         var patient = await db.Patients.AsNoTracking().Where(entry => entry.Id == patientId).Select(entry => new { entry.DeletedAt }).FirstOrDefaultAsync(cancellationToken);
         if (patient is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");

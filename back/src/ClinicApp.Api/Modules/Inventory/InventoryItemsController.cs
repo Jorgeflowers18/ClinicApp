@@ -11,10 +11,9 @@ namespace ClinicApp.Api.Modules.Inventory;
 /// <summary>
 /// Insumos, sus movimientos y sus lotes: /api/inventory/items
 ///
-/// Roles: los tres pueden <b>leer</b> insumos (los formularios de tratamientos, que usa el médico,
-/// cargan la lista). Todo lo demás es solo para admin y recepción.
-/// Varios [Authorize] se suman: la clase pide "cualquier rol" y cada acción de escritura pide además
-/// admin o recepción.
+/// Permisos: la lista, el detalle, los movimientos y los lotes piden el módulo de inventario (MC-03: el médico no lo
+/// tiene); los formularios de tratamientos y de la historia usan <c>/options</c>. Las escrituras piden además el rol base
+/// admin, recepción o inventario (Roles.GestionInventario).
 /// </summary>
 [ApiController]
 [Route("api/inventory/items")]
@@ -22,7 +21,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
 {
     /// <summary>GET /api/inventory/items?page=1&amp;pageSize=10&amp;search=guantes</summary>
     [HttpGet]
-    [RequireModule(AccessModules.Inventario, AccessModules.HistoriaClinica)]
+    [RequireModule(AccessModules.Inventario)] // MC-03: el médico no ve el inventario (los formularios usan /options)
     public async Task<ActionResult<PagedResult<InventoryItemDto>>> List([FromQuery] PageQuery query, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
         var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
@@ -43,7 +42,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
         var stocks = await InventoryBranches.LoadAsync(db, page.Items.Select(item => item.Id).ToList(), cancellationToken);
 
         return new PagedResult<InventoryItemDto>(
-            page.Items.Select(item => InventoryItemDto.FromEntity(item, stocks.GetValueOrDefault(item.Id), branch)).ToList(),
+            page.Items.Select(item => InventoryItemDto.FromEntity(item, stocks.GetValueOrDefault(item.Id), branch, db.CurrentLimitsBranches)).ToList(),
             page.Page, page.PageSize, page.TotalItems, page.TotalPages);
     }
 
@@ -61,7 +60,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
 
     /// <summary>GET /api/inventory/items/{id}</summary>
     [HttpGet("{id:guid}")]
-    [RequireModule(AccessModules.Inventario, AccessModules.HistoriaClinica)]
+    [RequireModule(AccessModules.Inventario)]
     public async Task<ActionResult<InventoryItemDto>> Get(Guid id, [FromQuery] Guid? branchId, CancellationToken cancellationToken)
     {
         var (branch, branchError) = await db.FilterAsync(this, branchId, cancellationToken);
@@ -75,7 +74,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// <summary>POST /api/inventory/items → 201. El insumo nace con stock 0.</summary>
     [HttpPost]
     [RequireModule(AccessModules.Inventario)]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<InventoryItemDto>> Create(InventoryItemRequest request, CancellationToken cancellationToken)
     {
         var item = new InventoryItem { Id = Guid.CreateVersion7(), Stock = 0, CreatedAt = DateTime.UtcNow };
@@ -98,7 +97,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// </summary>
     [HttpPut("{id:guid}")]
     [RequireModule(AccessModules.Inventario)]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<InventoryItemDto>> Update(Guid id, InventoryItemRequest request, CancellationToken cancellationToken)
     {
         var item = await db.InventoryItems.FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);
@@ -123,7 +122,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// </summary>
     [HttpPut("{id:guid}/branches/{branchId:guid}")]
     [RequireModule(AccessModules.Inventario)]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<InventoryItemDto>> UpdateBranchMinimum(Guid id, Guid branchId, BranchMinStockRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -149,7 +148,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// </summary>
     [HttpDelete("{id:guid}")]
     [RequireModule(AccessModules.Inventario)]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         // Bloqueo: nadie registra un movimiento de este insumo mientras se decide si se puede borrar.
@@ -204,7 +203,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     /// </summary>
     [HttpPost("{id:guid}/movements")]
     [RequireModule(AccessModules.Inventario)]
-    [Authorize(Roles = Roles.AdminYRecepcion)]
+    [Authorize(Roles = Roles.GestionInventario)]
     public async Task<ActionResult<StockMovementDto>> RegisterMovement(Guid id, MovementRequest request, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -258,7 +257,7 @@ public class InventoryItemsController(AppDbContext db, StockService stock) : Con
     }
 
     private async Task<InventoryItemDto> ToDtoAsync(InventoryItem item, Guid? branchId, CancellationToken cancellationToken) =>
-        InventoryItemDto.FromEntity(item, (await InventoryBranches.LoadAsync(db, [item.Id], cancellationToken)).GetValueOrDefault(item.Id), branchId);
+        InventoryItemDto.FromEntity(item, (await InventoryBranches.LoadAsync(db, [item.Id], cancellationToken)).GetValueOrDefault(item.Id), branchId, db.CurrentLimitsBranches);
 
     private ObjectResult ItemNotFound() =>
         Problem(statusCode: StatusCodes.Status404NotFound, title: "Insumo no encontrado");

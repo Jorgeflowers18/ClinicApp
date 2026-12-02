@@ -147,6 +147,8 @@ public class ClinicalArchiveController(
     [RequestFormLimits(MultipartBodyLengthLimit = RequestLimit)]
     public async Task<ActionResult<PatientClinicalHistoryDto>> Attach(Guid patientId, [FromForm] ClinicalFileUploadRequest request, CancellationToken cancellationToken)
     {
+        // MC-03 D6: la historia de un paciente que no es suyo no existe para esta sesión.
+        if (db.HidesHistoryOf(patientId)) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
         var patient = await db.Patients.AsNoTracking().Where(entry => entry.Id == patientId).Select(entry => new { entry.DeletedAt }).FirstOrDefaultAsync(cancellationToken);
         if (patient is null) return Problem(statusCode: StatusCodes.Status404NotFound, title: "Paciente no encontrado");
         if (patient.DeletedAt is not null) return Problem(statusCode: StatusCodes.Status409Conflict, title: "Reactiva al paciente antes de editar su historia");

@@ -32,7 +32,7 @@ public sealed class AccessRolesController(AppDbContext db) : ControllerBase
     public async Task<List<AccessRoleDto>> List(CancellationToken cancellationToken)
     {
         var roles = await Project(db.AccessRoles.AsNoTracking()).ToListAsync(cancellationToken);
-        return [.. roles.OrderBy(role => role.Builtin switch { Roles.Admin => 0, Roles.Recepcion => 1, Roles.Medico => 2, _ => 3 })
+        return [.. roles.OrderBy(role => role.Builtin switch { Roles.Admin => 0, Roles.Recepcion => 1, Roles.Medico => 2, Roles.Inventario => 3, _ => 4 })
             .ThenBy(role => role.Name, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("es"), ignoreCase: true))];
     }
 

@@ -6,7 +6,7 @@ import { groupRoleModules, enabledModuleCount, editableRoleModuleIds, updateRole
 test("every real navigation module belongs to exactly one of the three role groups", () => {
   const groups = groupRoleModules(navigationSections)
   assert.deepEqual(groups.map(group => group.id), ["clinical", "operations", "configuration"])
-  assert.deepEqual(groups.map(group => group.modules.length), [4, 5, 3])
+  assert.deepEqual(groups.map(group => group.modules.length), [6, 5, 3]) // MC-03: Mi agenda y Todas las historias clínicas
   const ids = groups.flatMap(group => group.modules.map(module => module.id))
   assert.equal(new Set(ids).size, navigationSections.length)
   assert.deepEqual([...ids].sort(), navigationSections.map(module => module.id).sort())

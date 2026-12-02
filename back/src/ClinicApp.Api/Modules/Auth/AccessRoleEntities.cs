@@ -28,7 +28,7 @@ public class AccessRole : ITenantEntity
     public string Description { get; set; } = "";
     public bool Active { get; set; } = true;
 
-    /// <summary><c>admin</c>, <c>recepcion</c> o <c>medico</c> para los roles de sistema; null para los propios.</summary>
+    /// <summary><c>admin</c>, <c>recepcion</c>, <c>medico</c> o <c>inventario</c> para los roles de sistema; null para los propios.</summary>
     public string? Builtin { get; set; }
 
     /// <summary>Ids de <see cref="AccessModules"/>. Se guardan como <c>text[]</c>.</summary>
@@ -50,7 +50,7 @@ public class AccessRoleConfiguration : IEntityTypeConfiguration<AccessRole>
     public void Configure(EntityTypeBuilder<AccessRole> builder)
     {
         builder.ToTable("access_roles", table =>
-            table.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico')"));
+            table.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico', 'inventario')"));
 
         builder.Property(role => role.Name).HasMaxLength(80);
         builder.Property(role => role.NormalizedName).HasMaxLength(80);

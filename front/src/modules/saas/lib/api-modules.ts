@@ -8,6 +8,8 @@ export const sectionByModule = {
   pacientes: "Pacientes",
   citas: "Citas",
   historia_clinica: "Historia clínica",
+  mi_agenda: "Mi agenda",
+  historias_todas: "Todas las historias clínicas",
   tratamientos: "Tratamientos",
   inventario: "Inventario",
   mensajeria: "Mensajería",
@@ -25,6 +27,13 @@ const moduleBySection = Object.fromEntries(Object.entries(sectionByModule).map((
 /** Secciones de la pantalla a partir de los módulos de la API. Un módulo desconocido se ignora. */
 export const sectionsOf = (modules: readonly string[]): string[] =>
   modules.flatMap(module => module in sectionByModule ? [sectionByModule[module as ApiModule]] : [])
+
+/**
+ * ¿Abre la pantalla de esa sección? Igual que la API (MC-03 D7): "Mi agenda" abre la agenda ("Citas") en modo de
+ * solo lectura, con las citas propias.
+ */
+export const opensSection = (sections: readonly string[], section: string) =>
+  sections.includes(section) || (section === "Citas" && sections.includes("Mi agenda"))
 
 /** Módulos de la API a partir de las secciones de la pantalla. */
 export const modulesOf = (sections: readonly string[]) => sections.flatMap(section => moduleBySection[section] ? [moduleBySection[section]] : [])

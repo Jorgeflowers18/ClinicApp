@@ -1,7 +1,7 @@
 # MC-03: roles y alcance
 
 - **Responsable:** Jorge Flores
-- **Estado:** 📝 propuesta, pendiente de aprobación (2026-12-01). **No se implementa hasta que lo indiques.**
+- **Estado:** ✅ aprobado e implementado el 2026-12-01, con los cambios de § 9.
 - **Depende de:** [MC-01](./MC-01-clinicas-y-aislamiento.md). El filtro de sede necesita también [MC-02](./MC-02-sedes-en-los-datos.md). Diseño general en [MC-00](./MC-00-indice.md) § 2.2 y § 2.3.
 - **Front:**
   - el alcance y las sedes en la ficha del personal;
@@ -10,7 +10,7 @@
   - el menú con los módulos nuevos;
   - el rol Jefe de inventario.
 
-  Su plan se escribe al retomar este.
+  En este commit, lo mínimo para que nada se rompa (§ 9). El resto, en el plan 14 del front (`front/docs/planes-implementacion/14-roles-y-alcance.md`).
 
 ## Objetivo
 
@@ -195,3 +195,28 @@ back/tests/ClinicApp.Api.Tests/Integration/InventoryRoleTests.cs    ← Jefe de 
 - Commit "roles y alcance (MC-03)", con el plan del front.
 - `docs/pruebas.md` con las pruebas nuevas.
 - Marcar este plan como implementado, con lo que cambió respecto de lo aprobado.
+
+## 9. Implementación
+
+**Commit:** "roles y alcance (MC-03)". Migración `RolesYAlcance`.
+
+**Cambios respecto de lo aprobado:**
+- **"Sus pacientes" (D6):** no hay `OwnPatients.cs`. Un filtro de acción global (`Common/Tenancy/ClinicalHistoryAccessFilter.cs`) carga, solo cuando la sesión tiene `historia_clinica` sin `historias_todas`, los ids de sus pacientes (citas no canceladas, atenciones y tratamientos realizados con su profesional) en `TenantContext.OwnPatientIds`; el filtro global de `IClinicalHistoryEntity` y las guardas de los controladores (`db.HidesHistoryOf(patientId)`) usan esa lista. Sin profesional vinculado, la lista está vacía: ninguna historia.
+- **`IBranchEntity` e `IClinicalHistoryEntity`** están en un solo archivo, `Common/Tenancy/IBranchEntity.cs`.
+- **Cobros (`FinancialPayment`):** **no** se limitan por sede. Con el filtro, el saldo de un paciente que pagó en otra sede se vería mal. Tienen sede (MC-02) y `?branchId=` sigue filtrando.
+- **Guardar fuera del alcance:** no hay interceptor nuevo. `BranchRules.ResolveAsync` responde `400` "La sede no existe" con una sede fuera del alcance, y sin `branchId` usa la principal si está en el alcance, o la primera de sus sedes.
+- **La agenda (D7):** no es un filtro global, como decía § 3: `GET /appointments` sin `patientId` trae solo las suyas; por `patientId` (la ficha) y por `id`, todas. Las alertas de hoy y el Inicio (`ReportQueries.OwnProfessional`) cuentan solo las suyas (D8). Los bloqueos (`GET /schedule-blocks`) y las ausencias aceptan `mi_agenda`.
+- **El inventario del médico:** `GET /inventory/items` y `GET /inventory/items/{id}` piden solo `inventario` (antes aceptaban `historia_clinica`). Los formularios clínicos y de tratamientos usan `/inventory/items/options`, que no cambió.
+- **El rol de sistema de una cuenta nueva:** `BuiltinRoleIdAsync` daba el de Recepción a todo rol base que no fuera admin ni médico; ahora cada rol base recibe el suyo (también `inventario`).
+- **El stock con alcance `sedes`:** el total del insumo (`stock`) es la suma de sus sedes; `branches` trae solo esas.
+- **`GET /branches/mine`:** está en `InstitutionController`.
+- **Los módulos del médico** se guardan en el orden del catálogo: `panel`, `pacientes`, `historia_clinica`, `mi_agenda`, `tratamientos`.
+
+**Migración:** `scope` (`clinica` por defecto), sus tres checks y el índice `(professional_id, start_date)`. Datos: el rol médico cambia `citas` por `mi_agenda`; el administrador recibe `mi_agenda` e `historias_todas`; los roles propios con `historia_clinica` reciben `historias_todas`; cada clínica recibe "Jefe de inventario". `Down` no se aplica si alguien tiene ese rol. Se comprobó en `clinicapp_migcheck` (copia de la base de desarrollo, borrada después): subir, bajar y volver a subir, con un rol propio "Asistente" que recibió `historias_todas` y lo perdió al bajar.
+
+**Front (en este commit):**
+- `mi_agenda` e `historias_todas` en el catálogo de secciones (`api-modules.ts`, `nav-config.ts`, grupo "Atención clínica" en `role-module-groups.ts`): se pueden dar y quitar en Roles.
+- "Mi agenda" abre la pantalla de Citas (`opensSection`, en el menú y en `ProtectedRoute`), **de solo lectura** (`appointments/lib/agenda-access.ts`): título "Mi agenda", sin "Nueva cita" ni "Bloquear horario", sin seleccionar horas y sin cambiar el estado ni reprogramar en el detalle.
+- El rol `inventario` ("Jefe de inventario") en los tipos.
+
+**Pruebas:** back 595 (`BranchScopeTests`, `ClinicalHistoryAccessTests` e `InventoryRoleTests` nuevas; `ClinicKit.StaffAccountAsync` y `MakeMedicoPatientAsync`; ajustadas las de la historia, el archivo clínico, el registro de la atención, las citas, las alertas, los roles y la clínica B). Front: `tsc` y lint sin cambios; unitarias 82 (`agenda-access.test.mjs` nueva); E2E 45 de 49, con las 4 fallas conocidas de antes (`administration.spec.ts` y el nombre de la clínica en el login). `clinical.spec.ts` hace suyo al paciente del archivo clínico (`makeDoctorPatient` en `tests/helpers/api.ts`).

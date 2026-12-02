@@ -7,7 +7,7 @@ namespace ClinicApp.Api.Modules.ClinicalHistory;
 /// Historia clínica de un paciente (una por paciente): lo que se mantiene entre visitas. Tabla
 /// <c>clinical_records</c>. Cada sección es una columna jsonb. Los adjuntos están en su propia tabla.
 /// </summary>
-public class ClinicalRecord : ITenantEntity
+public class ClinicalRecord : ITenantEntity, IClinicalHistoryEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }
@@ -59,7 +59,7 @@ public class ClinicalRecordVersion
 /// Atención (consulta) del paciente. Tabla <c>clinical_encounters</c>. Inmutable: solo se le agregan
 /// notas aclaratorias.
 /// </summary>
-public class ClinicalEncounter : ITenantEntity
+public class ClinicalEncounter : ITenantEntity, IClinicalHistoryEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }
@@ -130,7 +130,7 @@ public class EncounterNote
 /// Foto o documento de la historia. Tabla <c>clinical_attachments</c>. El archivo está en el disco del
 /// servidor (<see cref="StoragePath"/>, relativo a <c>Attachments:RootPath</c>).
 /// </summary>
-public class ClinicalAttachment : ITenantEntity
+public class ClinicalAttachment : ITenantEntity, IClinicalHistoryEntity
 {
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }

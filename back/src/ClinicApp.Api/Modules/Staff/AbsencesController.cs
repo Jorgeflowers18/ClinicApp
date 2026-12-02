@@ -123,7 +123,7 @@ public sealed class AbsencesController(AppDbContext db, ClinicClock clock) : Con
     /// para el calendario de Citas (A7). Como máximo 366 días.
     /// </summary>
     [HttpGet("api/absences")]
-    [RequireModule(AccessModules.Citas, AccessModules.Accesos)]
+    [RequireModule(AccessModules.Citas, AccessModules.MiAgenda, AccessModules.Accesos)]
     public async Task<ActionResult<List<AbsenceDto>>> Range([FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken)
     {
         var attribute = new IsoDateAttribute();

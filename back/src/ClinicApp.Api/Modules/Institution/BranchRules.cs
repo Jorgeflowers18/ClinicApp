@@ -34,9 +34,11 @@ public static class BranchRules
     public static async Task<Resolution> ResolveAsync(
         this AppDbContext db, ControllerBase controller, string? requested, CancellationToken cancellationToken, string field = "branchId")
     {
+        // MC-03: con alcance "sedes", solo las suyas.
+        var scope = db.CurrentLimitsBranches ? db.CurrentBranchIds : null;
         if (string.IsNullOrWhiteSpace(requested))
         {
-            var main = await db.InstitutionBranches.Where(branch => branch.Active)
+            var main = await db.InstitutionBranches.Where(branch => branch.Active && (scope == null || scope.Contains(branch.Id)))
                 .OrderByDescending(branch => branch.IsMain).ThenBy(branch => branch.Position)
                 .Select(branch => (Guid?)branch.Id).FirstOrDefaultAsync(cancellationToken);
             if (main is { } mainId) return new(mainId, null);
@@ -44,7 +46,8 @@ public static class BranchRules
             return new(Guid.Empty, controller.ValidationError(controller.ModelState));
         }
 
-        if (!Guid.TryParse(requested, out var id) || await db.InstitutionBranches.FirstOrDefaultAsync(branch => branch.Id == id, cancellationToken) is not { } found)
+        if (!Guid.TryParse(requested, out var id) || (scope is not null && !scope.Contains(id))
+            || await db.InstitutionBranches.FirstOrDefaultAsync(branch => branch.Id == id, cancellationToken) is not { } found)
         {
             controller.ModelState.AddModelError(field, NotFound);
             return new(Guid.Empty, controller.ValidationError(controller.ModelState));
@@ -57,7 +60,8 @@ public static class BranchRules
         this AppDbContext db, ControllerBase controller, Guid? requested, CancellationToken cancellationToken)
     {
         if (requested is not { } id) return (null, null);
-        if (await db.InstitutionBranches.AnyAsync(branch => branch.Id == id, cancellationToken)) return (id, null);
+        var outOfScope = db.CurrentLimitsBranches && !db.CurrentBranchIds.Contains(id);
+        if (!outOfScope && await db.InstitutionBranches.AnyAsync(branch => branch.Id == id, cancellationToken)) return (id, null);
         controller.ModelState.AddModelError("branchId", NotFound);
         return (null, controller.ValidationError(controller.ModelState));
     }

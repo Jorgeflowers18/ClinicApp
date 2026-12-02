@@ -18,7 +18,7 @@ namespace ClinicApp.Api.Modules.Appointments;
 [ApiController]
 [Route("api/appointments")]
 public class AppointmentsController(
-    AppDbContext db, ClinicClock clock, AvailabilityService availability, IAppointmentEvents events) : ControllerBase
+    AppDbContext db, ClinicClock clock, AvailabilityService availability, IAppointmentEvents events, Common.Tenancy.TenantContext tenant) : ControllerBase
 {
     /// <summary>
     /// GET /api/appointments?from=YYYY-MM-DD&amp;to=YYYY-MM-DD&amp;patientId=&amp;professionalId=
@@ -26,7 +26,7 @@ public class AppointmentsController(
     /// con patientId, de la más reciente a la más antigua (pestaña "Citas" de la historia clínica).
     /// </summary>
     [HttpGet]
-    [RequireModule(AccessModules.Citas, AccessModules.Pacientes, AccessModules.HistoriaClinica, AccessModules.Mensajeria)]
+    [RequireModule(AccessModules.Citas, AccessModules.MiAgenda, AccessModules.Pacientes, AccessModules.HistoriaClinica, AccessModules.Mensajeria)]
     public async Task<ActionResult<List<AppointmentDto>>> List(
         [FromQuery] string? from, [FromQuery] string? to, [FromQuery] Guid? patientId, [FromQuery] Guid? professionalId,
         [FromQuery] Guid? branchId, CancellationToken cancellationToken)
@@ -43,6 +43,12 @@ public class AppointmentsController(
             appointments = appointments.Where(appointment => appointment.Start >= start && appointment.Start < end);
         }
         if (patientId is not null) appointments = appointments.Where(appointment => appointment.PatientId == patientId);
+        // MC-03 D7: con "Mi agenda" y sin "Citas", la agenda es solo la suya (la ficha de un paciente muestra todas sus citas).
+        else if (tenant.LimitsAgenda)
+        {
+            var own = tenant.ProfessionalId ?? Guid.Empty;
+            appointments = appointments.Where(appointment => appointment.ProfessionalId == own);
+        }
         if (professionalId is not null) appointments = appointments.Where(appointment => appointment.ProfessionalId == professionalId);
 
         var ordered = patientId is not null
@@ -56,7 +62,7 @@ public class AppointmentsController(
 
     /// <summary>GET /api/appointments/{id}</summary>
     [HttpGet("{id:guid}")]
-    [RequireModule(AccessModules.Citas, AccessModules.Pacientes, AccessModules.HistoriaClinica, AccessModules.Mensajeria)]
+    [RequireModule(AccessModules.Citas, AccessModules.MiAgenda, AccessModules.Pacientes, AccessModules.HistoriaClinica, AccessModules.Mensajeria)]
     public async Task<ActionResult<AppointmentDto>> Get(Guid id, CancellationToken cancellationToken)
     {
         var appointment = await db.Appointments.AsNoTracking().FirstOrDefaultAsync(entry => entry.Id == id, cancellationToken);

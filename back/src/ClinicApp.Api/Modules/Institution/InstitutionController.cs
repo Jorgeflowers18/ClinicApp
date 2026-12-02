@@ -30,6 +30,21 @@ public class InstitutionController(AppDbContext db, ClinicClock clock, Instituti
         return active.Count == 1 ? active[0] : new PublicInstitutionDto("", "", "", null);
     }
 
+    /// <summary>
+    /// GET /api/branches/mine → las sedes activas que la sesión puede usar (MC-03): todas con alcance <c>clinica</c>, las
+    /// suyas con <c>sedes</c>. Para los selectores del frontend. La principal, primero.
+    /// </summary>
+    [HttpGet("/api/branches/mine")]
+    [AnyAuthenticated]
+    public async Task<List<InstitutionBranchDto>> MyBranches(CancellationToken cancellationToken)
+    {
+        var scope = db.CurrentLimitsBranches ? db.CurrentBranchIds : null;
+        var all = await db.InstitutionBranches.AsNoTracking().OrderBy(branch => branch.Position).ToListAsync(cancellationToken);
+        return [.. all.Select((branch, index) => InstitutionBranchDto.FromEntity(branch, index + 1))
+            .Where(branch => branch.Active && (scope == null || scope.Contains(branch.Id)))
+            .OrderByDescending(branch => branch.IsMain)];
+    }
+
     /// <summary>GET /api/institution/profile → el perfil completo con sus sedes. Los tres roles.</summary>
     [HttpGet("profile")]
     [AnyAuthenticated]

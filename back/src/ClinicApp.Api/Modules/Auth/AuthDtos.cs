@@ -37,11 +37,13 @@ public class SelectInstitutionRequest
 /// </summary>
 public record AuthUserDto(
     Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules,
-    string FirstName, string LastName, string Phone, CurrentInstitutionDto? Institution, List<InstitutionChoiceDto> Institutions)
+    string FirstName, string LastName, string Phone, CurrentInstitutionDto? Institution, List<InstitutionChoiceDto> Institutions,
+    string Scope, Guid[] BranchIds)
 {
     /// <summary>El rol, el profesional, los módulos y los nombres son los de su ficha en la clínica de la sesión (MC-01).</summary>
     public static AuthUserDto FromEntity(
-        User user, string[] modules, Staff.StaffMember person, CurrentInstitutionDto? institution, List<InstitutionChoiceDto> institutions) => new(
+        User user, string[] modules, Staff.StaffMember person, CurrentInstitutionDto? institution, List<InstitutionChoiceDto> institutions,
+        Guid[] branchIds) => new(
         user.Id,
         user.Name,
         user.Email,
@@ -54,7 +56,9 @@ public record AuthUserDto(
         person.LastName,
         person.Phone,
         institution,
-        institutions);
+        institutions,
+        person.Scope,
+        branchIds);
 }
 
 public record UserProfileDto(string FullName, string Title, string Specialty, string Bio, string AvatarColor, string? AvatarImage)

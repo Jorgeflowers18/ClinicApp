@@ -13,7 +13,7 @@ namespace ClinicApp.Api.Modules.Reports;
 /// </summary>
 [ApiController]
 [Route("api/reports")]
-public class ReportsController(ReportQueries reports, ClinicClock clock, Data.AppDbContext db) : ControllerBase
+public class ReportsController(ReportQueries reports, ClinicClock clock, Data.AppDbContext db, Common.Tenancy.TenantContext tenant) : ControllerBase
 {
     [HttpGet("summary")]
     [RequireModule(AccessModules.Panel, AccessModules.Reportes)]
@@ -52,6 +52,8 @@ public class ReportsController(ReportQueries reports, ClinicClock clock, Data.Ap
         var (branch, branchError) = await Institution.BranchRules.FilterAsync(db, this, branchId, cancellationToken);
         if (branchError is not null) return branchError;
         reports.Branch = branch;
+        // MC-03 D8: el Inicio del médico cuenta solo sus citas.
+        if (tenant.LimitsAgenda) reports.OwnProfessional = tenant.ProfessionalId ?? Guid.Empty;
         return await build(period);
     }
 }
