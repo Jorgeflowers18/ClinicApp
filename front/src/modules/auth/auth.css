@@ -1,16 +1,27 @@
 /* Public access screens only; administrative and clinical components keep their styles. */
 .auth-shell {
   --auth-input-bg: var(--input-surface);
+  --auth-wave-a: color-mix(in srgb, var(--clinic-violet) 16%, var(--card));
+  --auth-wave-b: color-mix(in srgb, var(--linear-signal-teal) 4%, var(--card));
+  --auth-wave-c: color-mix(in srgb, var(--linear-lavender) 26%, var(--card));
+  --auth-scene-background: linear-gradient(135deg, color-mix(in srgb, var(--clinic-violet) 5%, var(--card)), var(--card) 60%);
   display: flex;
   flex-direction: column;
   min-height: 100svh;
   min-height: 100dvh;
-  background: var(--background);
+  background: radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--clinic-violet) 11%, transparent), transparent 60%), var(--background);
   color: var(--foreground);
   font-size: 14px;
   line-height: 1.5;
   letter-spacing: -0.011em;
 }
+.dark .auth-shell {
+  --auth-wave-a: color-mix(in srgb, var(--clinic-violet) 25%, var(--background));
+  --auth-wave-b: color-mix(in srgb, var(--linear-signal-teal) 12%, var(--background));
+  --auth-wave-c: color-mix(in srgb, var(--linear-lavender) 60%, var(--background));
+  --auth-scene-background: linear-gradient(135deg, color-mix(in srgb, var(--clinic-violet) 12%, var(--card)), var(--background) 70%);
+}
+.auth-shell[data-auth-layout="centered"] { position: relative; isolation: isolate; }
 .auth-toolbar { display: flex; flex-shrink: 0; justify-content: flex-end; padding: 12px 20px 0; }
 .auth-main { width: min(calc(100% - 32px), 460px); margin: auto; padding-block: 20px 32px; }
 .auth-shell[data-auth-width="wide"] .auth-main { max-width: 520px; width: min(calc(100% - 32px), 520px); }
@@ -71,17 +82,6 @@
 .auth-institution strong { font-weight: 500; }
 .auth-institution > span { min-width: 0; }
 .auth-presentation { display: none; }
-.auth-shell[data-auth-layout="split"] {
-  --auth-wave-a: color-mix(in srgb, var(--clinic-violet) 16%, var(--card));
-  --auth-wave-b: color-mix(in srgb, var(--linear-signal-teal) 4%, var(--card));
-  --auth-wave-c: color-mix(in srgb, var(--linear-lavender) 26%, var(--card));
-  background: radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--clinic-violet) 11%, transparent), transparent 60%), var(--background);
-}
-.dark .auth-shell[data-auth-layout="split"] {
-  --auth-wave-a: color-mix(in srgb, var(--clinic-violet) 25%, var(--background));
-  --auth-wave-b: color-mix(in srgb, var(--linear-signal-teal) 12%, var(--background));
-  --auth-wave-c: color-mix(in srgb, var(--linear-lavender) 60%, var(--background));
-}
 .auth-shell[data-auth-layout="split"] .auth-toolbar { padding: 16px 24px 0; }
 .auth-shell[data-auth-layout="split"] .auth-main {
   position: relative;
@@ -89,6 +89,7 @@
   width: min(calc(100% - 32px), 480px);
 }
 .auth-backdrop { display: none; position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.auth-shell[data-auth-layout="centered"] > .auth-backdrop { display: block; background: var(--auth-scene-background); }
 .auth-backdrop-glow { display: none; }
 .auth-backdrop-edge { stroke-width: 1; opacity: .18; }
 .dark .auth-backdrop-edge { stroke-width: 1.4; opacity: .9; }
@@ -145,10 +146,10 @@
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--clinic-violet) 14%, var(--card));
     border-radius: 28px;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--clinic-violet) 5%, var(--card)), var(--card) 60%);
+    background: var(--auth-scene-background);
     box-shadow: 0 24px 72px color-mix(in srgb, var(--clinic-violet) 15%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--card) 65%, transparent);
   }
-  .dark .auth-shell[data-auth-layout="split"] .auth-main { border-color: color-mix(in srgb, var(--clinic-violet) 22%, var(--border)); background: linear-gradient(135deg, color-mix(in srgb, var(--clinic-violet) 12%, var(--card)), var(--background) 70%); box-shadow: 0 24px 72px color-mix(in srgb, var(--background) 65%, transparent); }
+  .dark .auth-shell[data-auth-layout="split"] .auth-main { border-color: color-mix(in srgb, var(--clinic-violet) 22%, var(--border)); background: var(--auth-scene-background); box-shadow: 0 24px 72px color-mix(in srgb, var(--background) 65%, transparent); }
   .auth-shell[data-auth-layout="split"] .auth-backdrop { display: block; }
   .auth-shell[data-auth-layout="split"] .auth-access { width: min(100%, 470px); justify-self: end; }
   .auth-shell[data-auth-layout="split"] .auth-access > .auth-brand { display: none; }
