@@ -48,6 +48,14 @@ export function administrativeStatus(kind: AdministrativeStatusKind, state: stri
   return Object.hasOwn(catalog, state) ? catalog[state] : undefined
 }
 
+/** Reuse the same catalog in compact badges without changing their existing dimensions. */
+export function administrativeStatusVariant(kind: AdministrativeStatusKind, state: string) {
+  const tone = administrativeStatus(kind, state)?.tone
+  if (tone === "danger") return "destructive"
+  if (tone === "success" || tone === "warning" || tone === "vacation" || tone === "retired") return tone
+  return "muted"
+}
+
 export function administrativeStatusLabels<K extends AdministrativeStatusKind>(kind: K) {
   return Object.fromEntries(Object.entries(administrativeStatuses[kind]).map(([state, item]) => [state, item.label])) as {
     [S in keyof typeof administrativeStatuses[K]]: string

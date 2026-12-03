@@ -70,7 +70,7 @@ function ChannelCard({ title, description, icon: Icon, status, details, children
 }) {
   return <Card className="messaging-channel-card">
     <CardHeader>
-      <CardTitle><Icon aria-hidden="true" />{title}<Badge variant={status.enabled ? "secondary" : "outline"}>{status.enabled ? "Activo" : "Apagado"}</Badge></CardTitle>
+      <CardTitle><Icon aria-hidden="true" />{title}<Badge variant={status.enabled ? "success" : "muted"}>{status.enabled ? "Activo" : "Apagado"}</Badge></CardTitle>
       <CardDescription>{description}</CardDescription>
     </CardHeader>
     <CardContent className="grid gap-3">

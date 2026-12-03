@@ -118,12 +118,12 @@ export interface ScheduleBlock {
 }
 
 /** Variante del `Badge` para cada estado de cita (agenda e historia clínica). */
-export const appointmentStatusVariants: Record<AppointmentStatus, "default" | "outline" | "destructive" | "secondary"> = {
-  programada: "outline",
-  confirmada: "default",
-  completada: "secondary",
+export const appointmentStatusVariants: Record<AppointmentStatus, "info" | "success" | "destructive" | "warning"> = {
+  programada: "info",
+  confirmada: "info",
+  completada: "success",
   cancelada: "destructive",
-  no_asistio: "destructive",
+  no_asistio: "warning",
 }
 
 /** Formulario de profesional (pantalla de administración). Las mismas reglas que `ProfessionalRequest` del back. */

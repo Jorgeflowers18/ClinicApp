@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import { getErrorMessage } from "@/shared/lib/error-message"
 import { ProfilePhotoControls } from "../components/profile-photo-controls"
 import { useProfileEditor } from "../components/use-profile-editor"
+import { AuthBackground } from "../components/auth-background"
 import { AccountIdentityFields } from "@/modules/saas/components/account-identity-fields"
 import { accountIdentitySchema, existingAccountIdentitySchema } from "@/modules/saas/lib/identity"
 import { identityService } from "@/modules/saas/services"
@@ -66,7 +67,8 @@ export function UserProfilePage() {
   const displayName = profile.fullName.trim()
 
   return (
-    <div ref={root} className={cn(styles.shell, isInitialSetup && styles.setupShell)}>
+    <div ref={root} className={cn(styles.shell, isInitialSetup && styles.setupShell)} data-auth-layout={isInitialSetup ? "setup" : undefined}>
+      {isInitialSetup && <AuthBackground />}
       <div className={cn("clinic-app-canvas", styles.root, isInitialSetup && styles.standalone)}>
         {isInitialSetup ? (
           <>

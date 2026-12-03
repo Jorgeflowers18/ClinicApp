@@ -1,4 +1,5 @@
 import { useId } from "react"
+import "./auth-background.css"
 
 /** Shared decorative layer only; never positions or intercepts the access content. */
 export function AuthBackground() {

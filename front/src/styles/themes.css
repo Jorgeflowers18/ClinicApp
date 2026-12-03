@@ -29,6 +29,10 @@
   --warning-surface: #fff7de;
   --info: #007384;
   --info-surface: #e9f8fb;
+  --status-vacation: #235bb5;
+  --status-vacation-surface: #edf3ff;
+  --status-retired: color-mix(in srgb, var(--destructive) 65%, var(--muted-foreground));
+  --status-retired-surface: color-mix(in srgb, var(--destructive-surface) 50%, var(--muted));
   --border: #e1e3e6;
   --separator: #e5e7eb;
   /* Input boundaries are stronger than decorative borders for identification. */
@@ -53,6 +57,12 @@
   --overlay: rgb(8 9 10 / 55%);
   --shadow-card: 0 1px 2px rgb(8 9 10 / 3%);
   --shadow-popover: 0 8px 24px rgb(8 9 10 / 12%);
+  /* Decorative access context; internal canvases keep the existing neutral --background. */
+  --auth-background: radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--clinic-violet) 11%, transparent), transparent 60%), var(--background);
+  --auth-wave-a: color-mix(in srgb, var(--clinic-violet) 16%, var(--card));
+  --auth-wave-b: color-mix(in srgb, var(--linear-signal-teal) 4%, var(--card));
+  --auth-wave-c: color-mix(in srgb, var(--linear-lavender) 26%, var(--card));
+  --auth-scene-background: linear-gradient(135deg, color-mix(in srgb, var(--clinic-violet) 5%, var(--card)), var(--card) 60%);
   /* Compatibility aliases; existing modules use the same values. */
   --clinic-bg: var(--background);
   --clinic-surface: var(--card);
@@ -90,6 +100,8 @@
   --warning-surface: #302710;
   --info: var(--linear-signal-teal);
   --info-surface: #09292e;
+  --status-vacation: #a4c7ff;
+  --status-vacation-surface: color-mix(in srgb, var(--status-vacation) 20%, var(--card));
   --border: var(--linear-graphite);
   --separator: var(--linear-smoke);
   --input: #686e78;
@@ -101,5 +113,9 @@
   --calendar-event-foreground: var(--linear-void);
   --shadow-card: none;
   --shadow-popover: 0 8px 24px rgb(0 0 0 / 32%);
+  --auth-wave-a: color-mix(in srgb, var(--clinic-violet) 25%, var(--background));
+  --auth-wave-b: color-mix(in srgb, var(--linear-signal-teal) 12%, var(--background));
+  --auth-wave-c: color-mix(in srgb, var(--linear-lavender) 60%, var(--background));
+  --auth-scene-background: linear-gradient(135deg, color-mix(in srgb, var(--clinic-violet) 12%, var(--card)), var(--background) 70%);
   color-scheme: dark;
 }

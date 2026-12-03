@@ -1,0 +1,257 @@
+VALO — HOMOLOGACIÓN GLOBAL DE FONDOS, IDENTIDAD Y TEMAS
+Fecha: 2 de diciembre de 2026 — America/Guayaquil
+Base revisada: main, 7c90e5c6538114028e9bf0b563c7cc68a0591aeb.
+Alcance: presentación del frontend existente. Cambios locales, sin commit ni push.
+
+1. ARCHIVOS MODIFICADOS
+
+Tokens y componentes compartidos:
+  src/styles/themes.css
+  src/styles/tailwind.css
+  src/components/ui/badge.tsx
+  src/shared/components/administrative-status-badge.module.css
+  src/shared/lib/administrative-status.ts
+
+Fondo de acceso y configuración inicial:
+  src/modules/auth/auth.css
+  src/modules/auth/components/auth-background.tsx
+  src/modules/auth/components/auth-background.css (nuevo)
+  src/modules/auth/pages/user-profile-page.tsx
+  src/modules/auth/pages/user-profile-page.module.css
+
+Consumidores de estados semánticos:
+  src/modules/appointments/types/appointment.types.ts
+  src/modules/clinical-history/components/attachments-tab.tsx
+  src/modules/clinical-history/components/data-consent-tab.tsx
+  src/modules/clinical-history/components/record-header.tsx
+  src/modules/clinical-history/components/truth-declaration-card.tsx
+  src/modules/notifications/components/messaging-service-status.tsx
+  src/modules/notifications/components/notification-template-editor.tsx
+  src/modules/notifications/lib/message-template.ts
+  src/modules/saas/pages/access-requests-page.tsx
+
+Informe:
+  docs/HOMOLOGACION_VISUAL_GLOBAL_VALO.txt
+
+Las rutas de esta lista son relativas a front/. Son 18 archivos de código
+existentes modificados, una hoja CSS compartida nueva y este informe.
+
+2. COMPONENTES COMPARTIDOS REUTILIZADOS
+
+AuthBackground, AuthLayout, ThemeProvider y la marca VALO existente; Badge,
+AdministrativeStatusBadge y AdministrativeStatusLabel; AppLayout y su canvas;
+Button, Input, PasswordInput, Select y selectores múltiples existentes, Textarea,
+Dialog, Card, Table/DataTable, Tabs, SectionNavigationCard, Accordion, Tooltip,
+DropdownMenu, Popover, EmptyState, DatePicker y Switch.
+
+Se corrigieron primero las fuentes compartidas y luego sus consumidores.
+Los componentes que ya respetaban los tokens aprobados conservaron su código.
+
+3. COMPONENTES NUEVOS ESTRICTAMENTE NECESARIOS
+
+No se creó ningún componente React nuevo. La única hoja nueva,
+auth-background.css, contiene los estilos ya existentes del fondo extraídos
+de auth.css para que AuthBackground pueda reutilizarlos por sí mismo.
+No se instalaron dependencias ni se duplicó la gestión del tema.
+
+4. AUTHBACKGROUND
+
+Se conserva el mismo SVG, sus curvas, degradados y capas del login aprobado.
+La extracción de estilos no cambia sus valores. Las capas siguen siendo
+absolutas, no interactivas y quedan detrás del contenido.
+
+AuthLayout continúa aplicándolo a las pantallas de acceso. Se reutiliza también
+en la configuración inicial del perfil, que antes tenía un fondo independiente.
+El perfil interno permanece sobre el canvas neutro. No se mueven logos,
+formularios, avatares, campos ni botones; no se añaden columnas.
+
+5. FONDO DE LA APLICACIÓN INTERNA
+
+No fue necesario crear AppBackground. AppLayout ya centraliza el fondo con
+.clinic-app-canvas y var(--background). Reutilizarlo mantiene la arquitectura y
+evita otro contenedor. Las pantallas internas conservan fondos neutros, sin las
+curvas de autenticación detrás de tablas, gráficos o información clínica.
+
+6. TOKENS REUTILIZADOS
+
+--background, --foreground, --card, --card-foreground, --popover,
+--popover-foreground, --input, --input-surface, --border, --separator,
+--primary, --primary-foreground, --secondary, --muted, --muted-foreground,
+--accent, --ring, --success, --success-surface, --warning, --warning-surface,
+--info, --info-surface, --destructive y --destructive-surface.
+
+También se conservan los tokens institucionales, los de Linear, las sombras,
+radios, espaciados y --font-ui. Primario claro: #5350CC con texto blanco.
+Primario oscuro: #E4F222 con texto oscuro. No se altera la paleta aprobada.
+
+7. TOKENS CENTRALIZADOS Y JUSTIFICACIÓN
+
+--auth-wave-a, --auth-wave-b, --auth-wave-c y --auth-scene-background pasan
+del selector local de auth.css a themes.css con sus mismos valores por tema.
+--auth-background centraliza la expresión de fondo existente de AuthLayout.
+
+--status-vacation y --status-vacation-surface centralizan el azul que ya estaba
+definido en el CSS administrativo, con una superficie adecuada al tema oscuro.
+--status-retired y --status-retired-surface centralizan las mezclas semánticas
+existentes del estado Retirado.
+
+Los alias de Tailwind apuntan a esas fuentes y a success/warning/info; no
+constituyen una segunda paleta. Los componentes no repiten colores fijos.
+
+8. PANTALLAS DE AUTENTICACIÓN REVISADAS
+
+Login; recuperación de contraseña; restablecimiento válido y enlace inválido;
+solicitar acceso; activación; cambio inicial de contraseña; cambio de contraseña
+desde el perfil; elección de clínica y configuración inicial del perfil.
+
+Las pantallas que usan AuthLayout comparten su fondo. La configuración inicial
+se incorpora al mismo contexto decorativo. Se mantienen las variantes oficiales
+del logo según el tema y el formulario centrado en las pantallas correspondientes.
+
+9. PANTALLAS INTERNAS REVISADAS
+
+Panel; Pacientes (lista, alta, edición, perfil y secciones de citas, historial,
+tratamientos, finanzas y documentos); Citas; Historial clínico; Registrar atención;
+Tratamientos (lista, alta, edición y detalle); Inventario (insumos, compras,
+proveedores, esterilización, stock crítico, alta, edición y detalle); Finanzas;
+Reportes (agenda, productividad, tratamientos e inventario); Mensajería
+(historial, plantillas y estado del servicio); Usuarios y profesionales; Roles;
+Solicitudes de acceso; Administración (sedes, consultorios, especialidades y tipos
+de profesionales); Perfil institucional; Mi perfil; 403 y página inexistente.
+
+Además se recorrieron las secciones clínicas de datos, antecedentes, plan,
+consentimientos, archivo, atenciones, tratamientos, citas y evolución periodontal;
+el archivo clínico y su modal de carga; las vistas Mes, Semana y Día y el selector
+de fecha. Las rutas antiguas de redirección se revisaron en el código de rutas.
+
+10. INCONSISTENCIAS CORREGIDAS
+
+- Fondo independiente de la configuración inicial: ahora reutiliza AuthBackground.
+- Tokens decorativos ligados a una sola hoja: ahora están en la fuente de temas.
+- Colores administrativos de vacaciones y retiro dispersos: ahora son tokens.
+- Superficies de badges administrativos diferentes en oscuro: ahora reutilizan
+  las superficies semánticas compartidas.
+- Citas completadas grises y ausencias rojas: éxito y advertencia respectivamente.
+- Consentimientos, declaración y exámenes pendientes sin diferenciación:
+  ámbar; aceptados/recibidos en verde; consentimiento rechazado en rojo.
+- Avisos de consentimientos pendientes en el encabezado clínico: mismo ámbar.
+- Servicio de mensajería activo gris, plantilla inactiva roja y estados de proveedor
+  inconsistentes: colores semánticos según el estado existente.
+- Estado de la solicitud en el detalle sin el color del listado: usa el catálogo
+  administrativo compartido, conservando el tamaño compacto del badge.
+
+No se crean estados, condiciones, reglas ni cálculos nuevos.
+
+11. BOTONES
+
+El Button compartido ya cumple la jerarquía aprobada. Se conserva su implementación,
+sus variantes, dimensiones, foco, ubicación y comportamiento. Las comprobaciones
+de las pantallas internas confirmaron violeta claro y Acid Lime oscuro en los
+botones primarios habilitados. Los botones secundarios mantienen superficies neutras.
+
+12. TIPOGRAFÍA
+
+Se conserva Inter y la jerarquía existente de PageHeader, títulos de sección,
+etiquetas, controles y texto secundario. No fue necesario cambiar tamaños ni
+espaciados globales. Los badges nuevos conservan los 20 px del Badge existente;
+los administrativos conservan sus 24 px. No aumentan la altura de las filas.
+
+13. SUPERFICIES
+
+Se verificaron tarjetas, tablas, campos, selectores, menús, popovers, modales y
+gráficos con los tokens actuales. Los controles y portales mantienen superficies
+sólidas y legibles. Se conservan los contenedores estructurales transparentes que
+ya existen sobre el canvas neutro, por ejemplo el listado independiente de sedes.
+No se añaden transparencias decorativas detrás de datos.
+
+14. ESTADOS Y BADGES
+
+Badge incorpora variantes compatibles: success, warning, info, muted, vacation y
+retired. Sus variantes anteriores permanecen disponibles sin cambios.
+AdministrativeStatusBadge/Label conservan su catálogo de etiquetas y condiciones;
+administrativeStatusVariant reutiliza ese catálogo en el detalle compacto.
+
+Activa/Activo: verde; inactiva/inactivo: gris; bloqueada: rojo; pendiente e invitación:
+ámbar; vacaciones: azul; permiso: ámbar; retirado: rojo atenuado. Se mantiene la
+independencia entre el estado de cuenta y el profesional.
+
+Se preservan los colores semánticos existentes de pacientes, tratamientos,
+inventario, cartera y mensajes que ya eran correctos. Los contadores, etiquetas
+informativas y estados de solo lectura conservan su función visual propia.
+Cada estado mantiene su texto y no depende exclusivamente del color.
+
+15. RESPONSIVE
+
+Resoluciones: 320, 360, 390, 430, 768, 1024, 1280, 1440 y 1920 px; ambos temas.
+No se necesitaron cambios de distribución responsive. Los fondos decorativos se
+adaptan mediante las mismas reglas existentes, sin modificar anchos de formularios,
+logos, modales o tablas. No se detectó overflow horizontal global en las matrices.
+
+16. PRUEBAS REALIZADAS
+
+- npm run build: TypeScript (tsc -b) y build de Vite correctos.
+- npm run lint: correcto, usando el oxlint configurado en el proyecto. No existe
+  un comando ESLint independiente. Persisten cuatro advertencias anteriores:
+  escape innecesario en api-problem y exports de Fast Refresh en Button/Badge/Tabs.
+- npm run test:unit: 88 aprobadas, 0 fallidas.
+- Regresión de autenticación en Chrome: 126 comparaciones de geometría/estilos,
+  texto, logos, formularios y controles; sin diferencias en el contenido protegido.
+- Autenticación funcional: 4 grupos aprobados (validaciones y foco, recuperación,
+  restablecimiento, visibilidad de contraseña, valores conservados, tema y formatos
+  de pantalla cortos/horizontales), con respuestas de API simuladas.
+- Identidad y configuración inicial: 7 grupos aprobados, incluyendo logo y avatar
+  en ambos temas y las nueve anchuras, identidad institucional y flujo de activación.
+- Componentes compartidos: 4 grupos aprobados. Se midió contraste de texto de los
+  badges semánticos de al menos 4,5:1, se conservaron sus alturas y se comprobaron
+  superficies, valores, teclado, Escape, controles de contraseña y modales.
+- Navegación de la demostración existente: 720 combinaciones (40 vistas por nueve
+  anchuras y dos temas). Se conservaron textos, posiciones, Header y Sidebar.
+  En los módulos restringidos por esa demostración se verificó su aviso existente;
+  sus interfaces se comprobaron además con la siguiente matriz de API.
+- Frontend con respuestas de API simuladas en Chrome: 756 combinaciones (42 vistas
+  por nueve anchuras y dos temas), sin cambios de geometría, textos, Header o Sidebar;
+  0 errores de ejecución, 0 recursos de marca faltantes, 0 overflow horizontal global.
+  Los canvas internos permanecen neutros, sin AuthBackground. Los primarios
+  habilitados mantienen exactamente el color correspondiente a su tema.
+- Recorrido adicional de secciones clínicas, archivo y carga, calendario en sus
+  tres vistas y selector de fecha, formularios de edición, cambio de contraseña y
+  elección de clínica: 5 grupos aprobados, con 342 comprobaciones responsive.
+  Sin escrituras clínicas, datos descartados ni cambios en la vista al alternar tema.
+- Revisión visual de capturas de ambos temas y de móvil/escritorio.
+- git diff --check: correcto.
+- Comparación SHA-256 contra los 923 archivos versionados de la base: solo cambian
+  los 18 archivos de frontend enumerados; ningún archivo de las áreas protegidas.
+
+Los scripts, credenciales sintéticas y respuestas de estas pruebas de navegador
+son temporales y no se incorporaron a src, a los contratos ni a la aplicación.
+Evidencia local: %TEMP%\valo-global-qa, valo-global-api-qa,
+valo-global-supplement-qa, valo-auth-background-qa y valo-reference-extra-qa.
+
+17. RESULTADO DEL BUILD
+
+TypeScript y Vite terminaron con código 0. Se conserva el aviso existente sobre
+chunks mayores de 500 kB; no es un error de compilación. No se cambiaron librerías,
+versiones, dependencias, división de paquetes ni configuración de Vite.
+
+18. PENDIENTES Y LÍMITES
+
+No se detectaron regresiones introducidas por esta homologación en las pruebas
+realizadas. Las advertencias de lint y tamaño de chunks indicadas siguen pendientes.
+
+Las verificaciones del navegador utilizan datos de demostración y respuestas
+simuladas sobre los componentes reales. No certifican la integración de extremo
+a extremo con un servidor o PostgreSQL real. No se ejecutó el runner de API E2E
+que prepara backend y base de datos; esta tarea se limitó al frontend.
+No se enviaron mensajes, correos ni archivos clínicos a servicios reales.
+
+CONFIRMACIÓN DEL ALCANCE PROTEGIDO
+
+Backend, base de datos, endpoints y adaptadores de API: intactos.
+AppLayout, Sidebar y Header global: intactos.
+Rutas, permisos, navegación, gestión y persistencia del tema: intactos.
+Formularios: mismos campos, datos, validaciones, posiciones y dimensiones.
+Logo VALO: mismos recursos oficiales, proporciones, degradados y ubicaciones.
+Logos institucionales y avatares: sin cambios.
+Odontograma y periodontograma: implementación, librería, versión, integración,
+estilos internos, cálculos, SVG, FDI y áreas de selección sin modificaciones.
+No se realizaron commits ni pushes.

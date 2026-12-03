@@ -73,7 +73,7 @@ export function DataConsentTab({ patientId }: { patientId: string }) {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           Consentimiento de datos
-          <Badge variant={status === "aceptado" ? "secondary" : "outline"}>{dataConsentStatusLabels[status]}</Badge>
+          <Badge variant={status === "aceptado" ? "success" : status === "rechazado" ? "destructive" : "warning"}>{dataConsentStatusLabels[status]}</Badge>
         </CardTitle>
         <CardDescription>
           Autorización del paciente para almacenar y tratar sus datos personales y clínicos. Se registra una vez y se

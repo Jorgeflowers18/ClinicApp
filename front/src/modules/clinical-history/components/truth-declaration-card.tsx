@@ -32,7 +32,7 @@ export function TruthDeclarationCard() {
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           Declaración de veracidad del paciente
-          <Badge variant={accepted ? "secondary" : "outline"}>{accepted ? "Aceptada" : "Pendiente"}</Badge>
+          <Badge variant={accepted ? "success" : "warning"}>{accepted ? "Aceptada" : "Pendiente"}</Badge>
         </CardTitle>
         <CardDescription>Se registra una vez y se guarda con «Guardar cambios».</CardDescription>
       </CardHeader>

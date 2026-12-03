@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { CalendarDays, ChartNoAxesCombined, CircleAlert, FolderClosed, Info, LockKeyhole, ShieldCheck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -6,6 +7,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { HeaderThemeSwitch } from "@/app/layout/header-theme-switch"
 import { usePublicInstitution } from "@/modules/institution/hooks/use-institution-profile"
+import { institutionKeys } from "@/modules/institution/api/institution.queries"
 import { BrandLogo } from "@/shared/components/brand-logo"
 import { productBrand } from "@/shared/lib/product-brand"
 import { AuthBackground } from "./auth-background"
@@ -20,6 +22,11 @@ export function AuthLayout({ title, description, children, wide = false, split =
   split?: boolean
 }) {
   const institution = usePublicInstitution()
+  const client = useQueryClient()
+  // The public hook has a legacy placeholder; only confirmed data is institutional identity.
+  const institutionConfirmed = client.getQueriesData({ queryKey: institutionKeys.public })
+    .some(([, saved]) => saved === institution)
+  const institutionName = institutionConfirmed ? institution.name.trim() : ""
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -32,20 +39,22 @@ export function AuthLayout({ title, description, children, wide = false, split =
 
   const AccessIcon = split ? ShieldCheck : LockKeyhole
   const footer = <p className="auth-footer"><AccessIcon size={split ? 16 : 14} aria-hidden="true" />Acceso para personal autorizado</p>
-  const institutionIdentity = institution.name.trim() && <p className="auth-institution" data-auth-institution>
-    {institution.logoImage && <img src={institution.logoImage} alt="Logo de la clínica" width={28} height={28} />}
-    <span>Clínica: <strong>{institution.name}</strong></span>
+  const institutionIdentity = institutionConfirmed && !institutionName ? null : <p className="auth-institution" data-auth-institution={institutionName ? "" : undefined} aria-hidden={!institutionName || undefined}>
+    {institutionName && <>
+      {institution.logoImage && <img src={institution.logoImage} alt="Logo de la clínica" width={28} height={28} />}
+      <span>Clínica: <strong>{institutionName}</strong></span>
+    </>}
   </p>
 
   return (
     <div className="auth-shell" data-auth-width={wide ? "wide" : "normal"} data-auth-layout={split ? "split" : "centered"}>
-      {!split && <AuthBackground />}
+      <AuthBackground />
       <div className="auth-toolbar">
         <HeaderThemeSwitch />
       </div>
 
       <main className="auth-main" aria-labelledby="auth-title">
-        {split && <><AuthBackground /><AuthProductPresentation /></>}
+        {split && <AuthProductPresentation />}
         <section className="auth-access" aria-labelledby="auth-title">
           <header className="auth-brand">
             <BrandLogo variant="horizontal" />

@@ -30,13 +30,13 @@ export function RecordHeader({ patient, record, onBack, onRegisterEncounter }: R
           actions={
             <div className="flex flex-wrap items-center gap-2">
               {record.dataConsent.status === "pendiente" && (
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="warning" className="text-xs">
                   <ShieldAlert />
                   Consentimiento de datos pendiente
                 </Badge>
               )}
               {!record.truthDeclaration.accepted && (
-                <Badge variant="outline" className="text-xs">
+                <Badge variant="warning" className="text-xs">
                   <FileWarning />
                   Declaración de veracidad pendiente
                 </Badge>

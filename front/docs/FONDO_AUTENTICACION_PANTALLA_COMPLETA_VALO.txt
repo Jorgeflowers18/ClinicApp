@@ -1,0 +1,71 @@
+VALO — FONDO DE AUTENTICACIÓN A PANTALLA COMPLETA
+2 de diciembre de 2026
+
+Resultado
+
+El login muestra el fondo decorativo de borde a borde. Se conserva la composición
+de identidad y beneficios a la izquierda y formulario a la derecha en escritorio.
+Las pantallas con formulario centrado mantienen su distribución.
+
+Cambios de esta tarea (rutas relativas a front/)
+
+1. src/modules/auth/components/auth-layout.tsx
+   AuthBackground se monta una sola vez como hijo directo de AuthLayout, separado
+   de auth-main. El contenido continúa usando su mismo ancho máximo.
+
+2. src/modules/auth/components/auth-background.css
+   La capa decorativa es fija al viewport, ocupa todo su ancho y alto y conserva
+   pointer-events: none. Se muestra también en móvil. Se reutilizan el SVG y los
+   tokens existentes, con sus curvas y colores originales.
+   En los flujos de acceso que ya se abren dentro de AppLayout, un recorte aplicado
+   exclusivamente al canvas que contiene AuthLayout mantiene visible la navegación.
+   La decoración sigue cubriendo el área completa disponible, incluido el padding,
+   y permanece fija al desplazarse. Los módulos internos no reciben esta regla.
+
+3. src/modules/auth/auth.css
+   AuthLayout aísla sus capas y limita únicamente el overflow horizontal.
+   Se retiran el fondo, radio, borde visible y sombra del contenedor exterior del
+   login. Se conserva el espacio de su borde mediante un borde transparente para
+   mantener exactamente las medidas y posiciones del contenido.
+   La tarjeta individual del formulario conserva sus estilos y dimensiones.
+
+4. docs/FONDO_AUTENTICACION_PANTALLA_COMPLETA_VALO.txt
+   Este informe.
+
+Validación
+
+- Comparación antes/después en Chrome de siete estados: login, recuperación,
+  restablecimiento válido, enlace sin token, solicitud de acceso, activación y
+  cambio inicial de contraseña.
+- 126 combinaciones: nueve anchos (320, 360, 390, 430, 768, 1024, 1280, 1440 y
+  1920 px) y ambos temas. Logos, formularios, campos, botones, textos y posiciones
+  conservados. Fondo único, no interactivo y con medidas del viewport.
+- Revisión visual de capturas de escritorio y móvil, en claro y oscuro.
+- Cuatro grupos funcionales aprobados: validación/foco de recuperación, cambio de
+  contraseña y visibilidad, conservación de valores al alternar tema y acceso a
+  botones en pantallas cortas y horizontales.
+- Verificación adicional del cambio de contraseña dentro de la sesión en móvil
+  y escritorio: navegación visible, desplazamiento vertical disponible y fondo
+  fijo que continúa cubriendo el viewport al desplazarse, en ambos temas.
+- 24 comparaciones de pantallas internas: Pacientes, Historial clínico, Inventario,
+  Finanzas, Reportes y Usuarios/profesionales, en móvil y escritorio y ambos temas.
+  Sin diferencias de geometría, textos, Header o Sidebar; sin fondos decorativos
+  de autenticación ni overflow horizontal global.
+- TypeScript y build de Vite: correctos.
+- Lint configurado (oxlint): sin errores, con cuatro advertencias preexistentes.
+- Pruebas unitarias disponibles: 88 correctas, 0 fallidas.
+- git diff --check: correcto.
+
+Se mantiene el aviso existente de Vite sobre chunks mayores de 500 kB.
+Las pruebas de navegador utilizaron respuestas de API simuladas y la demostración
+existente; no certifican una integración de extremo a extremo con un servidor real.
+Los scripts y los datos sintéticos permanecen en archivos temporales fuera del repo.
+
+Alcance conservado
+
+Se preservan los cambios de homologación anteriores. Esta tarea solo modifica los
+tres archivos de autenticación indicados y añade este informe. Logos, activos de
+marca, controles, validaciones, rutas, permisos, persistencia del tema, módulos
+internos, Header, Sidebar, odontograma, periodontograma, backend, endpoints y base
+de datos permanecen sin modificaciones adicionales. No se instalaron dependencias.
+No se realizaron commits ni pushes.

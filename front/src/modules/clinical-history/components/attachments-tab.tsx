@@ -89,7 +89,7 @@ function ExamRequestsCard({ patientId, onOpenEncounter }: { patientId: string; o
                       {result && ` · ${result.name}`}
                     </p>
                   </div>
-                  <Badge variant={request.status === "recibido" ? "secondary" : "outline"}>
+                  <Badge variant={request.status === "recibido" ? "success" : "warning"}>
                     {examRequestStatusLabels[request.status]}
                   </Badge>
                   {request.encounterId && (

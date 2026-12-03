@@ -63,7 +63,7 @@ export function NotificationTemplateEditor() {
                 <Badge variant="outline">{channelName(template.channel)}</Badge>
                 {!template.editable && <Badge variant="secondary"><Lock aria-hidden="true" />Solo lectura</Badge>}
                 {template.provider && <Badge variant={providerStatusVariant(template.provider.status)}>{providerStatusLabels[template.provider.status]}</Badge>}
-                {!template.active && (!template.provider || template.provider.status === "aprobada") && <Badge variant="destructive">Inactiva</Badge>}
+                {!template.active && (!template.provider || template.provider.status === "aprobada") && <Badge variant="muted">Inactiva</Badge>}
               </span>
             </Button>
           </li>)}</ul>

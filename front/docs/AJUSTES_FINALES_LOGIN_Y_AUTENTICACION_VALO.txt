@@ -1,0 +1,128 @@
+VALO — AJUSTES FINALES DEL LOGIN Y AUTENTICACIÓN
+2 de diciembre de 2026
+
+1. ARCHIVOS MODIFICADOS EN ESTA TAREA
+
+  src/modules/auth/auth.css
+  src/modules/auth/components/auth-layout.tsx
+  docs/AJUSTES_FINALES_LOGIN_Y_AUTENTICACION_VALO.txt (este informe)
+
+Rutas relativas a front/. Se preservan los cambios locales anteriores.
+
+2. LEGIBILIDAD
+
+La presentación del login incorpora una atenuación radial translúcida localizada,
+con bordes completamente difuminados. Reduce la intensidad de la decoración detrás
+del título y de los beneficios, sin añadir una tarjeta, marco o superficie opaca.
+Su intensidad se adapta al tema mediante los tokens de fondo existentes.
+
+Los tres beneficios conservan sus textos e iconos. Sus líneas se equilibran con
+text-wrap: balance; mantienen alineación, tamaño y separación existentes.
+
+El enlace de demostración y la identificación institucional pasan de 11 a 12 px,
+reutilizando el tamaño de leyenda compartido. Los demás textos y títulos conservan
+sus tamaños. Los controles mantienen su alto, ancho y distribución.
+
+Las comparaciones de geometría emplean una tolerancia inferior a 1 px para el
+recalculo subpíxel de esas leyendas. El logo, la tarjeta, los campos y los botones
+conservan su composición visual; la anchura del formulario permanece igual.
+
+3. DEMOSTRACIÓN E IDENTIDAD INSTITUCIONAL
+
+Se comprobó que «Explorar funciones SaaS en demostración» es un enlace funcional:
+abre /login?demo=1 y utiliza el adaptador local existente. Se conservaron el enlace,
+la activación explícita de ese modo y sus avisos. Se comprobó también en producción
+que el acceso de demostración funciona sin enviar esas credenciales a la API real.
+No se inventó una opción ni se eliminó la funcionalidad de demostración.
+
+El nombre «ClinicApp Odontología» se originaba en el fallback legado del hook
+institucional mientras no había datos confirmados. AuthLayout ahora muestra
+identidad institucional solamente si el dato devuelto por ese hook pertenece a
+su consulta pública confirmada en la caché existente. Se reutiliza la misma fuente,
+sin nuevas peticiones, endpoints ni cambios en Perfil institucional.
+
+Durante la carga o ante un fallo no se muestra el nombre ficticio. Se reserva
+únicamente la línea auxiliar existente para evitar saltos al llegar el nombre real.
+Un nombre confirmado vacío permanece oculto. Los nombres confirmados se conservan,
+incluso si una clínica real utiliza el mismo nombre del antiguo valor por defecto:
+no se aplica una lista de nombres prohibidos ni se sustituye ninguna clínica por VALO.
+
+4. ICONO FLOTANTE
+
+Pertenece a ReactQueryDevtools de @tanstack/react-query-devtools. Su montaje está
+en src/app/providers.tsx y ya estaba condicionado a import.meta.env.DEV.
+Se conserva en desarrollo y se verificó en un build servido con Vite preview
+que no se monta ni aparece en producción. Providers no requirió cambios.
+No se modificaron extensiones ni widgets externos.
+
+5. PANTALLAS DE AUTENTICACIÓN REVISADAS
+
+Login; recuperación; restablecimiento con token y sin token; solicitar acceso;
+activación; cambio inicial obligatorio de contraseña. También se ejercitaron los
+enlaces reales, la ayuda de Recordarme, su selección y el botón Eye/EyeOff.
+
+Todas continúan usando AuthBackground a pantalla completa. Se conserva el centrado
+de los formularios correspondientes y el diseño de dos columnas del login en
+escritorio. No reaparece el contenedor exterior gigante.
+
+6. MODO CLARO
+
+Fondo, curvas y degradados originales conservados. La atenuación localizada utiliza
+el fondo claro existente. Botón principal violeta y texto oscuro de presentación.
+Se revisaron capturas de escritorio y móvil.
+
+7. MODO OSCURO
+
+Fondo Midnight Precision, curvas y colores originales conservados. La atenuación
+suaviza la línea luminosa junto al texto. El primario permanece #E4F222 con texto
+oscuro. El logo conserva sus recursos oficiales y su degradado original.
+Se revisaron capturas de escritorio y móvil.
+
+8. PRUEBAS
+
+- 126 combinaciones de autenticación: siete estados, ambos temas y nueve anchuras
+  (320, 360, 390, 430, 768, 1024, 1280, 1440 y 1920 px). Sin overflow horizontal,
+  errores de ejecución ni recursos de marca faltantes. Contenido protegido y
+  geometría comprobados frente a la captura anterior a estos ajustes.
+- Siete grupos específicos aprobados: identidad durante carga/fallo; nombre vacío
+  y confirmado; Eye/EyeOff dentro del campo en los nueve anchos y ambos temas;
+  ayuda de Recordarme y enlaces; demostración funcional; envío de rememberMe con
+  ambos valores en el contrato real de login; identificación del icono de desarrollo.
+- Cuatro grupos funcionales aprobados: recuperación, validación y foco, cambio de
+  contraseña, conservación de valores al alternar tema y controles accesibles en
+  pantallas cortas y horizontales.
+- Dos grupos sobre el build de producción aprobados: ausencia de Devtools,
+  identidad confirmada, fondo completo y leyendas de 12 px en ambos temas; entrada
+  de demostración funcional mediante su adaptador local.
+- 24 comparaciones de módulos internos (Pacientes, Historial clínico, Inventario,
+  Finanzas, Reportes y Usuarios/profesionales, en móvil/escritorio y ambos temas):
+  sin diferencias de geometría, textos, Header o Sidebar ni decoraciones de acceso.
+- TypeScript (tsc -b): correcto.
+- Lint configurado (oxlint): sin errores, con cuatro advertencias preexistentes.
+  El proyecto no tiene un comando ESLint independiente.
+- Pruebas unitarias disponibles: 88 correctas, 0 fallidas.
+- git diff --check: correcto.
+
+Las pruebas del navegador interceptaron las respuestas de la API y utilizaron datos
+sintéticos o la demostración existente. No se enviaron correos ni se modificaron
+datos reales. Los scripts y sus datos permanecen en archivos temporales, fuera
+del código del producto.
+
+9. BUILD
+
+npm run build finalizó con código 0. Se conserva el aviso existente sobre chunks
+mayores de 500 kB. No se instalaron dependencias ni se modificó la configuración.
+
+10. PENDIENTES Y ALCANCE
+
+Sin regresiones detectadas en las comprobaciones realizadas. Permanecen las cuatro
+advertencias anteriores de lint (escape innecesario en api-problem y exports de
+Fast Refresh en Button, Badge y Tabs), y el aviso de tamaño de chunks de Vite.
+Estas pruebas no certifican la integración de extremo a extremo con un backend real.
+
+La comparación de archivos con el estado previo de esta tarea confirma cambios
+solo en los dos archivos de autenticación enumerados, además de este informe.
+Los SVG y PNG de la marca, AuthBackground, módulos internos, Perfil institucional,
+Sidebar, Header, gestión del tema, rutas, validaciones, permisos, odontograma,
+periodontograma, backend, endpoints y base de datos permanecen intactos respecto
+al inicio de esta tarea. No se realizaron commits ni pushes.

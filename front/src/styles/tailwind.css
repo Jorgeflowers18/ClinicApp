@@ -21,6 +21,16 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-success: var(--success);
+    --color-success-surface: var(--success-surface);
+    --color-warning: var(--warning);
+    --color-warning-surface: var(--warning-surface);
+    --color-info: var(--info);
+    --color-info-surface: var(--info-surface);
+    --color-status-vacation: var(--status-vacation);
+    --color-status-vacation-surface: var(--status-vacation-surface);
+    --color-status-retired: var(--status-retired);
+    --color-status-retired-surface: var(--status-retired-surface);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);

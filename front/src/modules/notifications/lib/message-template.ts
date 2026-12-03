@@ -157,6 +157,9 @@ export const whatsAppPlaceholderCount = (body: string) => new Set([...body.match
 export const whatsAppTextWithVariables = (body: string, tokens: string[]) =>
   body.replace(whatsAppPlaceholder, (match, position: string) => tokens[Number(position) - 1] || match)
 
-/** La insignia del estado en Meta: aprobada en gris, rechazada, pausada o que no coincide en rojo, el resto con borde. */
+/** Presentation only: approved, waiting, inactive and failed use the shared semantic badges. */
 export const providerStatusVariant = (status: ProviderTemplateStatus) =>
-  status === "aprobada" ? "secondary" as const : status === "rechazada" || status === "pausada" || status === "no_coincide" ? "destructive" as const : "outline" as const
+  status === "aprobada" ? "success" as const
+    : status === "pendiente" || status === "pausada" ? "warning" as const
+    : status === "rechazada" || status === "no_coincide" ? "destructive" as const
+    : "muted" as const

@@ -12,6 +12,12 @@ const badgeVariants = cva(
         default: "border-border bg-accent text-accent-foreground [a]:hover:bg-secondary",
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
+        success: "border-success/25 bg-success-surface text-success",
+        warning: "border-warning/25 bg-warning-surface text-warning",
+        info: "border-info/25 bg-info-surface text-info",
+        muted: "border-border bg-muted text-muted-foreground",
+        vacation: "border-status-vacation/25 bg-status-vacation-surface text-status-vacation",
+        retired: "border-status-retired/25 bg-status-retired-surface text-status-retired",
         destructive:
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
         outline:

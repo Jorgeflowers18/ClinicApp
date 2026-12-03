@@ -1,0 +1,8 @@
+/* Viewport layer only: content widths and scrolling never constrain the decoration. */
+.auth-backdrop { display: block; position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: hidden; pointer-events: none; background: var(--auth-scene-background); }
+/* Embedded access flows fill their canvas, including its padding, without covering app navigation. */
+.clinic-app-canvas:has(.auth-shell) { clip-path: inset(0); }
+.auth-backdrop-glow { display: none; }
+.auth-backdrop-edge { stroke-width: 1; opacity: .18; }
+.dark .auth-backdrop-edge { stroke-width: 1.4; opacity: .9; }
+.dark .auth-backdrop-glow { display: block; stroke-width: 6; opacity: .6; filter: blur(7px); }
