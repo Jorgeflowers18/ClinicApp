@@ -29,7 +29,7 @@ Cómo se empaqueta y se despliega el backend en el VPS, y qué hacer cuando algo
 |---|---|---|---|
 | `db` | siempre | PostgreSQL 17 (`clinicapp-db`). Volumen `clinicapp-pgdata`. | `127.0.0.1:${POSTGRES_PORT}` (5433) |
 | `migrate` | `api` | Corre `efbundle` y termina. Espera a que `db` esté sana. | — |
-| `api` | `api` | La API. Arranca solo si `migrate` terminó bien. Volumen `clinicapp-attachments` en `/app/data/attachments`. | `127.0.0.1:${API_PORT}` (5000) → 8080 |
+| `api` | `api` | La API. Arranca solo si `migrate` terminó bien. Volúmenes `clinicapp-attachments` en `/app/data/attachments` y `clinicapp-keys` en `/app/data/keys` (las llaves del cifrado). | `127.0.0.1:${API_PORT}` (5000) → 8080 |
 
 - **Desarrollo:** sin `COMPOSE_PROFILES`, `docker compose up -d` levanta solo `db`, y la API se corre con `dotnet run`.
 - **Servidor:** `COMPOSE_PROFILES=api` en el `.env` hace que levante los tres servicios.
@@ -155,7 +155,7 @@ docker stats --no-stream                            # memoria y CPU
 docker exec -it clinicapp-db psql -U clinicapp -d clinicapp    # consola SQL
 ```
 
-Respaldos y restauración de la base y de los adjuntos: [`proceso-despliegue-prod.md`](./proceso-despliegue-prod.md) § 8.
+Respaldos y restauración de la base, los adjuntos y las llaves del cifrado: [`proceso-despliegue-prod.md`](./proceso-despliegue-prod.md) § 8.
 
 ## 8. Problemas comunes
 
@@ -176,4 +176,4 @@ Respaldos y restauración de la base y de los adjuntos: [`proceso-despliegue-pro
 - `back/.env` con `chmod 600` y nunca en el repositorio, igual que `back/.dockerignore` lo deja fuera de la imagen.
 - La API corre sin privilegios (usuario `app`), y la base y la API solo escuchan en `127.0.0.1`.
 - **Si cambia `AUTH_SIGNING_KEY`, se cierran todas las sesiones.** Sirve para expulsar a todos si se filtró la clave.
-- **Respaldos:** la base y los adjuntos tienen datos de salud. Los respaldos deben copiarse fuera del Droplet y probarse restaurando al menos una vez.
+- **Respaldos:** la base y los adjuntos tienen datos de salud, y las llaves descifran los secretos de la mensajería. Los respaldos deben copiarse fuera del Droplet y probarse restaurando al menos una vez.

@@ -24,8 +24,8 @@ Este documento describe cómo está construido el frontend (`front/`) del sistem
 ```
 ClinicApp/
   front/            # Esta aplicación (Vite + React)
-  back/             # Reservado para la API .NET (ver back/README.md)
-  documentacion/     # Este documento y futura documentación del proyecto
+  back/             # API .NET 10 + PostgreSQL (ver back/README.md y back/docs/)
+  documentacion/     # Este documento, decisiones del backend y guías de despliegue
 ```
 
 Dentro de `front/src/`:
@@ -40,13 +40,16 @@ src/
     routes.tsx               # Árbol de rutas completo
 
   modules/                # Un directorio por dominio de negocio
-    auth/
+    auth/                 # sesión, usuarios, roles de acceso y módulos
     patients/
     appointments/
     clinical-history/
     treatments/
     inventory/
-    notifications/
+    notifications/        # alertas del día, historial y plantillas de mensajes
+    finance/
+    institution/          # perfil de cada clínica, sus sedes y el selector de sede
+    saas/                 # personal, accesos, roles y solicitudes de acceso
     reports/
 
   shared/                 # Código reutilizable entre módulos (no específico de un dominio)
@@ -84,15 +87,17 @@ Esta estructura es intencionalmente repetitiva entre módulos: se prioriza que c
 
 | Módulo | Contenido |
 |---|---|
-| `auth` | Login, store de sesión (Zustand), rutas protegidas por autenticación y por rol, y la gestión de usuarios (pestaña Usuarios de `/administracion`, solo admin) |
+| `auth` | Login (con elección de clínica si la persona trabaja en varias), store de sesión (Zustand), rutas protegidas por los **módulos** de la sesión (`useHasModule`), y la gestión de usuarios (`/administracion` y "Gestionar acceso" en `/accesos`). Ver [Autenticación y autorización](#autenticación-y-autorización) |
 | `patients` | CRUD completo: listado con búsqueda/paginación, formulario, detalle con tabs (citas, tratamientos, historial), baja lógica y reactivación. Ver [Pacientes](#pacientes) |
 | `appointments` | Calendario visual (mes/semana/día) con `react-big-calendar`, crear/editar/reprogramar cita, cambio de estado (incluye no-show), validación de disponibilidad de profesional y consultorio, bloqueos puntuales de horario, filtro por profesional |
 | `treatments` | Catálogo de tratamientos, consumo de insumos por tratamiento (relación con inventario), tratamientos realizados a pacientes (se registran desde la atención de la historia clínica; el detalle muestra "Pacientes que recibieron este tratamiento") |
-| `clinical-history` | Historia clínica odontológica única por paciente: historia editable con guardado confirmado (odontograma y periodontograma, tratamientos propuestos del catálogo, consentimiento de datos, fotos y documentos) más atenciones inmutables, indicadores periodontales y exportación. Lista global de atenciones en `/historial-clinico` e historia del paciente en `/historial-clinico/paciente/:patientId`. Acceso restringido a roles `admin` y `medico`. Ver [Historia clínica odontológica](#historia-clínica-odontológica) |
+| `clinical-history` | Historia clínica odontológica única por paciente: historia editable con guardado confirmado (odontograma y periodontograma, tratamientos propuestos del catálogo, consentimiento de datos, fotos y documentos) más atenciones inmutables, indicadores periodontales y exportación. Lista global de atenciones en `/historial-clinico` e historia del paciente en `/historial-clinico/paciente/:patientId`. Con el módulo `historia_clinica`; sin `historias_todas` (el Personal médico), solo la de sus pacientes y, de los demás, el aviso `HistoryAccessNotice`. Ver [Historia clínica odontológica](#historia-clínica-odontológica) |
 | `inventory` | CRUD de insumos (consumibles/instrumental), control de vencimientos por lote (FEFO), compras/órdenes de compra, ciclos de esterilización, reporte de stock crítico, historial de movimientos con ajuste de stock |
-| `notifications` | Registro (`NotificationLog`) de notificaciones enviadas a pacientes (recordatorio/confirmación/cancelación de cita, por email o SMS). Página `/notificaciones` con editor de la plantilla predeterminada (`NotificationTemplate`, con variables insertables) y reporte del historial con filtro por nombre/identificación del paciente y rango de fechas. Consumido también desde `appointments` para mostrar si el cliente ya fue notificado de una cita puntual. Sin CRUD propio de logs: las notificaciones individuales las genera el backend, el frontend solo lee el historial y edita la plantilla |
-| `institution` | Perfil de la clínica (nombre, subtítulo, datos legales y de contacto, logo) y sus sedes. Página `/perfil-institucion` (solo `admin`); la marca se ve en la barra lateral y en el inicio de sesión. Ver [Perfil institucional](#perfil-institucional) |
-| `reports` | Reportería derivada (sin datos propios ni CRUD): KPIs de agenda, productividad por profesional, tratamientos e inventario, con selector de periodo global y exportación CSV en navegador. Página `/reportes` (solo `admin`). El dashboard `/` consume los mismos hooks, así portada y reportes nunca se contradicen |
+| `notifications` | Servicio de mensajería (correo y WhatsApp): historial de los avisos a pacientes con reintento, plantillas por tipo y canal, estado del servicio y prueba, y el centro de alertas del día. Página `/notificaciones` (módulo `mensajeria`). Consumido también desde `appointments` para mostrar si el paciente ya fue notificado de una cita. Los mensajes los crea el servidor. Ver [Notificaciones a pacientes](#notificaciones-a-pacientes) |
+| `finance` | Cartera, resumen por paciente y por tratamiento, y registro y anulación de pagos (etapa A: sin cuotas, seguros ni factura). Ver [Finanzas](#finanzas) |
+| `saas` | Personal y accesos: directorio de "Usuarios y profesionales" (`/accesos`), "Editar perfil" con el alcance de la ficha, roles de acceso (`/accesos/roles`), solicitudes de acceso (`/accesos/solicitudes`), catálogos de tipos y especialidades, y vacaciones y permisos |
+| `institution` | Perfil de la clínica de la sesión (nombre, subtítulo, datos legales y de contacto, logo) y sus sedes. Página `/perfil-institucion` (módulo `perfil_institucional`); la marca se ve en la barra lateral y en el inicio de sesión. `BranchSelect` y `useMyBranches` dan las sedes de la sesión (`GET /branches/mine`). Ver [Perfil institucional](#perfil-institucional) |
+| `reports` | Reportería derivada (sin datos propios ni CRUD): KPIs de agenda, productividad por profesional, tratamientos e inventario, con selector de periodo global y exportación CSV en navegador. Página `/reportes` (módulo `reportes`). El dashboard `/` (módulo `panel`) consume los mismos hooks, así portada y reportes nunca se contradicen |
 
 ### Pacientes
 
@@ -109,9 +114,9 @@ Conectado a la API con el plan 3 (2026-11-21). Recurso con el estándar: `patien
 
 Conectado a la API con el plan 2 (2026-11-21). Recurso con el estándar: `institution.contract.ts`, `.http.ts`, `.api.ts` y `.queries.ts`.
 
-- **Lectura:** `GET /institution/profile` (los tres roles, con sesión) con React Query (`institutionKeys.profile`, 5 min de `staleTime`). `useInstitutionProfile()` conserva su forma (`hooks/use-institution-profile.ts` reexporta desde `institution.queries.ts`) y devuelve los valores por defecto mientras llega; como `placeholderData` usa la marca ya leída en el login.
+- **Lectura:** `GET /institution/profile` (cualquier sesión: el perfil de su clínica) con React Query (`institutionKeys.profile`, 5 min de `staleTime`). `useInstitutionProfile()` conserva su forma (`hooks/use-institution-profile.ts` reexporta desde `institution.queries.ts`) y devuelve los valores por defecto mientras llega; como `placeholderData` usa la marca ya leída en el login.
 - **Sin sesión:** el login, recuperar contraseña y solicitar acceso usan `usePublicInstitution()` → `GET /institution/public` (`{ name, subtitle, logoText, logoImage }`).
-- **Mensajería:** `useSavedInstitutionName()` y `fetchSavedInstitutionName()` (fuera de React, en `prepare-appointment-message.ts`) leen el `name` del perfil.
+- **Mensajería:** `useSavedInstitutionName()` y `fetchSavedInstitutionName()` (fuera de React) leen el `name` del perfil, por ejemplo para la vista previa de los mensajes.
 - **Guardar:** `useSaveInstitutionProfile()` → `PUT /institution/profile` con el perfil **completo**, sedes incluidas, porque el `PUT` lo reemplaza todo. Con la respuesta, `setQueryData` del perfil y de la marca pública: la barra lateral cambia sin recargar.
 - **Pantalla:** `institution-profile-page.tsx` espera el perfil (esqueleto mientras llega) y monta el formulario con él. Los errores del `400` van a su campo (`ruc`, `website`, `email`…); los de sedes y logo, al mensaje general. "Cancelar" vuelve al último perfil confirmado.
 - **Sedes:** cada operación (crear, editar, borrar) guarda el perfil confirmado con la lista nueva. Una sede nueva se envía con `id: ""` (`null` en el `PUT`) y el servidor le da su UUID; la lista se reemplaza por la que devuelve. Se muestra `branchLabel(branch)`: el nombre, o el `label` de la API ("Sede N") si no tiene.
@@ -126,16 +131,16 @@ Conectado a la API con el plan 2 (2026-11-21). Recurso con el estándar: `instit
   - **Profesionales y consultorios:** Los formularios (`professional-form-dialog.tsx`, `room-form-dialog.tsx`) usan `ScheduleFormDialog` con la clase `clinic-catalog-dialog` (más angosto) y las mutaciones `useSaveProfessional` / `useSaveRoom`, que refrescan `useProfessionals` / `useRooms`. No se borran: se desactivan. El `PUT /professionals/:id` reemplaza el usuario vinculado, así que `updateProfessional` manda el `userId` que ya tenía; al desactivar, si la respuesta trae `futureAppointments > 0`, un aviso dice "Tiene N citas futuras". Un consultorio activo con el nombre de otro responde `409` con `errors.name`, que queda en el campo.
 
 - **Por rango:** el calendario pide solo los días visibles: `GET /appointments?from&to` y `GET /schedule-blocks?from&to` (`visibleRange` en `appointments-calendar-page.tsx`: el mes con sus semanas completas, la semana de lunes a domingo o el día). La clave de la consulta incluye el rango y `keepPreviousData` evita el parpadeo al navegar. Sin rango se piden **todas**: queda solo para las alertas globales y la vista previa de mensajería, que reemplaza el plan 8.
-- **Hora:** el formulario envía `date`, `startTime` y `endTime` en hora de la clínica y el servidor los convierte a UTC con su zona (`America/Guayaquil`). La respuesta trae `start` y `end` en UTC, y el calendario los muestra en la zona del navegador: un equipo con otra zona vería la agenda corrida.
+- **Hora:** el formulario envía `date`, `startTime` y `endTime` en hora de la clínica y el servidor los convierte a UTC con la zona de la clínica de la sesión (`institutions.time_zone`; por defecto `America/Guayaquil`). La respuesta trae `start` y `end` en UTC, y el calendario los muestra en la zona del navegador: un equipo con otra zona vería la agenda corrida.
 - **Choques y estados:** los valida el servidor (`409` con `errors.startTime` y los mismos 4 mensajes; transiciones de estado con `409` si no se permiten). `appointments.http.ts` no repite esas reglas.
 - **Notificaciones:** al crear o cancelar una cita, el servidor registra la notificación en la misma transacción. El frontend solo refresca el historial (`refreshNotifications` en `appointments.queries.ts`).
 - **Nombre del paciente:** cada cita de la API trae `patientName` (agregado al back en este plan), así el calendario no depende de tener cargados a todos los pacientes.
 - **Activos e inactivos:** `GET /professionals` y `GET /rooms` traen también los inactivos (`active`), para mostrar el nombre en citas antiguas. Los selectores (cita, bloqueo, motivo de la atención y ciclo de esterilización) usan `selectable(lista, valorActual)`: solo los activos, más el ya elegido.
 
-- **Consultorios:** catálogo simple (`Room { id, name }`), mismo patrón que `Professional` (`GET /rooms`, expuesto vía `useRooms()`; se administran en `/administracion`). `Appointment.roomId` es opcional. Si el negocio necesita más datos del consultorio (equipamiento, sede), coordinar con el ítem 10 del backlog (administración institucional/sedes).
+- **Consultorios:** catálogo simple (`Room { id, name }`), mismo patrón que `Professional` (`GET /rooms`, expuesto vía `useRooms()`; se administran en `/administracion`). `Appointment.roomId` es opcional. En la API cada consultorio y cada cita tienen sede (MC-02); el front todavía no la elige: sin `branchId`, el servidor usa la sede principal (los selectores de sede están en `back/backlog.md` § Multi-clínica).
 - **Duración estimada:** al elegir un tratamiento en el formulario de cita, la hora de fin se autocompleta sumando `Treatment.durationMinutes` a la hora de inicio (`appointment-form-dialog.tsx`). Sigue siendo editable manualmente después.
-- **Bloqueos de horario (`ScheduleBlock`):** bloqueos puntuales (sin recurrencia) de un profesional y/o un consultorio, con motivo obligatorio. Viven en los mismos archivos que `Appointment` (`appointment.types.ts`, `appointments.api.ts`, etc.) porque la validación de choques es bidireccional entre citas y bloqueos. Se crean/eliminan desde el botón "Bloquear horario" en `/citas`; se muestran en el calendario con estilo rayado distintivo y no abren el diálogo de detalle de cita al hacer clic (abren una confirmación de eliminación).
-- **Disponibilidad:** `findAppointmentConflict` (en `appointments.api.ts`) valida, al crear/editar una cita, contra otras citas del mismo profesional, otras citas del mismo consultorio, y bloqueos de horario de cualquiera de los dos. `findScheduleBlockConflict` valida en sentido inverso: un bloqueo nuevo no puede crearse sobre una cita ya agendada (pero sí puede superponerse con otro bloqueo).
+- **Bloqueos de horario (`ScheduleBlock`):** bloqueos puntuales (sin recurrencia) de un profesional y/o un consultorio, con motivo obligatorio. Viven en los mismos archivos que `Appointment` (`appointment.types.ts`, `appointments.http.ts`, etc.). Se crean/eliminan desde el botón "Bloquear horario" en `/citas`; se muestran en el calendario con estilo rayado distintivo y no abren el diálogo de detalle de cita al hacer clic (abren una confirmación de eliminación). Con "Mi agenda" (solo lectura) se ven, pero no se crean ni se borran.
+- **Disponibilidad:** la valida el servidor (`AvailabilityService`): una cita no puede chocar con otra del mismo profesional (en toda la clínica) o del mismo consultorio, ni con un bloqueo de cualquiera de los dos; un bloqueo nuevo no puede crearse sobre una cita ya agendada (sí sobre otro bloqueo). El front muestra el `409` en `errors.startTime`.
 - **No-show:** nuevo estado `no_asistio` en `AppointmentStatus`, con su propio botón "Marcar inasistencia" en `AppointmentDetailDialog` y su propia clase CSS en el calendario (distinta de "cancelada": borde punteado en vez de tachado).
 - **Filtro por profesional:** selector en `/citas` (estado local, no query param — a diferencia del filtro `?pacienteId=` que sí se enlaza desde el detalle de paciente) que filtra tanto citas como bloqueos mostrados en el calendario.
 
@@ -163,11 +168,11 @@ Conectadas a la API con el plan 9 (2026-11-21; etapa A: saldos y pagos, sin cuot
 **Conectado a la API con el plan 6 (2026-11-21).** Recurso con el estándar: `inventory.contract.ts`, `.http.ts` y `.api.ts`. Lo que sigue describe la pantalla; el stock, los lotes, el FEFO y la recepción de órdenes los calcula el servidor (`inventory.http.ts` no repite esas reglas). `registerConsumption` salió del contrato: el consumo clínico lo descuenta el servidor al registrar el tratamiento realizado. Los formularios marcan los errores del servidor por campo con `applyServerFieldErrors` (`use-inventory-submit.ts`), incluidas las rutas de lista como `lines[0].itemId`. El mapeo usa `withoutNulls` (`shared/lib/dto.ts`) para los campos opcionales que la API devuelve como `null`.
 
 - **Tipo de insumo:** `InventoryItem.kind` distingue `consumible` de `instrumental` (instrumental esterilizable). El listado de insumos muestra un badge "Instrumental" solo para estos últimos.
-- **Lotes y vencimiento por lote (`StockLot`):** cada entrada de stock (compra o ajuste manual) crea su propio lote con cantidad restante y vencimiento opcional — un insumo puede tener varios lotes con vencimientos distintos. Las salidas se consumen por **FEFO** (primero en vencer, primero en salir): `consumeFefo` en `inventory.api.ts` recorre los lotes del insumo ordenados por vencimiento ascendente (sin vencimiento al final) y genera un `StockMovement` por cada lote tocado. El consumo automático (ver más abajo) **no bloquea si el stock no alcanza** — consume lo disponible y se detiene, a diferencia del movimiento manual de salida que sí valida no superar el stock disponible antes de ejecutarse.
+- **Lotes y vencimiento por lote (`StockLot`):** cada entrada de stock (compra o ajuste manual) crea su propio lote con cantidad restante y vencimiento opcional: un insumo puede tener varios lotes con vencimientos distintos. Las salidas se consumen por **FEFO** (primero en vencer, primero en salir), y lo calcula el servidor (`StockService`): recorre los lotes del insumo **en su sede** y deja un `StockMovement` por cada lote tocado. Una salida manual que supera el stock de la sede responde `409`.
 - **Compras / órdenes de compra (`PurchaseOrder`):** estado pendiente/recibida/cancelada, con líneas de insumo/cantidad/costo/vencimiento esperado. `supplierId` referencia a un `Supplier` del catálogo de proveedores (ver abajo). Al "recibir" una orden se generan automáticamente los lotes y movimientos de entrada de cada línea (`receivePurchaseOrder`), reemplazando el registro manual para compras. Las órdenes son inmutables una vez creadas: al hacer clic en una fila de la pestaña Compras se abre el mismo `PurchaseOrderFormDialog` de "Nueva orden" con la prop `order`, que lo pone en modo solo lectura (campos deshabilitados, sin agregar/quitar líneas, botón "Cerrar") — se reutiliza el formulario en vez de duplicar una vista de detalle.
 - **Proveedores (`Supplier`):** CRUD completo (nombre, contacto, teléfono, correo, dirección, notas/condiciones) en la pestaña "Proveedores" de `/inventario` (`suppliers-tab.tsx` + `supplier-form-dialog.tsx`, mismo diálogo para crear y editar vía prop `supplier`). No se puede eliminar un proveedor con órdenes de compra asociadas (`409` del servidor). Las órdenes de compra eligen el proveedor con un `Select` alimentado por `useSuppliersList()`, eliminando el texto libre anterior. `InventoryItem.supplier` (el proveedor habitual de un insumo) sigue siendo texto libre por ahora: migrarlo a `supplierId` es un pendiente menor del ítem 11.
 - **Esterilización (`SterilizationCycle`):** registro básico de ciclos (instrumentos incluidos, fecha, resultado aprobado/fallido, profesional responsable — reutiliza `Professional` de `appointments` vía `useProfessionals()`, no se creó un concepto de staff nuevo).
-- **Stock crítico:** pestaña de solo lectura en `/inventario` (filtra `stock <= minStock` sobre `useInventoryList`), pensada para que el futuro dashboard (ítem 9 del backlog) la consuma como KPI sin duplicar la lógica.
+- **Stock crítico:** pestaña de solo lectura en `/inventario` (filtra `stock <= minStock` sobre `useInventoryList`). El Inicio muestra el mismo número ("Insumos bajo mínimo") y el centro de alertas avisa por sede.
 - **UI:** `/inventario` se organiza en pestañas (Insumos / Compras / Esterilización / Stock crítico) sobre el mismo `Tabs` ya usado en `patient-detail-page.tsx`; no se agregaron rutas nuevas.
 
 ### Reportes y dashboard
@@ -179,7 +184,7 @@ Conectadas a la API con el plan 9 (2026-11-21; etapa A: saldos y pagos, sin cuot
 - **Ingreso estimado** en tratamientos = suma del costo cobrado (`assignmentPrice`: `price` de la asignación o, en las anteriores, el precio del catálogo) de las asignaciones completadas. Es provisional y está etiquetado así en la UI: no existe módulo de facturación (ítem 8 del backlog).
 - **Recálculo:** los hooks usan `refetchOnMount: "always"` en vez de invalidarse desde las mutaciones de otros módulos — la dependencia queda unidireccional (reports lee, nadie conoce a reports).
 - **CSV:** `shared/lib/csv.ts` (`downloadCsv(filename, rows, columns)`) genera el archivo en el navegador con BOM para que Excel abra acentos; cabeceras en español y orden determinista vía `columns`.
-- **Fuera de alcance (deliberado):** pagos pendientes / salud financiera (ítem 8) y rendimiento por sede (ítem 10) — no se muestran placeholders. Productividad por sesiones de tratamiento tampoco es posible: `TreatmentAssignment` no registra `professionalId`.
+- **Fuera de alcance (deliberado):** pagos pendientes / salud financiera (ítem 8) — no se muestran placeholders. La API ya acepta `?branchId=` en los reportes (MC-02), pero el front todavía no tiene el filtro de sede. Los tratamientos realizados ya guardan el profesional (`…/encounters/register`): falta contar las sesiones por profesional en el reporte de productividad (`back/backlog-desgloce.md`).
 
 ### Notificaciones a pacientes
 
@@ -203,7 +208,8 @@ Conectadas a la API con el plan 9 (2026-11-21; etapa A: saldos y pagos, sin cuot
 
 - **Preferencia por paciente:** `Patient` tiene un campo `notificationsEnabled: boolean`, editable como switch en `modules/patients/pages/patient-form-page.tsx` (crear y editar). El backend debe crear los pacientes con `notificationsEnabled: true` por defecto.
 - **Estado de una cita puntual:** `AppointmentDetailDialog` (`modules/appointments/components/appointment-detail-dialog.tsx`) consulta `useAppointmentNotifications(appointmentId)` del módulo `notifications` para mostrar si el paciente ya fue notificado de esa cita (y cuándo). Es un ejemplo del patrón ya usado en `appointments-calendar-page.tsx` de importar hooks de otro módulo de dominio directamente en vez de duplicar lógica.
-- **Reporte:** `modules/notifications/pages/notifications-report-page.tsx` lista el historial (`GET /messaging/messages`), paginado en el servidor y filtrable por nombre/identificación del paciente, canal, estado, tipo y rango de fechas (`dateFrom`/`dateTo`). Restringido a los roles `admin` y `recepcion` (mismo criterio de acceso que `inventory`, ajustar si el negocio lo requiere distinto).
+- **Reporte:** `modules/notifications/pages/notifications-report-page.tsx` lista el historial (`GET /messaging/messages`), paginado en el servidor y filtrable por nombre/identificación del paciente, canal, estado, tipo y rango de fechas (`dateFrom`/`dateTo`). Con el módulo `mensajeria`.
+- **Mensajería de cada clínica (MC-04):** el estado del servicio, la prueba y la sincronización de plantillas son de la clínica de la sesión. La pantalla para configurar su correo y su WhatsApp está pendiente (`front/docs/planes-implementacion/15-mensajeria-por-clinica.md`).
 - **Plantillas:** `modules/notifications/components/notification-template-editor.tsx` (en la misma página `/notificaciones`) edita las plantillas por tipo y canal (`MessageTemplate`, `GET /messaging/templates` y `PUT /messaging/templates/:id`; ver MSG-02 arriba).
 
 ### Historia clínica odontológica
@@ -295,23 +301,23 @@ Conectada a la API con el plan 1 (2026-11-21). El recurso sigue el estándar de 
 - **Cerrar sesión:** `useLogout` llama a `POST /auth/logout` (borra la cookie). Si falla, la sesión local se cierra igual. `clearSession` también vacía la caché de React Query.
 - **Mi perfil:** `updateUserProfile` es asíncrono y llama a `PUT /auth/me/profile`; el perfil llega en `user.profile` del login y del refresh. La API solo acepta fotos PNG, JPG, WebP o GIF de hasta 400 000 caracteres: `auth.http.ts` pasa la foto por `fitImage(foto, avatarLimits)` (`shared/lib/fit-image.ts`), que la deja igual si cumple o la reduce a 512 px (o 256 px) y la recodifica en WebP. Antes de completar el perfil, guardar solo una foto da el `400` "El nombre completo es obligatorio": primero se guarda el nombre.
 - **Usuario o correo (ADM-01, 2026-11-28):** el campo `email` del formulario de login es el identificador. `auth.http.ts` lo manda como `identifier` a `POST /auth/login` y a `POST /auth/password-recovery`, y la API decide por la `@` si busca por correo o por nombre de usuario. Ya no se traduce el usuario a correo con `localStorage` (`identityService.emailForAlias` se eliminó), así que entrar con el usuario funciona en cualquier navegador. El error de credenciales es "Correo, usuario o contraseña incorrectos"; una cuenta bloqueada responde `403` "Tu cuenta está bloqueada".
-- **Nombre de usuario de la cuenta:** `AuthUser.username` (o `null`) llega del login, el refresh y `/me`. En "Mi perfil", con la API, se guarda con `PUT /auth/me/username` (`useAuthStore().updateUsername`); un usuario ocupado llega como `409` y se muestra en el campo. El correo es de solo lectura: solo lo cambia el admin. Nombres, apellidos y teléfono siguen en el navegador hasta ADM-05. `UsernameField` (`saas/components/controls.tsx`) consulta `GET /users/username-availability` (con espera de 500 ms) en lugar de revisar el navegador; en la demostración sigue la comprobación local.
+- **Nombre de usuario de la cuenta:** `AuthUser.username` (o `null`) llega del login, el refresh y `/me`. En "Mi perfil", con la API, se guarda con `PUT /auth/me/username` (`useAuthStore().updateUsername`); un usuario ocupado llega como `409` y se muestra en el campo. El correo es de solo lectura: solo lo cambia el admin. Nombres, apellidos y teléfono son de la ficha del personal y se guardan con `PUT /auth/me/identity` (ADM-05). `UsernameField` (`saas/components/controls.tsx`) consulta `GET /users/username-availability` (con espera de 500 ms) en lugar de revisar el navegador; en la demostración sigue la comprobación local.
 - **Recuperar contraseña** (`/recuperar-contrasena`): `POST /auth/password-recovery` con el correo o el usuario (siempre `202`). La pantalla responde lo mismo exista o no la cuenta.
 - **Restablecer contraseña** (`/restablecer-contrasena?token=…`, pública): el back arma el enlace con `{Auth:FrontendBaseUrl}/restablecer-contrasena?token=`. Pide la contraseña dos veces (8 a 128 caracteres) y envía `POST /auth/password-reset`. Con `204` lleva al login con el aviso "Contraseña actualizada"; con el `400` de enlace vencido o usado ofrece "Solicitar uno nuevo".
 - **Solicitar acceso** (`/solicitar-acceso`): `POST /auth/access-requests` con `{ email, fullName, firstName, lastName, requestedUsername, institution, message }` (`prepareAccessRequest` une nombres y apellidos en `fullName`). Con la API (ADM-02, 2026-11-28) la solicitud solo se guarda en el servidor: ya no se copia al navegador de quien la pide (`identityService.request` queda para la demostración). Si el mismo correo vuelve a pedir acceso, el servidor actualiza su solicitud abierta.
-- **Solicitudes de acceso** (`/accesos/solicitudes`, `saas/pages/access-requests-page.tsx`, solo admin): con la API lee `GET /access-requests` (`useAccessRequests`, recurso `auth/api/access-requests.*`). "Aprobar", "Rechazar" y "Volver a revisar" usan `PATCH /access-requests/:id/status`; la persona elegida al aprobar viaja como `suggestedUserId`, o `suggestedProfessionalId` si es un profesional sin cuenta (`professional:<id>` en el directorio). "Crear o vincular cuenta" abre `AccountAccessDialog` con la solicitud: una cuenta nueva se crea con `POST /users` y `accessRequestId` (el servidor la vincula en la misma operación); una cuenta existente se guarda y se vincula con `POST /access-requests/:id/link`. El servidor exige la solicitud aprobada (`409`). El diálogo de revisión muestra el mensaje, el último cambio y la cuenta vinculada.
+- **Solicitudes de acceso** (`/accesos/solicitudes`, `saas/pages/access-requests-page.tsx`, módulo `accesos`): con la API lee `GET /access-requests` (`useAccessRequests`, recurso `auth/api/access-requests.*`). "Aprobar", "Rechazar" y "Volver a revisar" usan `PATCH /access-requests/:id/status`; la persona elegida al aprobar viaja como `suggestedUserId`, o `suggestedProfessionalId` si es un profesional sin cuenta (`professional:<id>` en el directorio). "Crear o vincular cuenta" abre `AccountAccessDialog` con la solicitud: una cuenta nueva se crea con `POST /users` y `accessRequestId` (el servidor la vincula en la misma operación); una cuenta existente se guarda y se vincula con `POST /access-requests/:id/link`. El servidor exige la solicitud aprobada (`409`). El diálogo de revisión muestra el mensaje, el último cambio y la cuenta vinculada.
 - **`AuthUser.professionalId`:** el profesional de la agenda que corresponde al usuario, o `null`.
 - **Rutas protegidas:** `modules/auth/components/protected-route.tsx` es un layout-route de React Router:
   - Comprobando la sesión → "Comprobando la sesión…".
   - Sin sesión → redirige a `/login`.
   - Sin perfil completo → `/perfil-usuario`.
   - Con sesión pero rol no permitido (`allowedRoles`) → redirige a `/403`.
-- **Roles:** `admin`, `recepcion`, `medico` (ver `modules/auth/types/auth.types.ts`) son el **rol base** de la cuenta. Un rol que el front no conoce se rechaza al leer la sesión.
+- **Roles:** `admin`, `recepcion`, `medico` e `inventario` (Jefe de inventario; ver `modules/auth/types/auth.types.ts`) son el **rol base** de la ficha en la clínica de la sesión. Un rol que el front no conoce se rechaza al leer la sesión.
 - **Módulos (ADM-03, 2026-11-28):** con la API, lo que cada cuenta puede usar lo deciden sus **roles de acceso**, y lo aplica el servidor en cada endpoint. La sesión trae `user.modules` (ids de la API como `historia_clinica`, calculados en el login y en cada renovación). `saas/lib/api-modules.ts` los traduce a las secciones de la pantalla ("Historia clínica"), que siguen siendo las etiquetas de `navigationSections`.
   - **Menú:** `canViewNavigationItem` (`saas/lib/navigation-visibility.ts`) muestra un ítem si su sección está en `user.modules`; `roles` de `nav-config.ts` solo se usa para rutas sin módulo.
   - **Rutas:** `ProtectedRoute` hace lo mismo con la ruta actual; `allowedRoles` queda para rutas sin módulo. Sin "Panel", el inicio (`/`) lleva a la primera pantalla permitida.
   - **Roles** (`/accesos/roles`, `CatalogManagement kind="role"`): con la API leen `GET /access-roles` (`useAccessRoles`, recurso `auth/api/access-roles.*`) y guardan con `POST`/`PUT /access-roles` (`useSaveAccessRole`, que además renueva la sesión por si el rol es propio). La columna "Usuarios" es `userCount`. Un error del servidor en `modules` se muestra en el selector de secciones.
-  - **Gestionar acceso:** los roles elegidos viajan en `accessRoleIds` de `POST`/`PUT /users`; el rol base es el primer rol de sistema elegido. Los roles de sistema tienen ids fijos (`serverBuiltinRoleIds`). El directorio muestra los roles de `user.accessRoleIds` (`useRoleCatalog`, `serverAssignedRoles`).
+  - **Gestionar acceso:** los roles elegidos viajan en `accessRoleIds` de `POST`/`PUT /users`; el rol base es el primer rol de sistema elegido. El rol por defecto de una cuenta nueva sale del catálogo de roles de la clínica (`GET /access-roles`, por su `builtin`): cada clínica tiene los suyos. El directorio muestra los roles de `user.accessRoleIds` (`useRoleCatalog`, `serverAssignedRoles`).
   - Ya no se usan `serverStaffSettings[...].accessRoleIds` ni los roles del navegador en modo real; siguen para la demostración (`accessRoles`, `assignedRoles`, `defaultGrant`).
   - El servidor es la barrera real: el menú y las guardas solo evitan mostrar lo que igual respondería `403`.
 
@@ -385,9 +391,9 @@ El modo demostración (datos de ejemplo en el navegador, sin back) se quitó de 
 
 ### Pruebas E2E contra la API
 
-`npm run test:e2e` corre `front/tests/` (Playwright, 35 pruebas) contra la API real. `front/scripts/run-api-e2e.mjs` crea la base `clinicapp_e2e` con las migraciones, levanta la API (puerto 5100) y un Vite propio (puerto 5185, caché `node_modules/.vite-e2e`), y al terminar (aunque fallen las pruebas o se corte la corrida) apaga todo, borra la base y comprueba que ya no exista. El nombre de la base es fijo y el servidor debe ser local: el script no puede tocar `clinicapp`, `clinicapp_test` ni producción. Detalle en `front/README.md` § "Pruebas E2E".
+`npm run test:e2e` corre `front/tests/` (Playwright, 53 pruebas al 2026-12-02) contra la API real. `front/scripts/run-api-e2e.mjs` crea la base `clinicapp_e2e` con las migraciones, levanta la API (puerto 5100) y un Vite propio (puerto 5185, caché `node_modules/.vite-e2e`), y al terminar (aunque fallen las pruebas o se corte la corrida) apaga todo, borra la base y comprueba que ya no exista. El nombre de la base es fijo y el servidor debe ser local: el script no puede tocar `clinicapp`, `clinicapp_test` ni producción. Detalle en `front/README.md` § "Pruebas E2E".
 
-- **Datos:** cada prueba crea lo que necesita por la API (`tests/helpers/api.ts`: `apiAs(rol)`, `createPatient`, nombres con `unique()`); `tests/global-setup.ts` completa el perfil profesional de las tres cuentas.
+- **Datos:** cada prueba crea lo que necesita por la API (`tests/helpers/api.ts`: `apiAs(rol)`, `createPatient`, `makeDoctorPatient`, nombres con `unique()`); `tests/global-setup.ts` completa el perfil de las cinco cuentas de prueba (`admin`, `recepcion`, `medico`, `admin2` de la segunda clínica y `bodega`, el Jefe de inventario).
 - **Qué cubren:** sesión (error del servidor, recarga sin token guardado, renovación ante el `401`, "Recordarme" con cookie de sesión o de 7 días, recuperar contraseña, solicitar acceso), pacientes (búsqueda en el servidor, errores por campo, baja y reactivación, permisos del médico), agenda (choques y bloqueos en el servidor, semana visible), historia (atención en una transacción e idempotente, archivo clínico con duplicados y auditoría), finanzas (pago desde la ficha, sobrepago `409`, anulación, `403` del médico), administración (perfil institucional y login público, alertas en una petición, plantilla, reportes, rutas `403`; `administration.spec.ts`: alta y desactivación de un profesional con el aviso de citas futuras, consultorio repetido en su campo, cuenta nueva que elige su contraseña con el enlace y deja de entrar al desactivarse, el admin no se quita el rol ni se desactiva, y `/administracion` cerrado a recepción) y lecturas que escalan (`scale.spec.ts`: la cita encuentra a un paciente entre más de 100 buscando en el servidor, nombres sin pedir cada paciente, mensajes paginados en el servidor y selectores de insumos con el listado liviano) y `plan12-ui.spec.ts` (Finanzas sin vencimientos ni seguros, "Tratamientos realizados este mes" en Inicio igual al resumen de la API, texto del buscador de pacientes y periodo inválido de Reportes junto al selector).
 - **Rutas en Windows:** `vite.config.ts` toma el alias `@` con `realpathSync.native` y el script arranca los procesos desde la ruta real. Si la terminal está en `c:\…` y Vite resuelve la raíz como `C:/…`, el mismo archivo se cargaba como dos módulos (dos copias de React o del store de sesión: "Invalid hook call" o "Comprobando la sesión…" sin fin). El script además borra `node_modules/.vite-e2e` antes de cada corrida.
 
@@ -404,96 +410,9 @@ npm run api:types
 - `openapi-typescript` (versión fija `7.13.0`) se ejecuta con `npx` y **no** es dependencia del proyecto: todas sus versiones piden `typescript@^5` y el proyecto usa TypeScript 6. Instalarlo exigiría `--legacy-peer-deps`.
 - **Números:** salen como `number`. El back acepta números escritos como texto (configuración JSON por defecto de ASP.NET), pero su documento OpenAPI los declara solo como números (`back/src/ClinicApp.Api/Common/NumericSchemaTransformer.cs`, commit `024cb45`).
 
-## Endpoints que el backend .NET debe exponer
+## Contrato con la API
 
-Extraídos de los comentarios `TODO` en cada `*.api.ts`:
-
-**Auth**
-- ✅ Conectado (plan 1): `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `PUT /auth/me/profile`, `POST /auth/password-recovery`, `/auth/password-reset` y `/auth/access-requests`.
-- ✅ Conectado (ADM-01, 2026-11-28): `identifier` en el login y la recuperación, `PUT /auth/me/username` y `GET /users/username-availability`. En "Gestionar acceso" (`saas/components/account-access-dialog.tsx`), `POST`/`PUT /users` mandan `username` y `status` (`active`, `inactive` o `blocked`; `pending` se manda como `active` y la API lo calcula hasta que la persona use su enlace). Ya no se guardan `username`, `state` ni `activation` en `serverStaffSettings`, y el "Método de activación" solo aparece en la demostración. "Restablecer acceso" llama a `POST /users/:id/password-link` con `{ revokeSessions: true }`. El estado del directorio sale de `user.status` (`serverAccountState`). Los roles adicionales siguen en el navegador hasta ADM-03.
-- ✅ Conectado (ADM-07, 2026-11-29): `PATCH /institution/branches/:id/status` (`institutionApi.setBranchActive`, hook `useSetBranchActive`). `InstitutionBranch` trae `active` y `isBranchActive(branch, branchStates)` decide: con la API, `active`; en la demostración, `branchStates`. Administración → Sedes activa y desactiva con la API; `useStaffInstitution` ofrece solo las activas (en la ficha del personal, una inactiva ya asignada se muestra como "asociación conservada"). Eliminar una sede ya no se bloquea en el navegador: el servidor responde `409` si tiene personal, y el diálogo lo muestra; `branchDeletionReason` con la API solo revisa la principal. Se quitó `hasRemovedKnownBranch`. E2E: `tests/branches.spec.ts`.
-- ✅ Conectado (ADM-06, 2026-11-29): `/professionals/:id/absences` y `GET /absences` (recurso `saas/api/absences.*`, con `useAbsencesRange` e `invalidateAbsences`). `Professional` trae `status` (`ACTIVE`, `INACTIVE` o `RETIRED`), `effectiveStatus` (además `VACATION` o `LEAVE` si hoy está de vacaciones o con permiso) y `currentAbsence`. "Editar perfil" (`server-profile-dialog.tsx`) toma el estado de `effectiveStatus`: el estado va en `PUT /staff` (`professional.status`), y vacaciones o permiso con fechas crean o editan el periodo; volver a "Activo" lo borra. Si hay citas dentro del periodo, avisa cuántas (no se cancelan). El directorio muestra `effectiveStatus`. En Citas, el formulario consulta `GET /absences` del día elegido y el `409` llega en el campo del profesional; el calendario pinta las ausencias como eventos de todo el día ("Vacaciones · nombre"), que al hacer clic solo muestran un aviso. La demostración (`professional-status-dialog.tsx`) sigue en el navegador. E2E: `tests/absences.spec.ts`.
-- ✅ Conectado (ADM-05, 2026-11-29): `GET`/`POST`/`PUT /staff` (recurso `saas/api/staff.*`) y `PUT /auth/me/identity`. El directorio de "Usuarios y profesionales" lee `GET /staff`: cada fila es un `ServerPerson` cuyo `id` es el de la ficha, con `staff` (nombres, documento, teléfono y sedes). "Editar perfil" y "Registrar profesional" (`server-profile-dialog.tsx`) guardan en una sola llamada la ficha, el perfil profesional y el nombre de la cuenta; si el diálogo recibe un profesional o una cuenta sin su ficha, la busca en el directorio. Vacaciones, permisos y retiro: ver la entrada de ADM-06. "Gestionar acceso" manda `firstName` y `lastName` al crear la cuenta. "Mi perfil" guarda nombres, apellidos y teléfono con `PUT /auth/me/identity` (`useAuthStore().updateIdentity`); `AuthUser` trae `firstName`, `lastName` y `phone`. E2E: `tests/staff.spec.ts`.
-- ✅ Conectado (ADM-04, 2026-11-29): `GET`/`POST`/`PUT /professional-types` y `/specialties` (recurso `saas/api/staff-catalogs.*`). Con la API, `useSpecialtyCatalog` y `useProfessionalTypeCatalog` (`saas/lib/specialty-catalog.ts`) leen el servidor; la demostración sigue con el navegador. Las especialidades "pendientes de clasificar" desaparecen: la migración convirtió los textos viejos en catálogo. `Professional` trae `professionalTypeId` y `specialtyIds`; "Editar perfil" los manda en `POST`/`PUT /professionals` (ya sin el límite de 80 caracteres) y el servidor valida que lo nuevo esté activo y sea compatible con el tipo. Las columnas "Profesionales" usan `professionalCount`. E2E: `tests/staff-catalogs.spec.ts`.
-- ✅ Conectado (ADM-03, 2026-11-28): `GET /access-roles`, `POST`/`PUT /access-roles`, `accessRoleIds` en `GET`/`POST`/`PUT /users` y `modules` en la sesión. E2E: `tests/access-roles.spec.ts`.
-- ✅ Conectado (ADM-02, 2026-11-28): `GET /access-requests`, `PATCH /access-requests/:id/status`, `POST /access-requests/:id/link` y `accessRequestId` en `POST /users`. E2E: `tests/access-requests.spec.ts`.
-
-**Institución**
-- ✅ Conectado (plan 2): `GET /institution/public`, `GET /institution/profile` y `PUT /institution/profile`.
-
-**Pacientes**
-- ✅ Conectado (plan 3): `GET /patients` (`page`, `pageSize`, `search`, `status`, `gender`, `registeredFrom`, `registeredTo`, `deleted`), `GET /patients/:id`, `POST /patients`, `PUT /patients/:id`, `DELETE /patients/:id` y `POST /patients/:id/restore`.
-
-**Citas**
-- ✅ Conectado (plan 4): `GET /appointments?from&to` (o `?patientId=`), `GET /appointments/:id`, `POST /appointments`, `PUT /appointments/:id`, `PATCH /appointments/:id/status`, `GET /professionals`, `GET /rooms`, `GET /schedule-blocks?from&to`, `POST /schedule-blocks` y `DELETE /schedule-blocks/:id`.
-- ✅ Conectado (plan 12, punto 3.2): `POST`/`PUT /professionals` y `/rooms` desde `/administracion`.
-
-- ✅ Conectada (plan 7): historia, registro de la atención (`…/encounters/register`), notas, adjuntos y archivo clínico (catálogo, adjuntar, editar, archivar y restaurar).
-
-**Historia clínica odontológica** (solo roles `admin` y `medico`, validado en el backend y no solo en el frontend; las respuestas siguen `modules/clinical-history/types/clinical-history.types.ts`)
-- `GET /clinical-history/encounters` (query: `page`, `pageSize`, `search` — paciente, motivo o diagnóstico —, `patientId`, `professionalId`) — lista global paginada de `EncounterListItem`
-- `GET /clinical-history/patients/:patientId` — `{ record, encounters }`: historia editable y atenciones del paciente
-- `PUT /clinical-history/patients/:patientId` — guarda la historia; el body incluye `revision` y responde `409` si no coincide; valida como `recordFormSchema` (`400` con `fieldErrors`, ej. `dataConsent.signerName`)
-- `POST /clinical-history/patients/:patientId/encounters` — crea una atención inmutable (idempotente por `id`; `409` si la cita ya está en otra atención); valida como `encounterFormSchema`
-- `POST /clinical-history/encounters/:encounterId/notes` (body: `text`) — nota aclaratoria inmutable; el autor sale de la sesión
-- `POST /clinical-history/attachments` (multipart: `file`, `kind`, `patientId`; JPG, PNG, WebP o PDF hasta 20 MB) — devuelve `DentalAttachment`
-- `GET /clinical-history/attachments/:attachmentId/file` — archivo original (blob)
-- Los endpoints clásicos `GET/POST/PUT /clinical-history` y `GET /clinical-history/:id` ya no se usan.
-
-**Tratamientos**
-- ✅ Conectado (plan 5): `GET /treatments` (y `?active=true`), `GET`, `POST`, `PUT` y `DELETE /treatments/:id`, `GET /treatments/:id/assignments`, `GET /treatment-assignments?patientId=` y `POST /treatment-assignments`.
-- `GET /treatments`
-- `GET /treatments?active=true`
-- `GET /treatments/:id`
-- `POST /treatments`
-- `PUT /treatments/:id`
-- `DELETE /treatments/:id`
-- `GET /treatments/:id/assignments`
-- `GET /treatment-assignments?patientId=` — asignaciones de un paciente, de la más reciente a la más antigua
-- `POST /treatment-assignments` (body: `treatmentId`, `patientId`, `date`, `tooth`, `sourceEncounterId`, `sourceKey`) — registra un tratamiento realizado ya completado y descuenta sus insumos; idempotente por `sourceKey`: si ya existe, devuelve la asignación existente; `404` si el tratamiento no existe y `400` si está inactivo
-
-**Inventario**
-- ✅ Conectado (plan 6): insumos, movimientos, lotes, proveedores, órdenes de compra (recibir y cancelar) y ciclos de esterilización.
-- `GET /inventory/items`
-- `GET /inventory/items/:id`
-- `POST /inventory/items` (incluye `kind: "consumible" | "instrumental"`)
-- `PUT /inventory/items/:id`
-- `DELETE /inventory/items/:id`
-- `GET /inventory/items/:id/movements`
-- `POST /inventory/items/:id/movements` (entrada admite `expirationDate` opcional, crea un lote nuevo)
-- `GET /inventory/items/:id/lots` — lotes del insumo con cantidad restante y vencimiento
-- `GET /inventory/suppliers`
-- `POST /inventory/suppliers`
-- `PUT /inventory/suppliers/:id`
-- `DELETE /inventory/suppliers/:id` (`409` si tiene órdenes de compra asociadas)
-- `GET /inventory/purchase-orders`
-- `POST /inventory/purchase-orders` (body con `supplierId`)
-- `POST /inventory/purchase-orders/:id/receive` (genera los lotes y movimientos de entrada de cada línea)
-- `POST /inventory/purchase-orders/:id/cancel`
-- `GET /inventory/sterilization-cycles`
-- `POST /inventory/sterilization-cycles`
-
-**Notificaciones y servicio de mensajería**
-- ✅ Conectado (plan 8): `GET /alerts`.
-- ✅ Conectado (MSG-03, 2026-12-01): `POST /messaging/templates/whatsapp/sync`, `POST /messaging/test` con `whatsapp`, y los campos nuevos del historial, el resumen, el estado y las alertas.
-- ✅ Conectado (MSG-02, 2026-12-01): `GET /messaging/templates` y `PUT /messaging/templates/:id` (antes `GET` y `PUT /notifications/template`).
-- ✅ Conectado (MSG-01, 2026-11-30): `GET /messaging/messages` (historial y `?appointmentId=`, antes `GET /notifications`), `GET /messaging/messages/summary`, `POST /messaging/messages/:id/retry`, `GET /messaging/status` y `POST /messaging/test`.
-- `GET /messaging/messages` (query: `page`, `pageSize`, `search` — nombre o identificación del paciente —, `dateFrom`, `dateTo`, `channel`, `status`, `type`, `id`) — historial de mensajes a pacientes
-- `GET /messaging/messages?appointmentId=:id` — mensajes de una cita puntual, usado para mostrar si el paciente ya fue notificado
-- `GET /messaging/templates` — todas las plantillas, el catálogo de variables y los canales
-- `PUT /messaging/templates/:id` — guarda una plantilla editable (body: `{ subject, body, active }`)
-
-- ✅ Conectado (plan 10): `GET /reports/summary`, `/agenda`, `/productivity`, `/treatments` e `/inventory` con `from` y `to`.
-
-**Reportes** (solo rol `admin`; `from`/`to` en `YYYY-MM-DD`, inclusivos, zona horaria de la clínica; las respuestas siguen las interfaces de `modules/reports/types/report.types.ts`)
-- `GET /reports/summary?from&to`
-- `GET /reports/agenda?from&to`
-- `GET /reports/productivity?from&to`
-- `GET /reports/treatments?from&to`
-- `GET /reports/inventory?from&to`
-
-**Pacientes (campo adicional)**
-- `POST /patients` y `PUT /patients/:id` ahora incluyen `notificationsEnabled: boolean` en el body. El backend debe persistirlo y crear los registros nuevos con `true` por defecto.
+Todos los endpoints que usa el front están implementados y conectados. El detalle de cada uno (permisos por módulo, cuerpos, respuestas y errores) está en [`back/docs/endpoints-api.md`](../back/docs/endpoints-api.md), y los tipos del front se generan desde el OpenAPI (§ Tipado end-to-end con la API .NET).
 
 ### Formato de error esperado (400)
 
@@ -525,12 +444,12 @@ Todos los formularios comparten el mismo patrón:
 2. `useForm({ resolver: zodResolver(schema) })`.
 3. Inputs nativos (`Input`, `Textarea`) via `register(...)`; componentes controlados (`Select`, `Switch`) via `Controller`.
 4. Errores de campo mostrados con `<FieldError errors={errors.campo ? [errors.campo] : undefined} />` (`components/ui/field.tsx`).
-5. Errores de servidor (400 con `fieldErrors`) se muestran vía `toast.error(getErrorMessage(error))`; para mapear un error de servidor a un campo específico se usa `form.setError(field, { message })`. `clinical-history` ya lo hace al guardar la historia (`record-workspace.tsx`), incluidos campos anidados como `dataConsent.signerName`.
+5. Errores de servidor (`400` o `409` con `fieldErrors`): `applyServerFieldErrors(form, error)` (`shared/lib/field-issues.ts`) los pone en su campo, también los anidados (`dataConsent.signerName`, `lines[0].itemId`); lo que no corresponde a un campo se muestra con `getErrorMessage(error)` en un aviso o un `toast.error`.
 6. En los `Select` de Base UI se pasa `items` (mapa valor → etiqueta) para que el trigger muestre la etiqueta y no el id, y `onValueChange` puede entregar `null`, así que se normaliza (`value ?? ""`). Para "ninguno" se usa un valor centinela (ej. `NO_APPOINTMENT`) que se traduce a `null` en el modelo.
 
 ## Despliegue sin HTTPS e identificadores
 
-El frontend debe funcionar también servido por HTTP (hoy producción corre en la IP de un Droplet, sin dominio ni certificado). Por eso:
+El frontend debe funcionar también servido por HTTP (por ejemplo, en la IP de un Droplet antes de tener dominio), aunque producción con datos reales exige HTTPS: la cookie de renovación es `Secure` (`proceso-despliegue-prod.md`). Por eso:
 
 - **Nunca llamar `crypto.randomUUID()` directo.** Solo existe en contextos seguros (HTTPS o `localhost`); por HTTP es `undefined` y rompe la pantalla. Usar `createId()` de `shared/lib/id.ts`, que la usa cuando existe y, si no, arma un UUID v4 con `crypto.getRandomValues` (disponible sin HTTPS). Para comprobarlo, este comando solo debe listar `shared/lib/id.ts`:
 
@@ -555,5 +474,6 @@ VITE_API_BASE_URL=http://localhost:5000/api
 
 ## Decisiones pendientes / próximos pasos sugeridos
 
-- Reemplazar los `Select` simples de paciente/profesional/insumo (alimentados con hasta 100 registros) por un combobox con búsqueda en el servidor: ver `front/docs/planes-implementacion/12-campos-sin-conectar.md` § 1.
+- **Pantallas de la multi-clínica:** la mensajería de cada clínica (plan 15) y los selectores de sede de MC-02 en la agenda, el inventario, las órdenes, la esterilización, los cobros y los reportes (`back/backlog.md` § Multi-clínica). El selector ya existe: `BranchSelect`.
+- **Selector de profesional:** sigue siendo un `Select` con todos los profesionales; el paciente (`PatientCombobox`) y el insumo (`useInventoryOptions`) ya buscan en el servidor.
 - Considerar mover la generación de tipos desde OpenAPI a un paso de CI una vez el backend tenga un contrato estable.

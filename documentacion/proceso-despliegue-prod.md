@@ -13,9 +13,10 @@ Internet ──HTTPS──> nginx (instalado en el VPS)
 
 - **nginx** atiende el HTTPS (certificado de Let's Encrypt), sirve el front y redirige `/api` a la API.
 - **La API y PostgreSQL** corren en Docker con `back/docker-compose.yml`. Los puertos quedan solo en `127.0.0.1`: desde internet únicamente se llega a nginx.
-- **Los datos** quedan en dos volúmenes de Docker que sobreviven a las actualizaciones:
+- **Los datos** quedan en tres volúmenes de Docker que sobreviven a las actualizaciones (los tres van en los respaldos, § 8):
   - `clinicapp_clinicapp-pgdata`: la base.
   - `clinicapp_clinicapp-attachments`: radiografías, fotos y PDF de la historia clínica.
+  - `clinicapp_clinicapp-keys`: las llaves que cifran los secretos de la mensajería de cada clínica (clave SMTP, token de WhatsApp). Sin ellas, cada clínica tiene que volver a cargarlos.
 
 Rutas que usa esta guía:
 - **Repositorio:** `/home/dental-test/ClinicApp`.

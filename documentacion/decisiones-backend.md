@@ -12,7 +12,7 @@ Decisiones de tecnología y base de datos para la API, tomadas a partir del aná
 | **ASP.NET Core Web API con controladores** (`[ApiController]`) | Cada módulo es una clase con sus endpoints, fácil de leer y de aprender. `[ApiController]` devuelve los errores `400` en el formato `ValidationProblemDetails`, que es el que ya espera el frontend (`shared/lib/http.ts`). |
 | **Entity Framework Core** con migraciones | Las tablas se definen como clases de C# y los cambios del esquema quedan versionados en el repositorio. |
 | **Un solo proyecto con carpetas por módulo** | La misma organización que `front/src/modules/`. Para el tamaño del sistema, separar en varios proyectos («Clean Architecture») agrega complejidad sin beneficio. Si un módulo crece mucho, se puede separar después. |
-| **ASP.NET Core Identity + JWT** | Usuarios, contraseñas cifradas y roles con la librería oficial, sin programar la seguridad de contraseñas a mano. Se implementa en la fase 0 junto con `auth`. |
+| **Contraseñas con el `PasswordHasher` de ASP.NET Core Identity + JWT propio** | Las contraseñas se guardan con el algoritmo oficial (PBKDF2), sin programar esa parte a mano. Las sesiones son tokens JWT de 15 minutos más una cookie de renovación (`TokenService`); no se usa el resto de Identity, porque los roles y los módulos son propios de cada clínica. |
 | **Prefijo `/api` y puerto `5000` en desarrollo** | Coincide con `VITE_API_BASE_URL=http://localhost:5000/api` del frontend. |
 
 ## 2. Base de datos: PostgreSQL en Docker
@@ -37,14 +37,16 @@ Decisiones de tecnología y base de datos para la API, tomadas a partir del aná
 ## 3. Despliegue
 
 - **API:** corre en el mismo Droplet de DigitalOcean que el frontend, **en un contenedor de Docker junto a PostgreSQL** (`back/docker-compose.yml`, perfil `api`; decidido el 2026-11-24 en lugar de un servicio `systemd`). nginx, instalado en el servidor, va delante: `/` sirve el frontend y `/api` se redirige a la API en `127.0.0.1:5000`.
-  - **Por qué en contenedor:** no se instala .NET en el servidor; PostgreSQL no publica puertos hacia la API (van por la red interna); cada versión es una imagen (volver atrás es cambiar la etiqueta); las migraciones se aplican con un bundle (servicio `migrate`) antes de arrancar la API; y si se vende a varias clínicas, el stack se replica en otro Droplet.
-  - **Separar más** (otro Droplet para la API o una base administrada) no compensa con una clínica.
+  - **Por qué en contenedor:** no se instala .NET en el servidor; PostgreSQL no publica puertos hacia la API (van por la red interna); cada versión es una imagen (volver atrás es cambiar la etiqueta); y las migraciones se aplican con un bundle (servicio `migrate`) antes de arrancar la API.
+  - **Varias clínicas en el mismo servidor** (2026-12-01, planes MC-01 a MC-04): una sola API y una sola base atienden a todas las clínicas, y cada una ve solo lo suyo (`back/docs/estructura-base.md` § 3.1). No hace falta un Droplet por clínica.
+  - **Separar más** (otro Droplet para la API o una base administrada) no compensa todavía: se revisa cuando crezca el número de clínicas.
   - **Cuidado:** la API confía en el `X-Forwarded-For` que llega de la red de Docker (`ForwardedHeaders:KnownNetworks`) para ver la IP real de cada usuario. Los pasos están en `documentacion/proceso-despliegue-prod.md`.
 - **Memoria:** la API y PostgreSQL usan juntas unos 300–400 MB de RAM. Hay que revisar la memoria del Droplet (`free -h`): con 1 GB funciona gracias al swap de 2 GB y con 2 GB va holgado.
 - **HTTPS con dominio:** es necesario antes de salir a producción con datos reales. La cookie de sesión (`httpOnly`, `Secure`) no funciona por HTTP en una IP.
 - **Respaldos:** `pg_dump` diario programado, además de los backups del Droplet. Se trata de historias clínicas: los respaldos no son opcionales.
-- **Adjuntos** (radiografías, fotos, PDF): por ahora en el disco del Droplet (volumen `clinicapp-attachments`), dentro de los respaldos. Si crecen mucho, se pasan a DigitalOcean Spaces.
-- **Zona horaria de la clínica:** Ecuador (UTC−5). Las fechas se guardan en UTC y los reportes se calculan en la hora de la clínica.
+- **Adjuntos** (radiografías, fotos, PDF): por ahora en el disco del Droplet (volumen `clinicapp-attachments`, en carpetas por clínica), dentro de los respaldos. Si crecen mucho, se pasan a DigitalOcean Spaces.
+- **Llaves del cifrado** (volumen `clinicapp-keys`): cifran los secretos de la mensajería de cada clínica. También van en los respaldos.
+- **Zona horaria:** la de cada clínica (`institutions.time_zone`; por defecto Ecuador, `America/Guayaquil`). Las fechas se guardan en UTC y los reportes se calculan en la hora de la clínica.
 
 ## 4. Análisis de la base de pacientes actual
 
@@ -79,12 +81,14 @@ El archivo está en codificación Latin-1 (no UTF-8) y tiene 2 filas mal formada
 **Consecuencias para el diseño:**
 - **El número de ficha identifica al paciente**, no la cédula. La cédula no puede ser obligatoria ni única en la base de datos mientras haya repetidas y valores de relleno.
 - **Importación de una sola vez** con un script propio: lee Latin-1, limpia los datos y marca a los pacientes incompletos como «datos por completar». No puede usar las mismas validaciones que el formulario de alta.
-- **Notificaciones:** con solo 4 % de correos, el aviso por email casi no llega. El canal útil es el celular (SMS o WhatsApp).
+- **Notificaciones:** con solo 4 % de correos, el aviso por email casi no llega. El canal útil es el celular: por eso se eligió WhatsApp (§ 5).
 
 ## 5. Por confirmar con la clínica
+
+**Pendiente:** la importación de los 820 pacientes (`back/backlog.md` § `patients`) espera las respuestas 1 a 4. Todavía no existe el comando de importación.
 
 1. **Número de ficha:** ¿se conserva como N.° de historia clínica (Ficha 4 → `HC-000004`) y los pacientes nuevos siguen desde el 826? Es lo recomendado.
 2. **Nombres cortados y cédulas de relleno:** ¿se importan como están, para que la clínica los corrija con el tiempo, o se revisan antes de importar?
 3. **Especialidad y Observaciones:** ¿pasan a las notas del paciente o la especialidad debe ser un dato propio?
 4. **Segundo teléfono:** ¿se agrega el campo en la app o va a las notas?
-5. **Canal de notificaciones:** ¿SMS o WhatsApp?
+5. ~~**Canal de notificaciones:** ¿SMS o WhatsApp?~~ **Decidido: WhatsApp** (API Cloud de Meta, 2026-12-01), con correo como respaldo. Cada clínica configura su número.
