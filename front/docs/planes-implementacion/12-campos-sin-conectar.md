@@ -23,11 +23,11 @@ Ningún selector ni lista depende ya de "los primeros 100" ni pide cada paciente
 
 | # | Dónde | Campo | Situación | Qué hace falta |
 |---|---|---|---|---|
-| 2.1 | Ficha del paciente, "Última visita" | `lastVisitAt` | El back lo guarda tal cual, sin calcularlo. El front lo calcula con `usePatientLastVisit` (citas e historia), solo para admin y médico. | **Back:** calcularlo desde las atenciones (ya está en `back/backlog-desgloce.md`). |
+| 2.1 | Ficha del paciente, "Última visita" | `lastVisitAt` | El back lo guarda tal cual, sin calcularlo. El front lo calcula con `usePatientLastVisit` (citas e historia), solo para admin y médico. | **Back:** calcularlo desde las atenciones (ítem 19 de `backlog/backlog.md`). |
 | 2.2 | Inicio, tarjeta "Tratamientos activos" | `summary.activeTreatments` | La API solo registra tratamientos completados (una sesión), así que con datos reales siempre da 0. | ✅ **Back y front, hecho (2026-11-23):** `GET /reports/summary` trae `treatmentsPerformed` (completados con fecha en el periodo, igual que el reporte de tratamientos) en lugar de `activeTreatments`; Inicio muestra "Tratamientos realizados este mes". |
 | 2.3 | Finanzas: "Total vencido", "Próximo vencimiento", cuotas, seguro y factura | `overdue`, `nextDueDate`, `installments`, `insurance`, `invoice` | La API responde 0, `null` y listas vacías hasta la etapa B. Las secciones ya se ocultan cuando vienen vacías, pero "Total vencido" muestra $0 y "Próximo vencimiento", "Sin vencimientos pendientes". | **Decisión de la clínica** (ítem 8: cuotas, seguros y factura electrónica). ✅ **Front, quitado (2026-11-23):** depende del tipo de financiamiento de cada clínica, así que se quitó del front (antes solo se ocultaba): "Total vencido", "Seguros pendientes", las columnas Vencido, Próximo venc. y Días mora, el estado y el filtro "Vencida", y en la ficha "Total vencido", "Próximo vencimiento", cuotas y factura, con sus tipos. El back los sigue devolviendo en 0 / vacíos; si la clínica define su financiamiento, se diseñan de nuevo con el ítem 8. |
-| 2.4 | Reporte de tratamientos | `estimatedRevenue` | Es una estimación (precio × realizados), no lo cobrado. | **Back:** ingresos reales desde los pagos (etapa B de finanzas). |
-| 2.5 | Historial de notificaciones, columna Paciente | La cédula debajo del nombre | La API trae `patientName` pero no la cédula: con la API se muestra "—". | **Back:** sumar `patientDocumentId` a la notificación, o **front:** quitar la segunda línea. |
+| 2.4 | Reporte de tratamientos | `estimatedRevenue` | Es una estimación (precio × realizados), no lo cobrado. | **Back:** ingresos reales desde los pagos (etapa B de finanzas, ítem 8 de `backlog/backlog.md`). |
+| 2.5 | Historial de notificaciones, columna Paciente | La cédula debajo del nombre | La API trae `patientName` pero no la cédula: con la API se muestra "—". | ✅ **Front, hecho:** la columna muestra solo el nombre del paciente ("Paciente no disponible" si no viene); no hizo falta tocar el back. |
 | 2.6 | Lista de pacientes, buscador | El texto dice "nombre, documento, teléfono o correo" | La API busca por nombres, documento, teléfono y N.° de historia, **no por correo**. | ✅ **Front, hecho (2026-11-22):** el texto dice "nombre, documento, teléfono o N.° de historia". Si la clínica quiere buscar por correo, sumarlo en el back. |
 
 ## 3. Controles deshabilitados o sin pantalla
@@ -37,17 +37,17 @@ Ningún selector ni lista depende ya de "los primeros 100" ni pide cada paciente
 | 3.1 | Inicio de sesión | Casilla "Recordarme" deshabilitada ("aún no está disponible") | ✅ **Back y front, hecho (2026-11-23):** la casilla funciona y viene sin marcar. Sin marcar, la cookie de renovación es de sesión (se borra al cerrar el navegador) y la sesión vence tras 12 horas sin uso (`Auth:SessionRefreshHours`): lo seguro en equipos compartidos. Marcada, dura 7 días desde el último uso (`Auth:RefreshTokenDays`). El modo se guarda en `refresh_tokens.persistent` y se conserva al renovar. |
 | 3.2 | Agenda | Administrar profesionales y consultorios (nombre, especialidad, registro, activo, usuario vinculado) | ✅ **Front, hecho (2026-11-22):** `/administracion` (solo admin, en el menú de usuario) con las pestañas Profesionales y Consultorios: alta, edición y activo. Al desactivar un profesional con citas futuras se avisa "Tiene N citas futuras". El usuario vinculado se conserva al guardar; se elige en la pestaña Usuarios (3.3). |
 | 3.3 | Usuarios | Crear usuarios, asignar rol, desactivar, vincular a un profesional | ✅ **Back y front, hecho (2026-11-22):** `api/users` (solo admin) y la pestaña Usuarios de `/administracion`: crear la cuenta con un enlace de un solo uso para elegir la contraseña (72 h), rol, profesional vinculado, desactivar y "Generar enlace de contraseña". El admin no se desactiva ni se quita el rol; desactivar o cambiar el rol cierra las sesiones (el access token vigente dura hasta 15 min, aceptado). |
-| 3.4 | Solicitudes de acceso | Se envían (`POST /auth/access-requests`) pero nadie las ve | **Back:** listado y aprobación; **front:** pantalla para el admin. |
-| 3.5 | Recuperar contraseña | El enlace solo sale en el log del back | **Back:** proveedor de correo real. |
-| 3.6 | Notificaciones | El envío por SMS o WhatsApp | **Decidido (2026-11-23), para más adelante:** se conectará la API de WhatsApp, que servirá para contactar a pacientes y a proveedores. Por ahora no se implementa; en producción no se envía nada. |
+| 3.4 | Solicitudes de acceso | Se envían (`POST /auth/access-requests`) pero nadie las ve | ✅ **Back y front, hecho (ADM-02, 2026-11-28):** `GET /access-requests`, aprobar o rechazar, enviar el enlace y crear la cuenta desde la solicitud, en la pantalla de solicitudes de acceso del admin. |
+| 3.5 | Recuperar contraseña | El enlace solo sale en el log del back | ✅ **Back, hecho (MSG-01, 2026-11-30):** el enlace sale por correo, por la cola del servicio de mensajería. Desde MC-04 cada clínica puede usar el correo de la plataforma o el suyo. En producción falta configurar el proveedor (`documentacion/proceso-despliegue-prod.md` § 3.3). |
+| 3.6 | Notificaciones | El envío por SMS o WhatsApp | ✅ **Back, hecho (MSG-03, 2026-12-01):** WhatsApp con el correo como respaldo, y desde MC-04 un número por clínica. Falta la cuenta de Meta de cada clínica (ítem 14 de `backlog/backlog.md`) y la pantalla para configurarlo (plan 15). |
 
 ## 4. Detalles de comportamiento con la API
 
 | # | Qué | Qué hace falta |
 |---|---|---|
-| 4.1 | La agenda muestra las horas en la zona del **navegador**; el back guarda en la zona de la clínica (`America/Guayaquil`). Un equipo con otra zona vería la agenda corrida. | **Front:** formatear con la zona de la clínica (necesita adaptar `react-big-calendar`). Bajo riesgo mientras todos los equipos estén en Ecuador. |
+| 4.1 | La agenda muestra las horas en la zona del **navegador**; el back guarda en la zona de cada clínica (por ejemplo `America/Guayaquil`). Un equipo con otra zona vería la agenda corrida. | **Front:** formatear con la zona de la clínica (necesita adaptar `react-big-calendar`). Bajo riesgo mientras todos los equipos estén en Ecuador. |
 | 4.2 | Reportes: un periodo inválido (más de 366 días) da `400`, que hoy se muestra como error genérico. | ✅ **Front, hecho (2026-11-22):** `periodError` (`reports/lib/period.ts`, las mismas reglas del back) muestra el error junto a las fechas, con el campo marcado; las pestañas siguen con el último periodo válido y no se pide el inválido. Un `400` del servidor con `errors.from`/`errors.to` se muestra igual. |
-| 4.3 | `GET /notifications` responde `IActionResult`: el OpenAPI no trae su forma y el front la declara a mano (`notifications.http.ts`). | **Back:** `ProducesResponseType` para que salga en los tipos generados. |
+| 4.3 | `GET /messaging/messages` (antes `GET /notifications`) responde `IActionResult`: el OpenAPI no trae su forma y el front la declara a mano (`notifications.http.ts`). | **Back:** `ProducesResponseType` para que salga en los tipos generados. |
 | 4.4 | `PageQuery` del back publica `SafePage` y `SafePageSize` como parámetros en el OpenAPI. | **Back:** ocultarlos (`[BindNever]` o propiedades no públicas). |
 | 4.5 | Alertas leídas, vista del archivo clínico y tema se guardan en el navegador. | Es intencional (preferencias del navegador). Opcional: guardarlas por usuario en el back. |
 
@@ -56,7 +56,10 @@ Ningún selector ni lista depende ya de "los primeros 100" ni pide cada paciente
 1. ~~Punto 1 completo~~ ✅ (2026-11-22).
 2. ~~2.3, 2.6 y 4.2~~ ✅ (2026-11-22).
 3. ~~3.2 y 3.3~~ ✅ (2026-11-22).
-4. ~~2.2, 2.3 y 3.1~~ ✅ (2026-11-23). Más adelante: WhatsApp (3.6) y el financiamiento (ítem 8) cuando la clínica lo defina.
+4. ~~2.2, 2.3 y 3.1~~ ✅ (2026-11-23).
+5. ~~3.4, 3.5, 3.6 y 2.5~~ ✅ (2026-11-28 a 2026-12-01).
+
+**Lo que queda** está en el ítem 19 de [`backlog/backlog.md`](../../../backlog/backlog.md): 2.1, 4.1, 4.3 y 4.4. El 2.4 espera el ítem 8 (financiamiento) y el 4.5 es opcional. Cuando se cierren, se borra este plan.
 
 ## Terminado
 

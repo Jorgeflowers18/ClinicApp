@@ -41,13 +41,15 @@ El detalle de lo hecho está en [`arquitectura-frontend.md` § Historia clínica
 | 2 | **Objetivos de control** | 21 | Placa < ___ %, Sangrado < ___ % y PS residual objetivo ___ mm, para compararlos con los índices de cada control. Quedó como objetivo a futuro. |
 | 3 | **Nivel de inserción por sitio** | Página 7 (fila N.I.) | Hoy se calcula y se muestra como índice (pérdida de inserción máxima). Mostrarlo en cada sitio del periodontograma requiere modificar la librería del editor. |
 | 4 | **Fila "Signo" del periodontograma** | Página 7 | Definir qué se anota en esa fila. |
-| 5 | **Pronóstico por pieza** | 14 y 21 | Hoy es texto libre. Falta relacionarlo con el estado de cada pieza en el odontograma. |
+| 5 | **Pronóstico por pieza** | 14 y 21 | Hoy es uno por atención (nivel y notas). Falta relacionarlo con el estado de cada pieza en el odontograma. |
 
 ## Por confirmar con la clínica
 
-- **"Elementos que usa" (higiene oral):** la lista actual es provisional: cepillo, hilo, cepillo interdental, enjuague e irrigador. Falta la lista definitiva.
-- **Texto del consentimiento de datos:** la clínica debe dar el texto legal. Hoy se muestra uno marcado como provisional.
-- **Dónde se registra el consentimiento de datos:** al ser sobre datos personales y no solo clínicos, ¿debería registrarse también al dar de alta al paciente? Recepción no tiene acceso a la historia clínica.
-- **N.° de historia clínica:** se usa el formato automático `HC-000123`. ¿La clínica tiene una numeración propia que haya que respetar?
-- **Diagnósticos sugeridos desde el odontograma:** hoy se ofrecen las caries y los diagnósticos por pieza. ¿Hacen falta otros hallazgos?
-- **Dentición temporal en el odontograma (piezas 51–85):** está soportada. Falta confirmar con el personal que sea fácil de encontrar y de usar.
+| # | Pregunta | Situación hoy |
+|---|---|---|
+| 1 | **"Elementos que usa" (higiene oral):** ¿cuál es la lista definitiva? | La lista es provisional: cepillo, hilo, cepillo interdental, enjuague e irrigador. |
+| 2 | **Texto del consentimiento de datos:** la clínica debe dar el texto legal. | Se muestra uno marcado como provisional. |
+| 3 | **Dónde se registra el consentimiento de datos:** al ser sobre datos personales y no solo clínicos, ¿debería registrarse también al dar de alta al paciente? | Solo está en la historia clínica, y Recepción no tiene acceso a ella. |
+| 4 | **N.° de historia clínica:** ¿la clínica tiene una numeración propia que haya que respetar? | Se usa el formato automático `HC-000123`. Va junto con la importación de pacientes (ítem 17 de [`backlog.md`](./backlog.md)). |
+| 5 | **Diagnósticos sugeridos desde el odontograma:** ¿hacen falta otros hallazgos? | Se ofrecen las caries y los diagnósticos por pieza. |
+| 6 | **Dentición temporal en el odontograma (piezas 51–85):** ¿es fácil de encontrar y de usar? | Está soportada; falta probarla con el personal. |

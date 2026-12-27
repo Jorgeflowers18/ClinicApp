@@ -23,7 +23,7 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 | 8 | ✅ Hecho (2026-11-22). `notifications`: plantilla, historial, mensajería y alertas | 2, 3, 4 | ✅ `GET /alerts`, y `patientName` y `message` en el historial (`d0aeeed`) |
 | 9 | ✅ Hecho (2026-11-22). `finance`: cartera, resúmenes y pagos | 3, 5 | No |
 | 10 | ✅ Hecho (2026-11-22). `reports`: reportes e Inicio | 4–9 | No |
-| 12 | [`12-campos-sin-conectar.md`](./12-campos-sin-conectar.md): campos, selectores y controles que aún no usan datos reales. **Hechos** (2026-11-22): punto 1 (lecturas que no escalaban), 2.3, 2.6, 4.2 y 3.2 y 3.3 (administración de profesionales, consultorios y usuarios); 2.2, 2.3 y 3.1 (2026-11-23) | 0–10 | Sí (varios puntos) |
+| 12 | [`12-campos-sin-conectar.md`](./12-campos-sin-conectar.md): campos, selectores y controles que aún no usan datos reales. **Hechos** (2026-11-22): punto 1 (lecturas que no escalaban), 2.3, 2.6, 4.2 y 3.2 y 3.3 (administración de profesionales, consultorios y usuarios); 2.2, 2.3 y 3.1 (2026-11-23); 3.4, 3.5, 3.6 y 2.5 (2026-11-28 a 2026-12-01). Lo que queda es el ítem 19 de `backlog/backlog.md` | 0–10 | Sí (varios puntos) |
 
 **Multi-clínica (2026-12-01):** hecha en el back (MC-01 a MC-04; `back/docs/estructura-base.md` § 3.1). Lo que falta del front: el plan 15 y los selectores de sede de MC-02 en cada pantalla (`back/backlog.md` § Multi-clínica).
 
