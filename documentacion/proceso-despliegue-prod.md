@@ -317,6 +317,8 @@ certbot agrega el bloque `listen 443 ssl` y renueva el certificado solo (`system
 
 **IP real de los usuarios:** la API confía en el `X-Forwarded-For` que llega desde la red de Docker (`DOCKER_SUBNET`). Así el límite de intentos de inicio de sesión es por persona y no de toda la clínica. Para eso nginx debe mandar los dos encabezados `X-Forwarded-*` de arriba.
 
+**La plataforma** (`plataforma.midominio.com`, donde VALO aprueba las clínicas) tiene su propio bloque de nginx, su certificado y un script para encenderla y apagarla: [`proceso-despliegue-back.md`](./proceso-despliegue-back.md) § 10. Se aplica cuando esté implementada (`back/docs/plataforma/`).
+
 ## 7. Primer ingreso
 
 1. Abrir `https://clinica.midominio.com` e iniciar sesión con `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.

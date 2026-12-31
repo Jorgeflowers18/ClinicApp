@@ -31,7 +31,8 @@ El orden importa: las pantallas se cruzan por id (una cita apunta a un paciente,
 |---|---|---|---|
 | 13 | ✅ Hecho (2026-12-01). Elegir la clínica al entrar, cambiarla desde el menú y el aviso entre pestañas (`documentacion/arquitectura-frontend.md` § Varias clínicas) | — | ✅ MC-01 |
 | 14 | ✅ Hecho (2026-12-02). El alcance en la ficha del personal, el aviso de la historia que no es suya, los permisos por módulo, el selector de sede con `/branches/mine` y el Jefe de inventario (`documentacion/arquitectura-frontend.md` § Roles y alcance) | 13 | ✅ MC-03 |
-| 15 | [`15-mensajeria-por-clinica.md`](./15-mensajeria-por-clinica.md): la pantalla de Administración para el correo y el WhatsApp de cada clínica | 13 | ✅ MC-04 |
+| 15 | [`15-mensajeria-por-clinica.md`](./15-mensajeria-por-clinica.md): la pantalla de Administración para el correo y el WhatsApp de cada clínica. **Requisito para salir a producción.** | 13 | ✅ MC-04 |
+| 16 | [`16-plataforma.md`](./16-plataforma.md): "Registrar mi clínica", los textos legales y la plataforma (`plataforma.midominio.com`), con su propio build | 13 | PL-00 a PL-05 (`back/docs/plataforma/`) |
 
 
 **El back ya no bloquea ningún plan del 0 al 12:** lo que los planes 2, 3, 7 y 8 le pedían está implementado, con pruebas, y documentado en `back/docs/endpoints-api.md`. Queda una sola decisión de la clínica que afecta al frontend: si el teléfono del paciente es opcional. La API ya lo acepta vacío.

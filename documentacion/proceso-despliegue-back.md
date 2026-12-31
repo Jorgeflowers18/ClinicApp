@@ -177,3 +177,197 @@ Respaldos y restauración de la base, los adjuntos y las llaves del cifrado: [`p
 - La API corre sin privilegios (usuario `app`), y la base y la API solo escuchan en `127.0.0.1`.
 - **Si cambia `AUTH_SIGNING_KEY`, se cierran todas las sesiones.** Sirve para expulsar a todos si se filtró la clave.
 - **Respaldos:** la base y los adjuntos tienen datos de salud, y las llaves descifran los secretos de la mensajería. Los respaldos deben copiarse fuera del Droplet y probarse restaurando al menos una vez.
+
+## 10. La plataforma: encenderla y apagarla
+
+> ⏳ **Se aplica cuando esté implementada la plataforma** (`back/docs/plataforma/`, decisión P7). Hasta entonces no hay nada que configurar.
+
+La plataforma (`plataforma.midominio.com`) es donde VALO aprueba las clínicas. Usa la misma API que la app de las clínicas, pero tiene su propio bloque de nginx. **Se puede dejar apagada** y encenderla solo cuando se va a usar. Apagada, el subdominio cierra la conexión sin responder, y la app de las clínicas bloquea las rutas de la plataforma, así que **no se puede llegar a ella desde ningún lado**.
+
+**Lo que sigue funcionando con la plataforma apagada:**
+- la app de las clínicas;
+- el formulario "Registrar mi clínica": las solicitudes quedan pendientes y los avisos a VALO siguen llegando por correo;
+- **la renovación de los dos certificados.** No hay que dejar vencer ninguno: un certificado vencido no frena a un atacante (sus herramientas ignoran la advertencia) y obliga a quien entra a aceptar una advertencia, que es justo lo que aprovecha quien intercepta una red.
+
+### 10.1 Configuración (una sola vez)
+
+**1. DNS:** un registro `A` para `plataforma.midominio.com` con la misma IP del Droplet.
+
+**2. Tres archivos de nginx** en `/etc/nginx/sites-available/` (cambiando el dominio):
+
+`clinicapp-plataforma-http`, el puerto 80. **Queda siempre encendido**, para que `certbot` pueda renovar el certificado:
+
+```nginx
+server {
+    listen 80;
+    server_name plataforma.midominio.com;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+```
+
+`clinicapp-plataforma`, la plataforma **encendida**:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name plataforma.midominio.com;
+
+    ssl_certificate     /etc/letsencrypt/live/plataforma.midominio.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/plataforma.midominio.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Opcional, solo con IP fija: dejar entrar solo desde las IP de VALO.
+    # allow 203.0.113.10;
+    # deny all;
+
+    root /var/www/clinicapp-plataforma;
+    index platform.html;
+
+    # Solo el login y la plataforma. proxy_set_header reemplaza el encabezado que mande el navegador.
+    location ~ ^/api/(auth|platform)/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-ClinicApp-Surface plataforma;
+    }
+
+    # El resto de la API no existe para la plataforma.
+    location /api/ {
+        return 404;
+    }
+
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+
+    location / {
+        try_files $uri $uri/ /platform.html;
+    }
+}
+```
+
+`clinicapp-plataforma-apagada`, la plataforma **apagada**: usa el mismo certificado (así no aparece el de la app de las clínicas) y cierra la conexión sin responder.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name plataforma.midominio.com;
+
+    ssl_certificate     /etc/letsencrypt/live/plataforma.midominio.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/plataforma.midominio.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+
+    return 444;
+}
+```
+
+**3. En el bloque de la app de las clínicas** (`/etc/nginx/sites-available/clinicapp`, [`proceso-despliegue-prod.md`](./proceso-despliegue-prod.md) § 6), dentro de `server`:
+
+```nginx
+    # La plataforma no existe en la app de las clínicas.
+    location /api/platform/ {
+        return 404;
+    }
+```
+
+Y en su `location /api/`, la línea:
+
+```nginx
+        proxy_set_header X-ClinicApp-Surface clinicas;
+```
+
+**4. El certificado, por separado del de la app.** Así, si algo le pasa a uno, el otro sigue funcionando.
+
+```bash
+sudo mkdir -p /var/www/certbot /var/www/clinicapp-plataforma
+sudo ln -s /etc/nginx/sites-available/clinicapp-plataforma-http /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+
+# webroot: renueva con el bloque del puerto 80, esté la plataforma encendida o apagada.
+sudo certbot certonly --webroot -w /var/www/certbot -d plataforma.midominio.com \
+  --deploy-hook "systemctl reload nginx"
+
+# Empieza apagada.
+sudo ln -s /etc/nginx/sites-available/clinicapp-plataforma-apagada /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+**5. El script para encenderla y apagarla,** `/usr/local/bin/clinicapp-plataforma`:
+
+```bash
+sudo tee /usr/local/bin/clinicapp-plataforma > /dev/null <<'SCRIPT'
+#!/bin/sh
+# Enciende o apaga la plataforma de ClinicApp en nginx. Uso: clinicapp-plataforma encender | apagar | estado
+set -e
+AVAILABLE=/etc/nginx/sites-available
+ENABLED=/etc/nginx/sites-enabled
+
+case "$1" in
+  encender)
+    rm -f "$ENABLED/clinicapp-plataforma-apagada"
+    ln -sf "$AVAILABLE/clinicapp-plataforma" "$ENABLED/clinicapp-plataforma"
+    ;;
+  apagar)
+    rm -f "$ENABLED/clinicapp-plataforma"
+    ln -sf "$AVAILABLE/clinicapp-plataforma-apagada" "$ENABLED/clinicapp-plataforma-apagada"
+    ;;
+  estado)
+    if [ -e "$ENABLED/clinicapp-plataforma" ]; then echo "encendida"; else echo "apagada"; fi
+    exit 0
+    ;;
+  *)
+    echo "Uso: clinicapp-plataforma encender | apagar | estado" >&2
+    exit 1
+    ;;
+esac
+
+# Si la configuración tiene un error, nginx sigue con la anterior y el script avisa.
+nginx -t && systemctl reload nginx
+echo "Plataforma: $1 listo."
+SCRIPT
+sudo chmod 755 /usr/local/bin/clinicapp-plataforma
+```
+
+### 10.2 Uso
+
+```bash
+sudo clinicapp-plataforma estado      # encendida o apagada
+sudo clinicapp-plataforma encender    # antes de entrar a https://plataforma.midominio.com
+sudo clinicapp-plataforma apagar      # al terminar
+```
+
+**Comprobar que quedó apagada,** desde otra computadora:
+
+```bash
+curl -sS https://plataforma.midominio.com/ ; echo "salida: $?"          # "Empty reply from server" (444)
+curl -sS -o /dev/null -w "%{http_code}\n" https://clinica.midominio.com/api/platform/admins   # 404
+```
+
+**Comprobar que los certificados se renuevan** (con la plataforma encendida o apagada):
+
+```bash
+sudo certbot renew --dry-run
+sudo certbot certificates    # los dos, con su fecha de vencimiento
+```
+
+### 10.3 El interruptor de la API (segunda capa)
+
+Si nginx quedara mal configurado, la API tiene su propio interruptor. Con `PLATFORM_ENABLED=false` en `back/.env`, todo `/api/platform/*` y el login de plataforma responden `404`, aunque alguien llegue a ellos. Se aplica reiniciando la API:
+
+```bash
+cd /home/dental-test/ClinicApp/back
+nano .env                        # PLATFORM_ENABLED=false   (o true)
+docker compose up -d api
+```
+
+Con `false`, las solicitudes de clínica se siguen recibiendo, pero nadie las puede aprobar hasta volver a `true`.

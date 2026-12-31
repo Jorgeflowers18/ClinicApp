@@ -1,0 +1,75 @@
+# PL-02: el segundo factor de las cuentas de plataforma
+
+- **Estado:** 📝 Sin implementar. Decisión P8 aprobada el 2026-12-28.
+- **Responsable:** Jorge Flores.
+- **Depende de:** PL-01.
+- **Requisito para salir a producción.**
+
+## Objetivo
+
+Una cuenta de plataforma puede crear y desactivar clínicas, así que una contraseña robada no debe alcanzar para entrar. Se pide además un código de 6 dígitos de una app de autenticación (TOTP, RFC 6238), como Google Authenticator, Microsoft Authenticator o 1Password. Si se pierde el teléfono, sirven los códigos de respaldo.
+
+Solo para las cuentas de plataforma. El personal de las clínicas sigue igual.
+
+## 1. Datos
+
+**En `users`:**
+- `totp_secret`: el secreto, cifrado con `SecretProtector` (Data Protection, el mismo de los secretos de MC-04). Nunca se devuelve.
+- `totp_enabled_at`: `null` mientras no lo configuró.
+
+**`user_recovery_codes`:** `id`, `user_id`, `code_hash` (SHA-256), `created_at` y `used_at`. Son 10 códigos por cuenta, de un solo uso. Al generar otros, los anteriores se borran.
+
+## 2. El login con el segundo factor
+
+1. **`POST /api/auth/login`** por la superficie `plataforma`, con la contraseña correcta:
+   - **si ya configuró el segundo factor:** `200` `{ requiresSecondFactor: true, secondFactorToken }`. Es un pase de 5 minutos que solo sirve para el paso 2.
+   - **si todavía no lo configuró:** `200` `{ requiresSecondFactorSetup: true, secondFactorToken }`.
+2. **`POST /api/auth/login/second-factor`:** `{ secondFactorToken, code }` (6 dígitos) o `{ secondFactorToken, recoveryCode }`. Si vale, abre la sesión como un login normal. Si no, `401` "El código no es válido".
+3. **La configuración la primera vez:**
+   - `POST /api/auth/platform/totp/setup` `{ secondFactorToken }` → `{ otpauthUri, secret }`. El front muestra el código QR del `otpauthUri` y el secreto para escribirlo a mano. El emisor es `ClinicApp (VALO)` y la cuenta, el correo.
+   - `POST /api/auth/platform/totp/confirm` `{ secondFactorToken, code }` → guarda `totp_enabled_at`, abre la sesión y devuelve los 10 códigos de respaldo **una sola vez**.
+
+**Las reglas:**
+- **Tolerancia:** el código de 30 segundos actual, el anterior y el siguiente, por el desfase del reloj del teléfono.
+- **Un código no sirve dos veces:** se guarda el último paso de tiempo usado.
+- **Límite de intentos:** el mismo `RateLimits.Auth` de hoy y, además, **5 códigos equivocados seguidos** anulan el pase, y hay que volver a poner la contraseña.
+- **Cada código de respaldo usado** se marca. Al quedar 2 o menos, la plataforma lo avisa.
+
+## 3. Con la sesión abierta
+
+| Endpoint | Qué hace |
+|---|---|
+| `POST /api/auth/platform/recovery-codes` | `{ code }`, un código del autenticador. Genera 10 códigos nuevos y anula los anteriores. |
+| `POST /api/auth/platform/totp/reset` | `{ code }`. Cambia de teléfono: borra el secreto, y en el próximo login se configura de nuevo. |
+
+**Si una cuenta de plataforma pierde el teléfono y los códigos:**
+- otra cuenta de plataforma activa puede restablecer su segundo factor con `POST /api/platform/admins/{userId}/reset-second-factor`, que queda en el registro de acciones de PL-05;
+- si es la única cuenta, se restablece desde el servidor con un comando documentado en `documentacion/proceso-despliegue-back.md`.
+
+## 4. En desarrollo
+
+La cuenta `plataforma@clinica.com` no exige segundo factor (`Platform:RequireSecondFactor=false` solo en `appsettings.Development.json`). En producción es siempre `true` y no se puede apagar desde el `.env`.
+
+## 5. Pruebas
+
+- El login de plataforma sin código no abre sesión.
+- Pasa con un código válido, con el anterior y con el siguiente.
+- No pasa con uno vencido ni con uno ya usado.
+- Los códigos de respaldo:
+  - cada uno sirve una vez;
+  - generar otros anula los anteriores.
+- 5 códigos equivocados anulan el pase.
+- El pase vence a los 5 minutos y solo sirve para su cuenta.
+- La configuración la primera vez:
+  - el QR no se puede pedir sin el pase;
+  - la confirmación exige un código válido.
+- El secreto se guarda cifrado y ningún endpoint lo devuelve después de la configuración.
+- El restablecimiento por otra cuenta queda registrado.
+- **Migración:** subir, bajar y volver a subir en `clinicapp_migcheck`, que se borra al terminar.
+
+## Al terminar
+
+- **`estructura-base.md`:** el segundo factor.
+- **`endpoints-api.md`:** los endpoints nuevos de `auth`.
+- **`proceso-despliegue-back.md`:** el comando para restablecer el segundo factor desde el servidor.
+- **`pruebas.md`:** las pruebas nuevas.
