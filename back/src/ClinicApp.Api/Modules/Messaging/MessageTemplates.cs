@@ -267,15 +267,7 @@ public class MessageTemplateConfiguration : IEntityTypeConfiguration<MessageTemp
         builder.HasOne<MessageChannel>().WithMany().HasForeignKey(template => template.Channel).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(template => template.UpdatedByUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasMany(template => template.Variables).WithOne().HasForeignKey(variable => variable.TemplateId).OnDelete(DeleteBehavior.Cascade);
-
-        builder.HasData(MessageTemplateSeed.Templates.Select(template => new MessageTemplate
-        {
-            // Las de la primera clínica; las clínicas nuevas reciben una copia (InstitutionProvisioning, MC-01 D6).
-            InstitutionId = Institution.InstitutionProfile.DemoId,
-            Id = template.Id, Type = template.Type, Channel = template.Channel, Name = template.Name, Subject = template.Subject,
-            Body = template.Body, Editable = template.Editable, Active = template.Active, UpdatedAt = template.UpdatedAt,
-            ProviderTemplateName = template.ProviderTemplateName, ProviderLanguage = template.ProviderLanguage, ProviderStatus = template.ProviderStatus,
-        }));
+        // Sin HasData: son de cada clínica. InstitutionProvisioning copia las de MessageTemplateSeed, con ids propios (PL-00).
     }
 }
 
@@ -305,7 +297,6 @@ public class MessageTemplateVariableConfiguration : IEntityTypeConfiguration<Mes
         builder.HasKey(variable => new { variable.TemplateId, variable.Position });
         builder.Property(variable => variable.VariableToken).HasMaxLength(40);
         builder.HasOne<MessageVariable>().WithMany().HasForeignKey(variable => variable.VariableToken).OnDelete(DeleteBehavior.Restrict);
-
-        builder.HasData(MessageTemplateSeed.TemplateVariableRows());
+        // Sin HasData: son de las plantillas de cada clínica (InstitutionProvisioning, PL-00).
     }
 }

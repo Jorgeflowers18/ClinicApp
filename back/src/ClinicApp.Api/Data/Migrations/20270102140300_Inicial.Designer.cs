@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace ClinicApp.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261129043655_RolesModulos")]
-    partial class RolesModulos
+    [Migration("20270102140300_Inicial")]
+    partial class Inicial
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -27,14 +27,16 @@ namespace ClinicApp.Api.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.HasSequence<int>("patient_record_number_seq");
-
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Appointment", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -47,6 +49,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<DateTime>("End")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("end");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
@@ -97,6 +103,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_appointments_created_by_user_id");
 
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_appointments_institution_id");
+
                     b.HasIndex("Start")
                         .HasDatabaseName("ix_appointments_start");
 
@@ -105,6 +114,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("TreatmentId")
                         .HasDatabaseName("ix_appointments_treatment_id");
+
+                    b.HasIndex("BranchId", "Start")
+                        .HasDatabaseName("ix_appointments_branch_id_start");
 
                     b.HasIndex("PatientId", "Start")
                         .HasDatabaseName("ix_appointments_patient_id_start");
@@ -131,20 +143,28 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnName("id");
 
                     b.Property<bool>("Active")
-                        .ValueGeneratedOnAdd()
+                        .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("boolean")
-                        .HasDefaultValue(true)
-                        .HasColumnName("active");
+                        .HasColumnName("active")
+                        .HasComputedColumnSql("status = 'ACTIVE'", true);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("name");
+
+                    b.Property<Guid?>("ProfessionalTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_type_id");
 
                     b.Property<string>("RegistrationNumber")
                         .IsRequired()
@@ -154,17 +174,34 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.Property<string>("Specialty")
                         .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
                         .HasColumnName("specialty");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("ACTIVE")
+                        .HasColumnName("status");
 
                     b.HasKey("Id")
                         .HasName("pk_professionals");
 
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_professionals_institution_id");
+
                     b.HasIndex("Name")
                         .HasDatabaseName("ix_professionals_name");
 
-                    b.ToTable("professionals", (string)null);
+                    b.HasIndex("ProfessionalTypeId")
+                        .HasDatabaseName("ix_professionals_professional_type_id");
+
+                    b.ToTable("professionals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_professionals_status", "status IN ('ACTIVE', 'INACTIVE', 'RETIRED')");
+                        });
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Room", b =>
@@ -180,9 +217,17 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("active");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -193,7 +238,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_rooms");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_rooms_institution_id");
+
+                    b.HasIndex("BranchId", "Name")
                         .IsUnique()
                         .HasDatabaseName("ix_rooms_name_active")
                         .HasFilter("active");
@@ -208,6 +256,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -219,6 +271,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<DateTime>("End")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("end");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<Guid?>("ProfessionalId")
                         .HasColumnType("uuid")
@@ -241,8 +297,14 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_schedule_blocks");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_schedule_blocks_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_schedule_blocks_created_by_user_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_schedule_blocks_institution_id");
 
                     b.HasIndex("ProfessionalId")
                         .HasDatabaseName("ix_schedule_blocks_professional_id");
@@ -295,6 +357,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasMaxLength(160)
                         .HasColumnType("character varying(160)")
                         .HasColumnName("institution");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("LastName")
                         .IsRequired()
@@ -349,11 +415,6 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_access_requests_created_at");
 
-                    b.HasIndex("Email")
-                        .IsUnique()
-                        .HasDatabaseName("ix_access_requests_open_email")
-                        .HasFilter("status <> 'created'");
-
                     b.HasIndex("LinkedUserId")
                         .HasDatabaseName("ix_access_requests_linked_user_id");
 
@@ -368,6 +429,11 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("UpdatedAt")
                         .HasDatabaseName("ix_access_requests_updated_at");
+
+                    b.HasIndex("InstitutionId", "Email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_access_requests_open_email")
+                        .HasFilter("status <> 'created'");
 
                     b.ToTable("access_requests", null, t =>
                         {
@@ -401,6 +467,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("description");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.PrimitiveCollection<List<string>>("Modules")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -425,18 +495,18 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_access_roles");
 
-                    b.HasIndex("Builtin")
+                    b.HasIndex("InstitutionId", "Builtin")
                         .IsUnique()
-                        .HasDatabaseName("ix_access_roles_builtin")
+                        .HasDatabaseName("ix_access_roles_institution_id_builtin")
                         .HasFilter("builtin IS NOT NULL");
 
-                    b.HasIndex("NormalizedName")
+                    b.HasIndex("InstitutionId", "NormalizedName")
                         .IsUnique()
-                        .HasDatabaseName("ix_access_roles_normalized_name");
+                        .HasDatabaseName("ix_access_roles_institution_id_normalized_name");
 
                     b.ToTable("access_roles", null, t =>
                         {
-                            t.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico')");
+                            t.HasCheckConstraint("ck_access_roles_builtin", "builtin IS NULL OR builtin IN ('admin', 'recepcion', 'medico', 'inventario')");
                         });
                 });
 
@@ -497,6 +567,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<bool>("Persistent")
                         .HasColumnType("boolean")
                         .HasColumnName("persistent");
@@ -522,6 +596,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_refresh_tokens");
 
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_refresh_tokens_institution_id");
+
                     b.HasIndex("TokenHash")
                         .IsUnique()
                         .HasDatabaseName("ix_refresh_tokens_token_hash");
@@ -530,6 +607,25 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDatabaseName("ix_refresh_tokens_user_id");
 
                     b.ToTable("refresh_tokens", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.StaffMemberAccessRole", b =>
+                {
+                    b.Property<Guid>("StaffMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("staff_member_id");
+
+                    b.Property<Guid>("AccessRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("access_role_id");
+
+                    b.HasKey("StaffMemberId", "AccessRoleId")
+                        .HasName("pk_staff_member_access_roles");
+
+                    b.HasIndex("AccessRoleId")
+                        .HasDatabaseName("ix_staff_member_access_roles_access_role_id");
+
+                    b.ToTable("staff_member_access_roles", (string)null);
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.User", b =>
@@ -575,16 +671,6 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("password_set_at");
 
-                    b.Property<Guid?>("ProfessionalId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("professional_id");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("role");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -605,11 +691,6 @@ namespace ClinicApp.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_users_email");
 
-                    b.HasIndex("ProfessionalId")
-                        .IsUnique()
-                        .HasDatabaseName("ix_users_professional_id")
-                        .HasFilter("professional_id IS NOT NULL");
-
                     b.HasIndex("Username")
                         .IsUnique()
                         .HasDatabaseName("ix_users_username")
@@ -617,31 +698,10 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.ToTable("users", null, t =>
                         {
-                            t.HasCheckConstraint("ck_users_role", "role IN ('admin', 'recepcion', 'medico')");
-
                             t.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'blocked')");
 
                             t.HasCheckConstraint("ck_users_username_lowercase", "username = lower(username)");
                         });
-                });
-
-            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.UserAccessRole", b =>
-                {
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("user_id");
-
-                    b.Property<Guid>("AccessRoleId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("access_role_id");
-
-                    b.HasKey("UserId", "AccessRoleId")
-                        .HasName("pk_user_access_roles");
-
-                    b.HasIndex("AccessRoleId")
-                        .HasDatabaseName("ix_user_access_roles_access_role_id");
-
-                    b.ToTable("user_access_roles", (string)null);
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ArchiveCategory", b =>
@@ -671,6 +731,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(300)")
                         .HasColumnName("description");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -687,6 +751,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_archive_categories");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_archive_categories_institution_id");
 
                     b.ToTable("archive_categories", null, t =>
                         {
@@ -705,6 +772,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -721,6 +792,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_archive_tags");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_archive_tags_institution_id");
 
                     b.ToTable("archive_tags", (string)null);
                 });
@@ -775,6 +849,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("exam_request_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -858,6 +936,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("EncounterId")
                         .HasDatabaseName("ix_clinical_attachments_encounter_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_clinical_attachments_institution_id");
 
                     b.HasIndex("PatientId")
                         .HasDatabaseName("ix_clinical_attachments_patient_id");
@@ -976,6 +1057,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("asa");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<string>("CariesRisk")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1027,6 +1112,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("extraoral_exam");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("IntraoralExam")
                         .IsRequired()
@@ -1133,11 +1222,17 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDatabaseName("ix_clinical_encounters_appointment_id")
                         .HasFilter("appointment_id IS NOT NULL");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_clinical_encounters_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_clinical_encounters_created_by_user_id");
 
                     b.HasIndex("Date")
                         .HasDatabaseName("ix_clinical_encounters_date");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_clinical_encounters_institution_id");
 
                     b.HasIndex("ProfessionalId")
                         .HasDatabaseName("ix_clinical_encounters_professional_id");
@@ -1190,6 +1285,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("habits");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("MedicalBackground")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1225,6 +1324,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasKey("PatientId")
                         .HasName("pk_clinical_records");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_clinical_records_institution_id");
 
                     b.HasIndex("UpdatedByUserId")
                         .HasDatabaseName("ix_clinical_records_updated_by_user_id");
@@ -1327,6 +1429,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("numeric(10,2)")
                         .HasColumnName("amount");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1334,6 +1440,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date")
                         .HasColumnName("date");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Method")
                         .IsRequired()
@@ -1387,8 +1497,14 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_financial_payments");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_financial_payments_branch_id");
+
                     b.HasIndex("Date")
                         .HasDatabaseName("ix_financial_payments_date");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_financial_payments_institution_id");
 
                     b.HasIndex("RegisteredByUserId")
                         .HasDatabaseName("ix_financial_payments_registered_by_user_id");
@@ -1417,6 +1533,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
 
                     b.Property<string>("Address")
                         .IsRequired()
@@ -1462,7 +1582,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasDatabaseName("ix_institution_branches_main")
                         .HasFilter("is_main");
 
-                    b.ToTable("institution_branches", (string)null);
+                    b.ToTable("institution_branches", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_institution_branches_main_active", "active OR NOT is_main");
+                        });
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Institution.InstitutionProfile", b =>
@@ -1472,11 +1595,19 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
                     b.Property<string>("Address")
                         .IsRequired()
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)")
                         .HasColumnName("address");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -1512,6 +1643,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(160)")
                         .HasColumnName("name");
 
+                    b.Property<int>("NextRecordNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("next_record_number");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -1530,11 +1665,23 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(13)")
                         .HasColumnName("ruc");
 
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("slug");
+
                     b.Property<string>("Subtitle")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("subtitle");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("time_zone");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1553,12 +1700,20 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_institutions");
 
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_institutions_slug");
+
                     b.HasIndex("UpdatedByUserId")
                         .HasDatabaseName("ix_institutions_updated_by_user_id");
 
                     b.ToTable("institutions", null, t =>
                         {
+                            t.HasCheckConstraint("ck_institutions_next_record_number", "next_record_number >= 1");
+
                             t.HasCheckConstraint("ck_institutions_ruc", "ruc = '' OR ruc ~ '^[0-9]{13}$'");
+
+                            t.HasCheckConstraint("ck_institutions_slug", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'");
                         });
                 });
 
@@ -1578,6 +1733,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Kind")
                         .IsRequired()
@@ -1618,6 +1777,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_inventory_items");
 
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_inventory_items_institution_id");
+
                     b.HasIndex("Name")
                         .HasDatabaseName("ix_inventory_items_name");
 
@@ -1633,12 +1795,59 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.InventoryStock", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<int>("MinStock")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_stock");
+
+                    b.Property<int>("Stock")
+                        .HasColumnType("integer")
+                        .HasColumnName("stock");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ItemId", "BranchId")
+                        .HasName("pk_inventory_stock");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_inventory_stock_branch_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_inventory_stock_institution_id");
+
+                    b.ToTable("inventory_stock", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_stock_min_stock", "min_stock >= 0");
+
+                            t.HasCheckConstraint("ck_inventory_stock_stock", "stock >= 0");
+                        });
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.PurchaseOrder", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1647,6 +1856,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
@@ -1670,11 +1883,17 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_purchase_orders");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_purchase_orders_branch_id");
+
                     b.HasIndex("CreatedAt")
                         .HasDatabaseName("ix_purchase_orders_created_at");
 
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_purchase_orders_created_by_user_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_purchase_orders_institution_id");
 
                     b.HasIndex("SupplierId")
                         .HasDatabaseName("ix_purchase_orders_supplier_id");
@@ -1741,6 +1960,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1748,6 +1971,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
@@ -1771,8 +1998,14 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_sterilization_cycles");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_sterilization_cycles_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_sterilization_cycles_created_by_user_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_sterilization_cycles_institution_id");
 
                     b.HasIndex("PerformedAt")
                         .HasDatabaseName("ix_sterilization_cycles_performed_at");
@@ -1812,9 +2045,17 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateOnly?>("ExpirationDate")
                         .HasColumnType("date")
                         .HasColumnName("expiration_date");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid")
@@ -1835,11 +2076,17 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_stock_lots");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_stock_lots_branch_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_stock_lots_institution_id");
+
                     b.HasIndex("PurchaseOrderId")
                         .HasDatabaseName("ix_stock_lots_purchase_order_id");
 
-                    b.HasIndex("ItemId", "ExpirationDate")
-                        .HasDatabaseName("ix_stock_lots_item_id_expiration_date");
+                    b.HasIndex("ItemId", "BranchId", "ExpirationDate")
+                        .HasDatabaseName("ix_stock_lots_item_id_branch_id_expiration_date");
 
                     b.ToTable("stock_lots", null, t =>
                         {
@@ -1854,6 +2101,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1861,6 +2112,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid")
@@ -1901,8 +2156,14 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_stock_movements");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_stock_movements_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_stock_movements_created_by_user_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_stock_movements_institution_id");
 
                     b.HasIndex("LotId")
                         .HasDatabaseName("ix_stock_movements_lot_id");
@@ -1916,11 +2177,11 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("TreatmentAssignmentId")
                         .HasDatabaseName("ix_stock_movements_treatment_assignment_id");
 
-                    b.HasIndex("ItemId", "CreatedAt")
-                        .HasDatabaseName("ix_stock_movements_item_id_created_at");
-
                     b.HasIndex("Type", "CreatedAt")
                         .HasDatabaseName("ix_stock_movements_type_created_at");
+
+                    b.HasIndex("ItemId", "BranchId", "CreatedAt")
+                        .HasDatabaseName("ix_stock_movements_item_id_branch_id_created_at");
 
                     b.ToTable("stock_movements", null, t =>
                         {
@@ -1956,6 +2217,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(254)")
                         .HasColumnName("email");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -1975,10 +2240,656 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_suppliers");
 
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_suppliers_institution_id");
+
                     b.ToTable("suppliers", (string)null);
                 });
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationLog", b =>
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", b =>
+                {
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("FromAddress")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasDefaultValue("")
+                        .HasColumnName("from_address");
+
+                    b.Property<string>("FromName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasDefaultValue("")
+                        .HasColumnName("from_name");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("plataforma")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("ReplyTo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasDefaultValue("")
+                        .HasColumnName("reply_to");
+
+                    b.Property<string>("SmtpHost")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("smtp_host");
+
+                    b.Property<string>("SmtpPasswordProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("smtp_password_protected");
+
+                    b.Property<int>("SmtpPort")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(587)
+                        .HasColumnName("smtp_port");
+
+                    b.Property<string>("SmtpUsername")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("")
+                        .HasColumnName("smtp_username");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("InstitutionId")
+                        .HasName("pk_institution_email_settings");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_institution_email_settings_updated_by_user_id");
+
+                    b.ToTable("institution_email_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_institution_email_settings_mode", "mode IN ('plataforma', 'smtp', 'apagado')");
+
+                            t.HasCheckConstraint("ck_institution_email_settings_port", "smtp_port BETWEEN 1 AND 65535");
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionWhatsAppSettings", b =>
+                {
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("AccessTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("access_token_protected");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("ApiVersion")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("api_version");
+
+                    b.Property<string>("AppSecretProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("app_secret_protected");
+
+                    b.Property<string>("BusinessAccountId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("business_account_id");
+
+                    b.Property<DateTime?>("LastWebhookAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_webhook_at");
+
+                    b.Property<string>("PhoneNumberId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("phone_number_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<string>("VerifyTokenProtected")
+                        .HasColumnType("text")
+                        .HasColumnName("verify_token_protected");
+
+                    b.Property<string>("WebhookKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("webhook_key");
+
+                    b.HasKey("InstitutionId")
+                        .HasName("pk_institution_whatsapp_settings");
+
+                    b.HasIndex("PhoneNumberId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_institution_whatsapp_settings_phone_number_id")
+                        .HasFilter("phone_number_id <> ''");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_institution_whatsapp_settings_updated_by_user_id");
+
+                    b.HasIndex("WebhookKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_institution_whatsapp_settings_webhook_key");
+
+                    b.ToTable("institution_whatsapp_settings", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageChannel", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("InUse")
+                        .HasColumnType("boolean")
+                        .HasColumnName("in_use");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.HasKey("Code")
+                        .HasName("pk_message_channels");
+
+                    b.ToTable("message_channels", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "email",
+                            Description = "Correos a pacientes y al personal, por SMTP.",
+                            InUse = true,
+                            Name = "Correo",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Code = "whatsapp",
+                            Description = "Avisos de citas a pacientes, con plantillas aprobadas por Meta.",
+                            InUse = true,
+                            Name = "WhatsApp",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Code = "sms",
+                            Description = "Ya no se usa: solo por el historial.",
+                            InUse = false,
+                            Name = "SMS",
+                            SortOrder = 3
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("FallbackChannel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("fallback_channel");
+
+                    b.Property<string>("MessageType")
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("message_type");
+
+                    b.Property<string>("PrimaryChannel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("primary_channel");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_contingency_rules");
+
+                    b.HasIndex("FallbackChannel")
+                        .HasDatabaseName("ix_message_contingency_rules_fallback_channel");
+
+                    b.HasIndex("PrimaryChannel", "Trigger", "MessageType")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_contingency_rules_primary_channel_trigger_message_t");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("PrimaryChannel", "Trigger", "MessageType"), false);
+
+                    b.ToTable("message_contingency_rules", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_contingency_rules_channels", "primary_channel <> fallback_channel");
+
+                            t.HasCheckConstraint("ck_message_contingency_rules_trigger", "trigger IN ('fallo_envio', 'sin_destinatario', 'plantilla_no_disponible')");
+
+                            t.HasCheckConstraint("ck_message_contingency_rules_type", "message_type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000c1"),
+                            Active = true,
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Si WhatsApp no entrega el mensaje, se envía por correo.",
+                            FallbackChannel = "email",
+                            PrimaryChannel = "whatsapp",
+                            Trigger = "fallo_envio"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000c2"),
+                            Active = true,
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Si el paciente no tiene un celular válido, se envía por correo.",
+                            FallbackChannel = "email",
+                            PrimaryChannel = "whatsapp",
+                            Trigger = "sin_destinatario"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-7000-8000-0000000000c3"),
+                            Active = true,
+                            CreatedAt = new DateTime(2026, 12, 2, 0, 0, 0, 0, DateTimeKind.Utc),
+                            Description = "Si la plantilla de WhatsApp no está aprobada y activa, se envía por correo.",
+                            FallbackChannel = "email",
+                            PrimaryChannel = "whatsapp",
+                            Trigger = "plantilla_no_disponible"
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("body");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("channel");
+
+                    b.Property<bool>("Editable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("editable");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProviderLanguage")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("provider_language");
+
+                    b.Property<string>("ProviderStatus")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("provider_status");
+
+                    b.Property<string>("ProviderStatusReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("provider_status_reason");
+
+                    b.Property<DateTime?>("ProviderSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("provider_synced_at");
+
+                    b.Property<string>("ProviderTemplateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_template_name");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_templates");
+
+                    b.HasIndex("Channel")
+                        .HasDatabaseName("ix_message_templates_channel");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_message_templates_updated_by_user_id");
+
+                    b.HasIndex("InstitutionId", "Type", "Channel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_message_templates_institution_id_type_channel");
+
+                    b.ToTable("message_templates", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_templates_active", "editable OR active");
+
+                            t.HasCheckConstraint("ck_message_templates_provider_status", "provider_status IN ('sin_configurar', 'pendiente', 'aprobada', 'rechazada', 'pausada', 'desactivada', 'no_coincide')");
+
+                            t.HasCheckConstraint("ck_message_templates_subject", "channel <> 'email' OR subject IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_message_templates_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
+
+                            t.HasCheckConstraint("ck_message_templates_whatsapp_active", "channel <> 'whatsapp' OR NOT active OR provider_status = 'aprobada'");
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplateVariable", b =>
+                {
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("VariableToken")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("variable_token");
+
+                    b.HasKey("TemplateId", "Position")
+                        .HasName("pk_message_template_variables");
+
+                    b.HasIndex("VariableToken")
+                        .HasDatabaseName("ix_message_template_variables_variable_token");
+
+                    b.ToTable("message_template_variables", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageVariable", b =>
+                {
+                    b.Property<string>("Token")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("token");
+
+                    b.Property<string>("Example")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("example");
+
+                    b.Property<string>("Fallback")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("fallback");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("label");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)")
+                        .HasColumnName("scope");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Token")
+                        .HasName("pk_message_variables");
+
+                    b.ToTable("message_variables", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_message_variables_scope", "scope IN ('cita', 'reprogramacion', 'personal', 'todas')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Token = "[nombre de la clínica]",
+                            Example = "Clínica Sonrisas",
+                            Fallback = "la clínica",
+                            Label = "Nombre de la clínica",
+                            Scope = "todas",
+                            SortOrder = 1,
+                            Source = "Nombre del perfil institucional"
+                        },
+                        new
+                        {
+                            Token = "[nombre del cliente]",
+                            Example = "María González",
+                            Label = "Nombre del cliente",
+                            Scope = "cita",
+                            SortOrder = 2,
+                            Source = "Nombres y apellidos del paciente"
+                        },
+                        new
+                        {
+                            Token = "[fecha de la cita]",
+                            Example = "12 de septiembre",
+                            Label = "Fecha de la cita",
+                            Scope = "cita",
+                            SortOrder = 3,
+                            Source = "Fecha de inicio de la cita, en la hora de la clínica"
+                        },
+                        new
+                        {
+                            Token = "[hora de la cita]",
+                            Example = "10:00 am",
+                            Label = "Hora de la cita",
+                            Scope = "cita",
+                            SortOrder = 4,
+                            Source = "Hora de inicio de la cita, en la hora de la clínica"
+                        },
+                        new
+                        {
+                            Token = "[profesional]",
+                            Example = "Dra. Carla Ríos",
+                            Label = "Profesional",
+                            Scope = "cita",
+                            SortOrder = 5,
+                            Source = "Nombre del profesional de la cita"
+                        },
+                        new
+                        {
+                            Token = "[especialidad]",
+                            Example = "Ortodoncia",
+                            Fallback = "",
+                            Label = "Especialidad",
+                            Scope = "cita",
+                            SortOrder = 6,
+                            Source = "Especialidades del profesional de la cita"
+                        },
+                        new
+                        {
+                            Token = "[consultorio]",
+                            Example = "Consultorio 1",
+                            Fallback = "por confirmar",
+                            Label = "Consultorio",
+                            Scope = "cita",
+                            SortOrder = 7,
+                            Source = "Consultorio de la cita"
+                        },
+                        new
+                        {
+                            Token = "[tratamiento]",
+                            Example = "Limpieza dental",
+                            Fallback = "por confirmar",
+                            Label = "Tratamiento",
+                            Scope = "cita",
+                            SortOrder = 8,
+                            Source = "Tratamiento de la cita"
+                        },
+                        new
+                        {
+                            Token = "[fecha anterior]",
+                            Example = "10 de septiembre",
+                            Label = "Fecha anterior",
+                            Scope = "reprogramacion",
+                            SortOrder = 9,
+                            Source = "Fecha de la cita que el paciente conocía, antes del cambio"
+                        },
+                        new
+                        {
+                            Token = "[hora anterior]",
+                            Example = "3:30 pm",
+                            Label = "Hora anterior",
+                            Scope = "reprogramacion",
+                            SortOrder = 10,
+                            Source = "Hora de la cita que el paciente conocía, antes del cambio"
+                        },
+                        new
+                        {
+                            Token = "[nombre del usuario]",
+                            Example = "Ana Torres",
+                            Label = "Nombre del usuario",
+                            Scope = "personal",
+                            SortOrder = 11,
+                            Source = "Nombre de la cuenta del personal"
+                        },
+                        new
+                        {
+                            Token = "[enlace]",
+                            Example = "https://clinicapp.ec/restablecer?token=…",
+                            Label = "Enlace",
+                            Scope = "personal",
+                            SortOrder = 12,
+                            Source = "Enlace para elegir la contraseña"
+                        },
+                        new
+                        {
+                            Token = "[vigencia]",
+                            Example = "60 minutos",
+                            Label = "Vigencia",
+                            Scope = "personal",
+                            SortOrder = 13,
+                            Source = "Cuánto vale el enlace"
+                        },
+                        new
+                        {
+                            Token = "[sede]",
+                            Example = "Sede Norte",
+                            Fallback = "",
+                            Label = "Sede",
+                            Scope = "cita",
+                            SortOrder = 14,
+                            Source = "Nombre de la sede de la cita"
+                        },
+                        new
+                        {
+                            Token = "[dirección de la sede]",
+                            Example = "Av. Amazonas N24-03",
+                            Fallback = "",
+                            Label = "Dirección de la sede",
+                            Scope = "cita",
+                            SortOrder = 15,
+                            Source = "Dirección de la sede de la cita"
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.OutboundMessage", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -1988,6 +2899,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid?>("AppointmentId")
                         .HasColumnType("uuid")
                         .HasColumnName("appointment_id");
+
+                    b.Property<DateTime?>("AppointmentStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("appointment_start");
 
                     b.Property<int>("Attempts")
                         .HasColumnType("integer")
@@ -1999,24 +2914,76 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("channel");
 
+                    b.Property<Guid?>("ContingencyRuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contingency_rule_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
 
                     b.Property<string>("Error")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("error");
 
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid?>("FallbackOfId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fallback_of_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasMaxLength(1200)
-                        .HasColumnType("character varying(1200)")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
                         .HasColumnName("message");
 
-                    b.Property<Guid>("PatientId")
+                    b.Property<DateTime>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<string>("Parameters")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters");
+
+                    b.Property<Guid?>("PatientId")
                         .HasColumnType("uuid")
                         .HasColumnName("patient_id");
+
+                    b.Property<string>("ProviderMessageId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("provider_message_id");
+
+                    b.Property<string>("ProviderTemplateLanguage")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("provider_template_language");
+
+                    b.Property<string>("ProviderTemplateName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_template_name");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
 
                     b.Property<string>("Recipient")
                         .IsRequired()
@@ -2034,74 +3001,72 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("status");
 
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject");
+
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(25)
                         .HasColumnType("character varying(25)")
                         .HasColumnName("type");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
                     b.HasKey("Id")
-                        .HasName("pk_notification_logs");
+                        .HasName("pk_outbound_messages");
+
+                    b.HasIndex("Channel")
+                        .HasDatabaseName("ix_outbound_messages_channel");
+
+                    b.HasIndex("ContingencyRuleId")
+                        .HasDatabaseName("ix_outbound_messages_contingency_rule_id");
+
+                    b.HasIndex("FallbackOfId")
+                        .HasDatabaseName("ix_outbound_messages_fallback_of_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_outbound_messages_institution_id");
 
                     b.HasIndex("PatientId")
-                        .HasDatabaseName("ix_notification_logs_patient_id");
+                        .HasDatabaseName("ix_outbound_messages_patient_id");
+
+                    b.HasIndex("ProviderMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_outbound_messages_provider_message_id")
+                        .HasFilter("provider_message_id IS NOT NULL");
 
                     b.HasIndex("SentAt")
-                        .HasDatabaseName("ix_notification_logs_sent_at");
+                        .HasDatabaseName("ix_outbound_messages_sent_at");
 
-                    b.HasIndex("AppointmentId", "Type")
+                    b.HasIndex("TemplateId")
+                        .HasDatabaseName("ix_outbound_messages_template_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_outbound_messages_user_id");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_outbound_messages_status_next_attempt_at");
+
+                    b.HasIndex("AppointmentId", "Type", "AppointmentStart")
                         .IsUnique()
-                        .HasDatabaseName("ix_notification_logs_appointment_id_type")
-                        .HasFilter("appointment_id IS NOT NULL");
+                        .HasDatabaseName("ix_outbound_messages_appointment_id_type_appointment_start")
+                        .HasFilter("appointment_id IS NOT NULL AND status <> 'descartada' AND fallback_of_id IS NULL");
 
-                    b.HasIndex("Status", "CreatedAt")
-                        .HasDatabaseName("ix_notification_logs_status_created_at");
-
-                    b.ToTable("notification_logs", null, t =>
+                    b.ToTable("outbound_messages", null, t =>
                         {
-                            t.HasCheckConstraint("ck_notification_logs_channel", "channel IN ('email', 'sms', 'whatsapp')");
+                            t.HasCheckConstraint("ck_outbound_messages_recipient", "(patient_id IS NULL) <> (user_id IS NULL)");
 
-                            t.HasCheckConstraint("ck_notification_logs_status", "status IN ('pendiente', 'enviada', 'fallida')");
+                            t.HasCheckConstraint("ck_outbound_messages_status", "status IN ('pendiente', 'enviada', 'entregada', 'leida', 'fallida', 'descartada')");
 
-                            t.HasCheckConstraint("ck_notification_logs_type", "type IN ('recordatorio_cita', 'confirmacion_cita', 'cancelacion_cita')");
-                        });
-                });
-
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationTemplate", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasColumnName("message");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.Property<Guid?>("UpdatedByUserId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("updated_by_user_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_notification_templates");
-
-                    b.HasIndex("UpdatedByUserId")
-                        .HasDatabaseName("ix_notification_templates_updated_by_user_id");
-
-                    b.ToTable("notification_templates", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("00000000-0000-7000-8000-0000000000d1"),
-                            Message = "Hola [nombre del cliente], te escribimos desde [nombre de la clínica] para recordarte tu cita del [fecha de la cita] a las [hora de la cita] con [profesional]. Si necesitas reprogramar, contáctanos con anticipación. ¡Te esperamos!",
-                            UpdatedAt = new DateTime(2026, 11, 17, 0, 0, 0, 0, DateTimeKind.Utc)
+                            t.HasCheckConstraint("ck_outbound_messages_type", "type IN ('confirmacion_cita', 'recordatorio_cita', 'reprogramacion_cita', 'cancelacion_cita', 'recuperacion_contrasena', 'invitacion')");
                         });
                 });
 
@@ -2202,6 +3167,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("gender");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("InsurancePolicy")
                         .IsRequired()
                         .HasMaxLength(60)
@@ -2242,6 +3211,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("notes");
 
+                    b.Property<DateTime?>("NotificationsConsentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notifications_consent_at");
+
                     b.Property<bool>("NotificationsEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -2261,10 +3234,8 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnName("phone");
 
                     b.Property<int>("RecordNumber")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
-                        .HasColumnName("record_number")
-                        .HasDefaultValueSql("nextval('patient_record_number_seq')");
+                        .HasColumnName("record_number");
 
                     b.Property<string>("TreatmentStatus")
                         .IsRequired()
@@ -2298,12 +3269,12 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasIndex("DocumentId")
                         .HasDatabaseName("ix_patients_document_id");
 
-                    b.HasIndex("RecordNumber")
-                        .IsUnique()
-                        .HasDatabaseName("ix_patients_record_number");
-
                     b.HasIndex("UpdatedByUserId")
                         .HasDatabaseName("ix_patients_updated_by_user_id");
+
+                    b.HasIndex("InstitutionId", "RecordNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_patients_institution_id_record_number");
 
                     b.ToTable("patients", null, t =>
                         {
@@ -2314,6 +3285,348 @@ namespace ClinicApp.Api.Data.Migrations
                             t.HasCheckConstraint("ck_patients_marital_status", "marital_status IN ('', 'soltero', 'casado', 'union_libre', 'divorciado', 'viudo')");
 
                             t.HasCheckConstraint("ck_patients_treatment_status", "treatment_status IN ('activo', 'en seguimiento', 'pendiente', 'inactivo')");
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalAbsence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_professional_absences");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_professional_absences_created_by_user_id");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_professional_absences_institution_id");
+
+                    b.HasIndex("ProfessionalId", "StartDate")
+                        .HasDatabaseName("ix_professional_absences_professional_id_start_date");
+
+                    b.ToTable("professional_absences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_professional_absences_dates", "end_date >= start_date");
+
+                            t.HasCheckConstraint("ck_professional_absences_type", "type IN ('VACATION', 'LEAVE')");
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalSpecialty", b =>
+                {
+                    b.Property<Guid>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<Guid>("SpecialtyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("specialty_id");
+
+                    b.HasKey("ProfessionalId", "SpecialtyId")
+                        .HasName("pk_professional_specialties");
+
+                    b.HasIndex("SpecialtyId")
+                        .HasDatabaseName("ix_professional_specialties_specialty_id");
+
+                    b.ToTable("professional_specialties", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_professional_types");
+
+                    b.HasIndex("InstitutionId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_professional_types_institution_id_normalized_name");
+
+                    b.ToTable("professional_types", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.Specialty", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("normalized_name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_specialties");
+
+                    b.HasIndex("InstitutionId", "NormalizedName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_specialties_institution_id_normalized_name");
+
+                    b.ToTable("specialties", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.SpecialtyProfessionalType", b =>
+                {
+                    b.Property<Guid>("SpecialtyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("specialty_id");
+
+                    b.Property<Guid>("ProfessionalTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_type_id");
+
+                    b.HasKey("SpecialtyId", "ProfessionalTypeId")
+                        .HasName("pk_specialty_professional_types");
+
+                    b.HasIndex("ProfessionalTypeId")
+                        .HasDatabaseName("ix_specialty_professional_types_professional_type_id");
+
+                    b.ToTable("specialty_professional_types", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffBranchAssignment", b =>
+                {
+                    b.Property<Guid>("StaffMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("staff_member_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.HasKey("StaffMemberId", "BranchId")
+                        .HasName("pk_staff_branch_assignments");
+
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_staff_branch_assignments_branch_id");
+
+                    b.ToTable("staff_branch_assignments", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("document_number");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("document_type");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("first_name");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("last_name");
+
+                    b.Property<DateTime?>("LastSelectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_selected_at");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("phone");
+
+                    b.Property<Guid?>("ProfessionalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("professional_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("clinica")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_staff_members");
+
+                    b.HasIndex("ProfessionalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_staff_members_professional_id")
+                        .HasFilter("professional_id IS NOT NULL");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_staff_members_user_id");
+
+                    b.HasIndex("InstitutionId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_staff_members_institution_id_user_id")
+                        .HasFilter("user_id IS NOT NULL");
+
+                    b.HasIndex("InstitutionId", "DocumentType", "DocumentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_staff_members_document")
+                        .HasFilter("document_number <> ''");
+
+                    b.ToTable("staff_members", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_staff_members_account_or_professional", "user_id IS NOT NULL OR professional_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_staff_members_admin_scope", "scope = 'clinica' OR role <> 'admin'");
+
+                            t.HasCheckConstraint("ck_staff_members_document_type", "document_type IN ('cedula', 'pasaporte', 'extranjero', 'ruc', 'otro')");
+
+                            t.HasCheckConstraint("ck_staff_members_role", "role IN ('admin', 'recepcion', 'medico', 'inventario')");
+
+                            t.HasCheckConstraint("ck_staff_members_scope", "scope IN ('clinica', 'sedes')");
+
+                            t.HasCheckConstraint("ck_staff_members_status", "status IN ('active', 'inactive')");
                         });
                 });
 
@@ -2347,6 +3660,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("duration_minutes");
 
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -2361,6 +3678,9 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_treatments");
 
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_treatments_institution_id");
+
                     b.ToTable("treatments", (string)null);
                 });
 
@@ -2370,6 +3690,10 @@ namespace ClinicApp.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
 
                     b.Property<int>("CompletedSessions")
                         .HasColumnType("integer")
@@ -2382,6 +3706,10 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by_user_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid")
@@ -2432,11 +3760,14 @@ namespace ClinicApp.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_treatment_assignments");
 
+                    b.HasIndex("BranchId")
+                        .HasDatabaseName("ix_treatment_assignments_branch_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_treatment_assignments_created_by_user_id");
 
-                    b.HasIndex("ProfessionalId")
-                        .HasDatabaseName("ix_treatment_assignments_professional_id");
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_treatment_assignments_institution_id");
 
                     b.HasIndex("SourceKey")
                         .IsUnique()
@@ -2445,6 +3776,9 @@ namespace ClinicApp.Api.Data.Migrations
 
                     b.HasIndex("PatientId", "StartDate")
                         .HasDatabaseName("ix_treatment_assignments_patient_id_start_date");
+
+                    b.HasIndex("ProfessionalId", "StartDate")
+                        .HasDatabaseName("ix_treatment_assignments_professional_id_start_date");
 
                     b.HasIndex("TreatmentId", "StartDate")
                         .HasDatabaseName("ix_treatment_assignments_treatment_id_start_date");
@@ -2487,11 +3821,25 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Appointment", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_appointments_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_appointments_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_appointments_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
@@ -2526,13 +3874,59 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_appointments_treatments_treatment_id");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Professional", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_professionals_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.ProfessionalType", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_professionals_professional_types_professional_type_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.Room", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rooms_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rooms_institutions_institution_id");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Appointments.ScheduleBlock", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_schedule_blocks_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_schedule_blocks_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_schedule_blocks_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
                         .WithMany()
@@ -2549,6 +3943,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.AccessRequest", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_requests_institutions_institution_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("LinkedUserId")
@@ -2574,6 +3975,16 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_access_requests_users_suggested_user_id");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.AccessRole", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_roles_institutions_institution_id");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.PasswordResetToken", b =>
                 {
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", "User")
@@ -2588,6 +3999,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.RefreshToken", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_refresh_tokens_institutions_institution_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -2598,14 +4016,25 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.StaffMemberAccessRole", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Auth.AccessRole", null)
+                        .WithMany()
+                        .HasForeignKey("AccessRoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_member_access_roles_access_roles_access_role_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.StaffMember", null)
+                        .WithMany()
+                        .HasForeignKey("StaffMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_member_access_roles_staff_members_staff_member_id");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Auth.User", b =>
                 {
-                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
-                        .WithMany()
-                        .HasForeignKey("ProfessionalId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_users_professionals_professional_id");
-
                     b.OwnsOne("ClinicApp.Api.Modules.Auth.UserProfile", "Profile", b1 =>
                         {
                             b1.Property<Guid>("UserId");
@@ -2643,21 +4072,24 @@ namespace ClinicApp.Api.Data.Migrations
                     b.Navigation("Profile");
                 });
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Auth.UserAccessRole", b =>
+            modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ArchiveCategory", b =>
                 {
-                    b.HasOne("ClinicApp.Api.Modules.Auth.AccessRole", null)
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
                         .WithMany()
-                        .HasForeignKey("AccessRoleId")
+                        .HasForeignKey("InstitutionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_user_access_roles_access_roles_access_role_id");
+                        .HasConstraintName("fk_archive_categories_institutions_institution_id");
+                });
 
-                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+            modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ArchiveTag", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
                         .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_user_access_roles_users_user_id");
+                        .HasConstraintName("fk_archive_tags_institutions_institution_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ClinicalAttachment", b =>
@@ -2673,6 +4105,13 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasForeignKey("EncounterId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_clinical_attachments_clinical_encounters_encounter_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_clinical_attachments_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
@@ -2741,11 +4180,25 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_clinical_encounters_appointments_appointment_id");
 
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_clinical_encounters_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_clinical_encounters_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_clinical_encounters_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
@@ -2764,6 +4217,13 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.ClinicalHistory.ClinicalRecord", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_clinical_records_institutions_institution_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithOne()
                         .HasForeignKey("ClinicApp.Api.Modules.ClinicalHistory.ClinicalRecord", "PatientId")
@@ -2812,6 +4272,20 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Finance.FinancialPayment", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_payments_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_payments_institutions_institution_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
                         .HasForeignKey("PatientId")
@@ -2858,13 +4332,61 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_institutions_users_updated_by_user_id");
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.InventoryItem", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_items_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.InventoryStock", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_stock_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_stock_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Inventory.InventoryItem", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_inventory_stock_inventory_items_item_id");
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.PurchaseOrder", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_purchase_orders_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Inventory.Supplier", null)
                         .WithMany()
@@ -2893,11 +4415,25 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.SterilizationCycle", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sterilization_cycles_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_sterilization_cycles_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sterilization_cycles_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
                         .WithMany()
@@ -2926,6 +4462,20 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.StockLot", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_lots_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_lots_institutions_institution_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Inventory.InventoryItem", "Item")
                         .WithMany()
                         .HasForeignKey("ItemId")
@@ -2944,11 +4494,25 @@ namespace ClinicApp.Api.Data.Migrations
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.StockMovement", b =>
                 {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_movements_institution_branches_branch_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_stock_movements_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_movements_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Inventory.InventoryItem", null)
                         .WithMany()
@@ -2982,29 +4546,156 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_stock_movements_treatment_assignments_treatment_assignment_");
                 });
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationLog", b =>
+            modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.Supplier", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_suppliers_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithOne()
+                        .HasForeignKey("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", "InstitutionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_institution_email_settings_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_institution_email_settings_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionWhatsAppSettings", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithOne()
+                        .HasForeignKey("ClinicApp.Api.Modules.Messaging.InstitutionWhatsAppSettings", "InstitutionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_institution_whatsapp_settings_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_institution_whatsapp_settings_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("FallbackChannel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_contingency_rules_message_channels_fallback_channel");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("PrimaryChannel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_contingency_rules_message_channels_primary_channel");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("Channel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_templates_message_channels_channel");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_templates_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_message_templates_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplateVariable", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageTemplate", null)
+                        .WithMany("Variables")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_template_variables_message_templates_template_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageVariable", null)
+                        .WithMany()
+                        .HasForeignKey("VariableToken")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_template_variables_message_variables_variable_token");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.OutboundMessage", b =>
                 {
                     b.HasOne("ClinicApp.Api.Modules.Appointments.Appointment", null)
                         .WithMany()
                         .HasForeignKey("AppointmentId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_notification_logs_appointments_appointment_id");
+                        .HasConstraintName("fk_outbound_messages_appointments_appointment_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageChannel", null)
+                        .WithMany()
+                        .HasForeignKey("Channel")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbound_messages_message_channels_channel");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageContingencyRule", null)
+                        .WithMany()
+                        .HasForeignKey("ContingencyRuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_message_contingency_rules_contingency_rul");
+
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.OutboundMessage", null)
+                        .WithMany()
+                        .HasForeignKey("FallbackOfId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_outbound_messages_fallback_of_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbound_messages_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
                         .HasForeignKey("PatientId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_notification_logs_patients_patient_id");
-                });
+                        .HasConstraintName("fk_outbound_messages_patients_patient_id");
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Notifications.NotificationTemplate", b =>
-                {
+                    b.HasOne("ClinicApp.Api.Modules.Messaging.MessageTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_message_templates_template_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
-                        .HasForeignKey("UpdatedByUserId")
-                        .OnDelete(DeleteBehavior.SetNull)
-                        .HasConstraintName("fk_notification_templates_users_updated_by_user_id");
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_outbound_messages_users_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Patients.Patient", b =>
@@ -3021,6 +4712,13 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_patients_users_deleted_by_user_id");
 
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_patients_institutions_institution_id");
+
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("UpdatedByUserId")
@@ -3028,13 +4726,153 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasConstraintName("fk_patients_users_updated_by_user_id");
                 });
 
-            modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.TreatmentAssignment", b =>
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalAbsence", b =>
                 {
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_professional_absences_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_absences_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_absences_professionals_professional_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalSpecialty", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_specialties_professionals_professional_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.Specialty", null)
+                        .WithMany()
+                        .HasForeignKey("SpecialtyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_specialties_specialties_specialty_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalType", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_professional_types_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.Specialty", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_specialties_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.SpecialtyProfessionalType", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Staff.ProfessionalType", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_specialty_professional_types_professional_types_professiona");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.Specialty", null)
+                        .WithMany()
+                        .HasForeignKey("SpecialtyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_specialty_professional_types_specialties_specialty_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffBranchAssignment", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_branch_assignments_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Staff.StaffMember", null)
+                        .WithMany()
+                        .HasForeignKey("StaffMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_branch_assignments_staff_members_staff_member_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Staff.StaffMember", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_staff_members_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Appointments.Professional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfessionalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_staff_members_professionals_professional_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_staff_members_users_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.Treatment", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_treatments_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.TreatmentAssignment", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionBranch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_treatment_assignments_institution_branches_branch_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_treatment_assignments_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_treatment_assignments_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Patients.Patient", null)
                         .WithMany()
@@ -3099,6 +4937,11 @@ namespace ClinicApp.Api.Data.Migrations
             modelBuilder.Entity("ClinicApp.Api.Modules.Inventory.SterilizationCycle", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.MessageTemplate", b =>
+                {
+                    b.Navigation("Variables");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Treatments.Treatment", b =>

@@ -1,6 +1,8 @@
 # PL-00: una sola migración inicial, sin clínica fantasma
 
-- **Estado:** 📝 Sin implementar. Decisión P10 aprobada el 2026-12-28.
+- **Estado:** ✅ Hecha el 2027-01-02 (`20270102140300_Inicial`). Lo vigente ya está en `estructura-base.md` § 15, `back/README.md` y `pruebas.md`; este archivo queda como registro hasta cerrar la carpeta. Decisión P10 aprobada el 2026-12-28.
+- **Además de lo previsto:** se quitaron los ids fijos de los roles de sistema (`AccessRole.AdminId`, `RecepcionId`, `MedicoId`), que solo usaban las pruebas; las pruebas leen los ids reales con `ApiFactory.ClinicId`, `ApiFactory.RoleId` y `ApiFactory.TemplateId`. `Seed:AdminEmail` ahora exige `Seed:InstitutionSlug`.
+- **Comparación de esquemas:** las 51 tablas, sus índices, checks y llaves foráneas son iguales. Las únicas diferencias son 17 valores por defecto de columnas (`DEFAULT ''`, `-infinity`, `0`, `true`, `false`) que las migraciones viejas ponían al agregar columnas a tablas con filas; el modelo no los declara y EF siempre envía esas columnas. Los tres catálogos globales tienen las mismas filas.
 - **Responsable:** Jorge Flores.
 - **Depende de:** nada. Va primero, porque las demás fases crean migraciones encima de esta.
 - **Se hace una sola vez y antes del primer despliegue a producción.** Después, cada cambio vuelve a ser una migración nueva.

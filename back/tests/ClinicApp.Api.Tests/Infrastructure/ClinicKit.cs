@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ClinicApp.Api.Tests.Infrastructure;
 
 /// <summary>
-/// Ayudas para las pruebas con dos clínicas (MC-01). La primera (A) es <see cref="InstitutionProfile.DemoId"/>; la
+/// Ayudas para las pruebas con dos clínicas (MC-01). La primera (A) es <see cref="ApiFactory.ClinicId"/>; la
 /// segunda (B), "Clínica prueba" (<c>prueba</c>), la crean las semillas de desarrollo con admin2@clinica.com /
 /// admin123. medico@clinica.com es médico en A y administrador en B.
 /// </summary>
@@ -173,7 +173,7 @@ public static class ClinicKit
         if (body["requiresInstitution"]?.GetValue<bool>() != true) return body;
 
         var selected = await client.PostAsJsonAsync("/api/auth/select-institution",
-            new { institutionId = institutionId ?? InstitutionProfile.DemoId, selectionToken = body.Str("selectionToken") });
+            new { institutionId = institutionId ?? ApiFactory.ClinicId, selectionToken = body.Str("selectionToken") });
         Assert.Equal(HttpStatusCode.OK, selected.StatusCode);
         return await selected.JsonAsync();
     }

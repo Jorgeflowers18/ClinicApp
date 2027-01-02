@@ -12,9 +12,18 @@ dotnet ef database update --project src/ClinicApp.Api   # crea o actualiza las t
 dotnet run --project src/ClinicApp.Api --launch-profile http   # API en http://localhost:5000
 ```
 
+**Volver a crear la base local** (necesario una vez después de PL-00, que reemplazó las 32 migraciones por `Inicial`; los datos de desarrollo son ficticios):
+
+```bash
+docker exec clinicapp-db psql -U clinicapp -d postgres -c "DROP DATABASE clinicapp WITH (FORCE);" -c "CREATE DATABASE clinicapp;"
+dotnet ef database update --project src/ClinicApp.Api
+```
+
+Si `dotnet ef database update` falla con `relation "…" already exists`, la base todavía tiene las migraciones viejas: vuelve a crearla con los dos comandos de arriba.
+
 En desarrollo `docker compose up -d` levanta solo la base. Los servicios `migrate` y `api` tienen el perfil `api`: son para el servidor.
 
-Al arrancar en desarrollo con la tabla `users` vacía, la API crea las cuentas de prueba del modo mock del frontend: `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123` y `medico@clinica.com` / `medico123`. Para probar los endpoints: http://localhost:5000/scalar (inicia sesión con `POST /api/auth/login` y pega el `accessToken` en el campo **Bearer**) o el archivo [`src/ClinicApp.Api/ClinicApp.Api.http`](./src/ClinicApp.Api/ClinicApp.Api.http).
+Una base recién migrada no tiene ninguna clínica (PL-00). Al arrancar en desarrollo, la API crea "ClinicApp Odontología" (`demo`) y "Clínica prueba" (`prueba`) y, con la tabla `users` vacía, las cuentas de prueba del modo mock del frontend: `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123`, `medico@clinica.com` / `medico123`, `bodega@clinica.com` / `bodega123` y `admin2@clinica.com` / `admin123`, con 3 profesionales y 3 consultorios. Para probar los endpoints: http://localhost:5000/scalar (inicia sesión con `POST /api/auth/login` y pega el `accessToken` en el campo **Bearer**) o el archivo [`src/ClinicApp.Api/ClinicApp.Api.http`](./src/ClinicApp.Api/ClinicApp.Api.http).
 
 **Producción con Docker:** la API corre en un contenedor junto a PostgreSQL (`Dockerfile` y `docker-compose.yml` de esta carpeta). En el servidor, `back/.env` lleva `COMPOSE_PROFILES=api` y los secretos (ver `.env.example`); `docker compose up -d --build` construye la imagen, aplica las migraciones y arranca la API en `127.0.0.1:5000`. Detalle del backend (imagen, variables, migraciones, problemas comunes): [`../documentacion/proceso-despliegue-back.md`](../documentacion/proceso-despliegue-back.md). Guía completa del servidor: [`../documentacion/proceso-despliegue-prod.md`](../documentacion/proceso-despliegue-prod.md).
 
@@ -27,8 +36,8 @@ Al arrancar en desarrollo con la tabla `users` vacía, la API crea las cuentas d
 | `Auth__FrontendBaseUrl` | `https://midominio.com` |
 | `ForwardedHeaders__KnownNetworks__0` | Red de Docker en la que se confía para el `X-Forwarded-For` de nginx (`DOCKER_SUBNET`, por defecto `172.30.0.0/24`) |
 | `AllowedHosts` | `midominio.com` |
-| `Seed__AdminEmail`, `Seed__AdminPassword` | Administrador inicial (solo la primera vez; mínimo 12 caracteres), en la clínica de `Seed__InstitutionSlug` |
-| `Seed__InstitutionName`, `Seed__InstitutionSlug`, `Seed__InstitutionTimeZone` | La clínica (MC-01): se crea si ese código no existe; en una instalación nueva, la primera clínica pasa a tener estos datos |
+| `Seed__AdminEmail`, `Seed__AdminPassword` | Administrador inicial (solo la primera vez; mínimo 12 caracteres), en la clínica de `Seed__InstitutionSlug`, que es obligatoria. Se quitan en PL-05. |
+| `Seed__InstitutionName`, `Seed__InstitutionSlug`, `Seed__InstitutionTimeZone` | La clínica (MC-01): se crea si ese código no existe. Una base nueva no tiene ninguna (PL-00). Se quitan en PL-05, cuando las clínicas se creen desde la plataforma. |
 | `Attachments__RootPath` | Carpeta de los adjuntos de la historia clínica. Con Docker es `/app/data/attachments`, en el volumen `clinicapp-attachments`. **Debe estar en el respaldo diario**, junto con la base. |
 | `Clinic__DefaultTimeZone` | Zona horaria IANA por defecto (`America/Guayaquil`): sin clínica y para las clínicas nuevas. Cada clínica tiene la suya en su perfil (MC-01) |
 | `Messaging__Email__Provider` (y `Host`, `Port`, `Username`, `Password`, `FromAddress`, `FromName`) | Canal de correo del servicio de mensajería: vacío (apagado: no se registran avisos a pacientes y los correos del personal no salen), `log` (desarrollo) o `smtp`. En el servidor salen de `EMAIL_PROVIDER`, `SMTP_*` y `EMAIL_FROM_*` del `.env`. |

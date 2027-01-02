@@ -485,7 +485,7 @@ public class ClinicalHistoryTests(ApiFactory api)
         Assert.NotNull(row.LinkedAt);
         Assert.NotNull(row.RemovedAt);
         // MC-01 D12: la ruta empieza por la clínica.
-        Assert.Equal($"{ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId}/{patientId}/{attachment.Str("id")}.png", row.StoragePath);
+        Assert.Equal($"{ApiFactory.ClinicId}/{patientId}/{attachment.Str("id")}.png", row.StoragePath);
     }
 
     [Fact]

@@ -93,7 +93,7 @@ public class MessageTemplatesTests(ApiFactory api)
     {
         var doctor = await api.As("medico");
         await doctor.GetJson(Route, HttpStatusCode.Forbidden);
-        await doctor.PutJson(Url(MessageTemplateSeed.ConfirmacionEmail), new { subject = "Hola", body = "Hola, tu cita.", active = true }, HttpStatusCode.Forbidden);
+        await doctor.PutJson(Url(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail)), new { subject = "Hola", body = "Hola, tu cita.", active = true }, HttpStatusCode.Forbidden);
 
         await (await api.As("admin")).PutJson(Url(Guid.NewGuid()), new { subject = "Hola", body = "Hola, tu cita.", active = true }, HttpStatusCode.NotFound);
     }
@@ -102,14 +102,14 @@ public class MessageTemplatesTests(ApiFactory api)
 
     [Fact]
     public async Task Guardar_convierte_las_llaves_y_recalcula_las_variables_en_orden() =>
-        await WithTemplateAsync(MessageTemplateSeed.ConfirmacionEmail, new
+        await WithTemplateAsync(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail), new
         {
             subject = "  Cita con {profesional}  ",
             body = "Hola {nombre_paciente}, te esperamos el [fecha de la cita] en [consultorio]. Saludos, [profesional].",
             active = true,
         }, async admin =>
         {
-            var saved = await TemplateAsync(admin, MessageTemplateSeed.ConfirmacionEmail);
+            var saved = await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail));
             Assert.Equal("Cita con [profesional]", saved.Str("subject"));
             Assert.StartsWith("Hola [nombre del cliente], te esperamos", saved.Str("body"));
             Assert.Equal(["[profesional]", "[nombre del cliente]", "[fecha de la cita]", "[consultorio]"],
@@ -117,7 +117,7 @@ public class MessageTemplatesTests(ApiFactory api)
 
             await using var scope = api.Db();
             var stored = await scope.Context.MessageTemplateVariables.AsNoTracking()
-                .Where(entry => entry.TemplateId == MessageTemplateSeed.ConfirmacionEmail).OrderBy(entry => entry.Position).ToListAsync();
+                .Where(entry => entry.TemplateId == ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail)).OrderBy(entry => entry.Position).ToListAsync();
             Assert.Equal([1, 2, 3, 4], stored.Select(entry => entry.Position));
             Assert.Equal("[consultorio]", stored[^1].VariableToken);
         });
@@ -130,12 +130,12 @@ public class MessageTemplatesTests(ApiFactory api)
     public async Task Una_variable_que_no_existe_o_no_corresponde_responde_400(string body, string field, string message)
     {
         var admin = await api.As("admin");
-        var before = await TemplateAsync(admin, MessageTemplateSeed.RecordatorioEmail);
+        var before = await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioEmail));
 
-        var error = await admin.PutJson(Url(MessageTemplateSeed.RecordatorioEmail), new { subject = "Recordatorio", body, active = true }, HttpStatusCode.BadRequest);
+        var error = await admin.PutJson(Url(ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioEmail)), new { subject = "Recordatorio", body, active = true }, HttpStatusCode.BadRequest);
 
         Assert.Equal(message, error!["errors"]![field]![0]!.GetValue<string>());
-        Assert.Equal(before.Str("body"), (await TemplateAsync(admin, MessageTemplateSeed.RecordatorioEmail)).Str("body"));
+        Assert.Equal(before.Str("body"), (await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioEmail))).Str("body"));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class MessageTemplatesTests(ApiFactory api)
     {
         var admin = await api.As("admin");
 
-        var error = await admin.PutJson(Url(MessageTemplateSeed.CancelacionEmail), new { subject = "  ", body = "Corto", active = true }, HttpStatusCode.BadRequest);
+        var error = await admin.PutJson(Url(ApiFactory.TemplateId(MessageTemplateSeed.CancelacionEmail)), new { subject = "  ", body = "Corto", active = true }, HttpStatusCode.BadRequest);
 
         Assert.True(error.HasError("subject"));
         Assert.True(error.HasError("body"));
@@ -153,13 +153,13 @@ public class MessageTemplatesTests(ApiFactory api)
     public async Task Las_plantillas_del_personal_son_de_solo_lectura()
     {
         var admin = await api.As("admin");
-        var before = await TemplateAsync(admin, MessageTemplateSeed.RecuperacionEmail);
+        var before = await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.RecuperacionEmail));
 
-        var conflict = await admin.PutJson(Url(MessageTemplateSeed.RecuperacionEmail),
+        var conflict = await admin.PutJson(Url(ApiFactory.TemplateId(MessageTemplateSeed.RecuperacionEmail)),
             new { subject = "Otro asunto", body = "Hola [nombre del usuario]: [enlace]", active = true }, HttpStatusCode.Conflict);
 
         Assert.Equal("Esta plantilla es de solo lectura.", conflict.Str("title"));
-        var after = await TemplateAsync(admin, MessageTemplateSeed.RecuperacionEmail);
+        var after = await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.RecuperacionEmail));
         Assert.Equal(before.Str("body"), after.Str("body"));
         Assert.Equal(before.Str("subject"), after.Str("subject"));
     }
@@ -172,7 +172,7 @@ public class MessageTemplatesTests(ApiFactory api)
         var admin = await api.As("admin");
         var (appointment, messages) = await BookAsync(admin);
         var confirmation = Assert.Single(messages);
-        Assert.Equal(MessageTemplateSeed.ConfirmacionEmail, confirmation.TemplateId);
+        Assert.Equal(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail), confirmation.TemplateId);
         Assert.StartsWith("Tu cita en ", confirmation.Subject);
         Assert.DoesNotContain("[", confirmation.Subject);
         Assert.Contains("quedó agendada", confirmation.Message);
@@ -180,7 +180,7 @@ public class MessageTemplatesTests(ApiFactory api)
         await admin.PatchJson($"/api/appointments/{appointment.Id()}/status", new { status = "cancelada" }, HttpStatusCode.OK);
 
         var cancellation = Assert.Single(await MessagesAsync(appointment.Id()), message => message.Type == MessageTypes.Cancelacion);
-        Assert.Equal(MessageTemplateSeed.CancelacionEmail, cancellation.TemplateId);
+        Assert.Equal(ApiFactory.TemplateId(MessageTemplateSeed.CancelacionEmail), cancellation.TemplateId);
         Assert.Equal("Tu cita fue cancelada", cancellation.Subject);
         Assert.Contains("fue cancelada", cancellation.Message);
         Assert.DoesNotContain("esperamos", cancellation.Message, StringComparison.OrdinalIgnoreCase);
@@ -188,7 +188,7 @@ public class MessageTemplatesTests(ApiFactory api)
 
     [Fact]
     public async Task Las_variables_nuevas_se_reemplazan_y_sin_consultorio_ni_tratamiento_va_por_confirmar() =>
-        await WithTemplateAsync(MessageTemplateSeed.ConfirmacionEmail, new
+        await WithTemplateAsync(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail), new
         {
             subject = "Tu cita con [profesional]",
             body = "Hola [nombre del cliente]: consultorio [consultorio], tratamiento [tratamiento].",
@@ -209,10 +209,10 @@ public class MessageTemplatesTests(ApiFactory api)
     public async Task Una_variante_con_llaves_guardada_en_la_base_se_reemplaza_al_enviar()
     {
         var admin = await api.As("admin");
-        var original = await TemplateAsync(admin, MessageTemplateSeed.ConfirmacionEmail);
+        var original = await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail));
         await using (var scope = api.Db())
         {
-            await scope.Context.MessageTemplates.Where(template => template.Id == MessageTemplateSeed.ConfirmacionEmail)
+            await scope.Context.MessageTemplates.Where(template => template.Id == ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(template => template.Body, "Hola {nombre_paciente}, cita a las {hora_cita}."));
         }
         try
@@ -222,21 +222,21 @@ public class MessageTemplatesTests(ApiFactory api)
         }
         finally
         {
-            await admin.PutJson(Url(MessageTemplateSeed.ConfirmacionEmail),
+            await admin.PutJson(Url(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail)),
                 new { subject = original.Str("subject"), body = original.Str("body"), active = true }, HttpStatusCode.OK);
         }
     }
 
     [Fact]
     public async Task Una_plantilla_inactiva_no_se_envia_pero_se_sigue_viendo() =>
-        await WithTemplateAsync(MessageTemplateSeed.ConfirmacionEmail, new
+        await WithTemplateAsync(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail), new
         {
             subject = "Tu cita en [nombre de la clínica]",
             body = "Hola [nombre del cliente], tu cita quedó agendada.",
             active = false,
         }, async admin =>
         {
-            var listed = await TemplateAsync(admin, MessageTemplateSeed.ConfirmacionEmail);
+            var listed = await TemplateAsync(admin, ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail));
             Assert.False(listed["active"]!.GetValue<bool>());
 
             var (_, messages) = await BookAsync(admin);
@@ -245,7 +245,7 @@ public class MessageTemplatesTests(ApiFactory api)
 
     [Fact]
     public async Task Sin_plantilla_de_recordatorio_activa_no_se_crean_recordatorios() =>
-        await WithTemplateAsync(MessageTemplateSeed.RecordatorioEmail, new
+        await WithTemplateAsync(ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioEmail), new
         {
             subject = "Recordatorio de tu cita",
             body = "Hola [nombre del cliente], te recordamos tu cita.",

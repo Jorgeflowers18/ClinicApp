@@ -47,7 +47,7 @@ public class ContingencyTests(ApiFactory api)
         var message = Assert.Single(await api.MessagesAsync(booking.Appointment.Id()));
         Assert.Equal(MessageChannels.Email, message.Channel);
         Assert.Equal(ContingencyRuleSeed.PlantillaNoDisponible, message.ContingencyRuleId);
-        Assert.Equal(MessageTemplateSeed.ConfirmacionEmail, message.TemplateId);
+        Assert.Equal(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail), message.TemplateId);
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class ContingencyTests(ApiFactory api)
         api.Meta.FailFor(Intl(withEmail), () => FakeMetaHandler.Error(HttpStatusCode.BadRequest, 131026, "Message undeliverable"));
         await using (var scope = api.Db())
         {
-            await scope.Context.MessageTemplates.Where(template => template.Id == MessageTemplateSeed.ConfirmacionEmail)
+            await scope.Context.MessageTemplates.Where(template => template.Id == ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(template => template.Active, false));
         }
         try
@@ -164,7 +164,7 @@ public class ContingencyTests(ApiFactory api)
             api.Meta.Recover(Intl(withoutEmail));
             api.Meta.Recover(Intl(withEmail));
             await using var scope = api.Db();
-            await scope.Context.MessageTemplates.Where(template => template.Id == MessageTemplateSeed.ConfirmacionEmail)
+            await scope.Context.MessageTemplates.Where(template => template.Id == ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionEmail))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(template => template.Active, true));
         }
     }

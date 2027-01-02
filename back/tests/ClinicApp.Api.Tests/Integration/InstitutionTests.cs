@@ -157,7 +157,7 @@ public class InstitutionTests(ApiFactory api)
         // El perfil de la primera clínica, sin tocar sus sedes (tienen consultorios y stock).
         await using (var scope = api.Db())
         {
-            await scope.Context.Institutions.Where(institution => institution.Id == ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId)
+            await scope.Context.Institutions.Where(institution => institution.Id == ApiFactory.ClinicId)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(institution => institution.Name, "Clínica Sonrisas").SetProperty(institution => institution.Subtitle, "Odontología integral"));
         }
 
@@ -187,7 +187,7 @@ public class InstitutionTests(ApiFactory api)
     private async Task SetSecondClinicActiveAsync(bool active)
     {
         await using var scope = api.Db();
-        await scope.Context.Institutions.Where(institution => institution.Id != ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId)
+        await scope.Context.Institutions.Where(institution => institution.Id != ApiFactory.ClinicId)
             .ExecuteUpdateAsync(setters => setters.SetProperty(institution => institution.Active, active));
     }
 

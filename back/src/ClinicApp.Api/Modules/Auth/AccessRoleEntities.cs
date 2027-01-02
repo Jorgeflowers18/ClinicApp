@@ -14,11 +14,6 @@ public class AccessRole : ITenantEntity
     /// <summary>La clínica (MC-01). La pone la API al guardar.</summary>
     public Guid InstitutionId { get; set; }
 
-    /// <summary>Ids fijos de los roles de sistema de la primera clínica (los siembra la migración RolesModulos). Las clínicas nuevas tienen los suyos.</summary>
-    public static readonly Guid AdminId = Guid.Parse("01940000-0000-7000-8000-000000000001");
-    public static readonly Guid RecepcionId = Guid.Parse("01940000-0000-7000-8000-000000000002");
-    public static readonly Guid MedicoId = Guid.Parse("01940000-0000-7000-8000-000000000003");
-
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
 

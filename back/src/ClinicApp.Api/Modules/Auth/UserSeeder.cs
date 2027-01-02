@@ -13,12 +13,13 @@ namespace ClinicApp.Api.Modules.Auth;
 /// <list type="bullet">
 /// <item><b>Desarrollo:</b> si no hay ningún usuario, crea las tres cuentas de prueba del modo mock del
 /// frontend (admin@clinica.com / admin123, recepcion@clinica.com / recepcion123, medico@clinica.com / medico123) en la
-/// primera clínica. Sus nombres de usuario son <c>admin</c>, <c>recepcion</c> y <c>medico</c>. Además, en "Clínica
-/// prueba": admin2@clinica.com / admin123 (administrador) y una ficha de administrador para medico@clinica.com, para
-/// probar la elección y el cambio de clínica.</item>
-/// <item><b>Cualquier entorno:</b> si están <c>Seed:AdminEmail</c> y <c>Seed:AdminPassword</c> (en producción,
-/// variables <c>Seed__AdminEmail</c> y <c>Seed__AdminPassword</c>), ese administrador en la clínica de
-/// <c>Seed:InstitutionSlug</c> (o la primera). Si la cuenta ya existe, solo se crea su ficha.</item>
+/// clínica de desarrollo (<c>demo</c>). Sus nombres de usuario son <c>admin</c>, <c>recepcion</c> y <c>medico</c>.
+/// Además, en "Clínica prueba": admin2@clinica.com / admin123 (administrador) y una ficha de administrador para
+/// medico@clinica.com, para probar la elección y el cambio de clínica.</item>
+/// <item><b>Cualquier entorno, hasta PL-05:</b> si están <c>Seed:AdminEmail</c>, <c>Seed:AdminPassword</c> y
+/// <c>Seed:InstitutionSlug</c> (en producción, <c>Seed__AdminEmail</c>, <c>Seed__AdminPassword</c> y
+/// <c>Seed__InstitutionSlug</c>), ese administrador en esa clínica. Sin la clínica no se crea. Si la cuenta ya existe,
+/// solo se crea su ficha.</item>
 /// </list>
 /// </summary>
 public static class UserSeeder
@@ -40,9 +41,10 @@ public static class UserSeeder
 
         try
         {
-            if (app.Environment.IsDevelopment() && !await db.Users.AnyAsync())
+            if (app.Environment.IsDevelopment() && !await db.Users.AnyAsync()
+                && await InstitutionSeeder.IdBySlugAsync(db, InstitutionSeeder.DevelopmentSlug) is { } developmentId)
             {
-                tenant.Use(InstitutionProfile.DemoId);
+                tenant.Use(developmentId);
                 var users = new Dictionary<string, User>();
                 foreach (var (email, username, password, name, role) in DevelopmentAccounts)
                 {
@@ -63,9 +65,7 @@ public static class UserSeeder
                 await db.SaveChangesAsync();
 
                 // La segunda clínica (InstitutionSeeder la crea antes).
-                var second = await db.Institutions.Where(institution => institution.Slug == InstitutionSeeder.DevelopmentSecondSlug)
-                    .Select(institution => (Guid?)institution.Id).FirstOrDefaultAsync();
-                if (second is { } secondId)
+                if (await InstitutionSeeder.IdBySlugAsync(db, InstitutionSeeder.DevelopmentSecondSlug) is { } secondId)
                 {
                     tenant.Use(secondId);
                     var admin2 = NewUser(hasher, "admin2@clinica.com", "admin123", "Sofía Paredes", "admin2");
@@ -89,9 +89,11 @@ public static class UserSeeder
                 }
 
                 var slug = app.Configuration["Seed:InstitutionSlug"]?.Trim().ToLowerInvariant();
-                var institutionId = await db.Institutions
-                    .Where(institution => string.IsNullOrEmpty(slug) ? institution.Id == InstitutionProfile.DemoId : institution.Slug == slug)
-                    .Select(institution => institution.Id).FirstAsync();
+                if (string.IsNullOrEmpty(slug) || await InstitutionSeeder.IdBySlugAsync(db, slug) is not { } institutionId)
+                {
+                    logger.LogError("Seed:AdminEmail necesita Seed:InstitutionSlug con una clínica que exista. No se creó el administrador.");
+                    return;
+                }
                 tenant.Use(institutionId);
 
                 var email = AuthController.NormalizeEmail(adminEmail);

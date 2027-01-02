@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ClinicApp.Api.Modules.Appointments;
 
 /// <summary>
-/// En desarrollo, si la primera clínica no tiene profesionales ni consultorios, crea los del modo mock del frontend
+/// En desarrollo, si la clínica de desarrollo (<c>demo</c>) no tiene profesionales ni consultorios, crea los del modo mock del frontend
 /// (appointments.mock-data.ts) y vincula la cuenta medico@clinica.com con la Dra. Carla Ríos.
 /// </summary>
 public static class CatalogSeeder
@@ -23,13 +23,14 @@ public static class CatalogSeeder
         if (!app.Environment.IsDevelopment()) return;
 
         using var scope = app.Services.CreateScope();
-        // Sin sesión: se trabaja en la primera clínica (MC-01).
-        scope.ServiceProvider.GetRequiredService<Common.Tenancy.TenantContext>().Use(Institution.InstitutionProfile.DemoId);
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Professional>>();
 
         try
         {
+            // Sin sesión: se trabaja en la clínica de desarrollo (PL-00: se busca por su código, no tiene id fijo).
+            if (await Institution.InstitutionSeeder.IdBySlugAsync(db, Institution.InstitutionSeeder.DevelopmentSlug) is not { } developmentId) return;
+            scope.ServiceProvider.GetRequiredService<Common.Tenancy.TenantContext>().Use(developmentId);
             var now = DateTime.UtcNow;
 
             if (!await db.Professionals.AnyAsync())

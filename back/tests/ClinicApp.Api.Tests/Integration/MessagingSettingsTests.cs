@@ -127,7 +127,7 @@ public class MessagingSettingsTests(ApiFactory api)
         await using var scope = api.Db();
         var rows = await scope.Context.InstitutionWhatsAppSettings.IgnoreQueryFilters().Where(entry => entry.PhoneNumberId == "111").ToListAsync();
         var row = Assert.Single(rows);
-        Assert.Equal(InstitutionProfile.DemoId, row.InstitutionId);
+        Assert.Equal(ApiFactory.ClinicId, row.InstitutionId);
         Assert.True(row.Active);
         Assert.Equal("222", row.BusinessAccountId);
         var secrets = scope.Services.GetRequiredService<SecretProtector>();

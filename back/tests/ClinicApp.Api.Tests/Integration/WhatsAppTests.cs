@@ -25,7 +25,7 @@ public class WhatsAppTests(ApiFactory api)
         var message = Assert.Single(await api.MessagesAsync(booking.Appointment.Id()));
         Assert.Equal(MessageChannels.WhatsApp, message.Channel);
         Assert.Equal(phone, message.Recipient);
-        Assert.Equal(MessageTemplateSeed.ConfirmacionWhatsApp, message.TemplateId);
+        Assert.Equal(ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionWhatsApp), message.TemplateId);
         Assert.Equal("clinicapp_confirmacion_cita", message.ProviderTemplateName);
         Assert.Equal("es", message.ProviderTemplateLanguage);
         Assert.Null(message.ContingencyRuleId);
@@ -212,19 +212,19 @@ public class WhatsAppTests(ApiFactory api)
 
         var whatsApp = catalog!["templates"]!.AsArray().Where(template => template.Str("channel") == "whatsapp").ToList();
         Assert.Equal(MessageTypes.Patient, whatsApp.Select(template => template.Str("type")));
-        var reminder = TemplateOf(catalog, MessageTemplateSeed.RecordatorioWhatsApp);
+        var reminder = TemplateOf(catalog, ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioWhatsApp));
         Assert.False(reminder["active"]!.GetValue<bool>());
         Assert.Equal("clinicapp_recordatorio_cita", reminder["provider"].Str("templateName"));
         Assert.Equal("sin_configurar", reminder["provider"].Str("status"));
         Assert.Equal([1, 2, 3, 4, 5], reminder["variables"]!.AsArray().Select(variable => variable!["position"]!.GetValue<int>()));
-        Assert.Null(TemplateOf(catalog, MessageTemplateSeed.RecordatorioEmail)["provider"]);
+        Assert.Null(TemplateOf(catalog, ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioEmail))["provider"]);
     }
 
     [Fact]
     public async Task Guardar_una_de_whatsapp_valida_el_nombre_las_variables_y_no_activa_sin_aprobar()
     {
         var admin = await api.As("admin");
-        var url = $"{Templates}/{MessageTemplateSeed.CancelacionWhatsApp}";
+        var url = $"{Templates}/{ApiFactory.TemplateId(MessageTemplateSeed.CancelacionWhatsApp)}";
         var variables = new[] { "[nombre del cliente]", "[fecha de la cita]", "[hora de la cita]", "[profesional]", "[nombre de la clínica]" };
 
         var badName = await admin.PutJson(url, new { templateName = "Cancelación Cita", language = "es", variables, active = false }, HttpStatusCode.BadRequest);
@@ -253,21 +253,21 @@ public class WhatsAppTests(ApiFactory api)
         {
             var catalog = await admin.PostJson($"{Templates}/whatsapp/sync", null, HttpStatusCode.OK);
 
-            var reminder = TemplateOf(catalog!, MessageTemplateSeed.RecordatorioWhatsApp);
+            var reminder = TemplateOf(catalog!, ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioWhatsApp));
             Assert.Equal("aprobada", reminder["provider"].Str("status"));
             Assert.StartsWith("Hola {{1}}, recuerda tu cita", reminder.Str("body"));
             Assert.False(string.IsNullOrEmpty(reminder["provider"].Str("syncedAt")));
 
-            var confirmation = TemplateOf(catalog!, MessageTemplateSeed.ConfirmacionWhatsApp);
+            var confirmation = TemplateOf(catalog!, ApiFactory.TemplateId(MessageTemplateSeed.ConfirmacionWhatsApp));
             Assert.Equal("rechazada", confirmation["provider"].Str("status"));
             Assert.Equal("INVALID_FORMAT", confirmation["provider"].Str("statusReason"));
             Assert.False(confirmation["active"]!.GetValue<bool>());
 
-            var reschedule = TemplateOf(catalog!, MessageTemplateSeed.ReprogramacionWhatsApp);
+            var reschedule = TemplateOf(catalog!, ApiFactory.TemplateId(MessageTemplateSeed.ReprogramacionWhatsApp));
             Assert.Equal("no_coincide", reschedule["provider"].Str("status"));
             Assert.Contains("3 variable(s)", reschedule["provider"].Str("statusReason"));
 
-            Assert.Equal("sin_configurar", TemplateOf(catalog!, MessageTemplateSeed.CancelacionWhatsApp)["provider"].Str("status"));
+            Assert.Equal("sin_configurar", TemplateOf(catalog!, ApiFactory.TemplateId(MessageTemplateSeed.CancelacionWhatsApp))["provider"].Str("status"));
 
             // La rechazada sale en las alertas (módulo mensajería).
             var alerts = await admin.GetJson("/api/alerts");
@@ -276,7 +276,7 @@ public class WhatsAppTests(ApiFactory api)
             Assert.Empty((await (await api.As("medico")).GetJson("/api/alerts"))!["templateProblems"]!.AsArray());
 
             // Una aprobada se puede activar.
-            var url = $"{Templates}/{MessageTemplateSeed.RecordatorioWhatsApp}";
+            var url = $"{Templates}/{ApiFactory.TemplateId(MessageTemplateSeed.RecordatorioWhatsApp)}";
             var activated = await admin.PutJson(url, new
             {
                 templateName = "clinicapp_recordatorio_cita", language = "es", active = true,

@@ -91,7 +91,7 @@ public class AccessRolesTests(ApiFactory api)
     public async Task El_rol_Administrador_esta_protegido()
     {
         var admin = await api.As("admin");
-        var adminRole = AccessRole.AdminId;
+        var adminRole = ApiFactory.RoleId(Roles.Admin);
         var all = AccessModules.BuiltinGrants[Roles.Admin];
 
         Assert.True((await admin.PutJson($"/api/access-roles/{adminRole}", Role("Superusuario", all), HttpStatusCode.Conflict)).HasError("name"));
@@ -112,7 +112,7 @@ public class AccessRolesTests(ApiFactory api)
         await client.GetJson("/api/access-roles", HttpStatusCode.Forbidden);
         await client.GetJson("/api/access-roles/modules", HttpStatusCode.Forbidden);
         await client.PostJson("/api/access-roles", Role("X", "panel"), HttpStatusCode.Forbidden);
-        await client.PutJson($"/api/access-roles/{AccessRole.RecepcionId}", Role("X", "panel"), HttpStatusCode.Forbidden);
+        await client.PutJson($"/api/access-roles/{ApiFactory.RoleId(Roles.Recepcion)}", Role("X", "panel"), HttpStatusCode.Forbidden);
     }
 
     // ───────────── Autorización por módulos ─────────────
@@ -245,7 +245,7 @@ public class AccessRolesTests(ApiFactory api)
             // Sin el claim "modules", como los tokens emitidos antes de esta versión (con la clínica, MC-01).
             Subject = new ClaimsIdentity([
                 new Claim(AuthClaims.UserId, Guid.NewGuid().ToString()), new Claim(AuthClaims.Role, Roles.Recepcion),
-                new Claim(ClinicApp.Api.Common.Tenancy.TenantContext.Claim, ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId.ToString()),
+                new Claim(ClinicApp.Api.Common.Tenancy.TenantContext.Claim, ApiFactory.ClinicId.ToString()),
             ]),
             SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
         });
@@ -282,7 +282,7 @@ public class AccessRolesTests(ApiFactory api)
         var choice = await login.JsonAsync();
         // MC-01: medico@clinica.com trabaja en dos clínicas: elige la primera.
         var selected = await api.Anonymous().PostAsJsonAsync("/api/auth/select-institution",
-            new { institutionId = ClinicApp.Api.Modules.Institution.InstitutionProfile.DemoId, selectionToken = choice.Str("selectionToken") });
+            new { institutionId = ApiFactory.ClinicId, selectionToken = choice.Str("selectionToken") });
         var body = await selected.JsonAsync();
         Assert.Equal(AccessModules.BuiltinGrants[Roles.Medico], Modules(body["user"]));
 
@@ -304,13 +304,13 @@ public class AccessRolesTests(ApiFactory api)
         var own = (await delegated.PostJson("/api/access-roles", Role($"Fichas {TestData.Next()}", "pacientes"), HttpStatusCode.Created)).Id();
 
         // Cuentas: el rol de sistema Recepción trae módulos que no tiene; el suyo, sí.
-        Assert.True((await delegated.PostJson("/api/users", NewUser("recepcion", AccessRole.RecepcionId), HttpStatusCode.Conflict)).HasError("accessRoleIds"));
+        Assert.True((await delegated.PostJson("/api/users", NewUser("recepcion", ApiFactory.RoleId(Roles.Recepcion)), HttpStatusCode.Conflict)).HasError("accessRoleIds"));
         await delegated.PostJson("/api/users", NewUser("recepcion", own), HttpStatusCode.Created);
         // Sin roles, el de sistema de su rol base: tampoco.
         await delegated.PostJson("/api/users", NewUser("recepcion"), HttpStatusCode.Conflict);
 
         // El rol de Administrador y el rol base admin solo los da un admin.
-        Assert.True((await delegated.PostJson("/api/users", NewUser("recepcion", AccessRole.AdminId), HttpStatusCode.Conflict)).HasError("accessRoleIds"));
+        Assert.True((await delegated.PostJson("/api/users", NewUser("recepcion", ApiFactory.RoleId(Roles.Admin)), HttpStatusCode.Conflict)).HasError("accessRoleIds"));
         Assert.True((await delegated.PostJson("/api/users", NewUser("admin", own), HttpStatusCode.Conflict)).HasError("role"));
     }
 
@@ -321,7 +321,7 @@ public class AccessRolesTests(ApiFactory api)
         var manager = await CreateRoleAsync(admin, "accesos", "pacientes");
         var (delegated, _) = await AccountAsync(admin, "recepcion", manager);
         var seedAdmin = (await admin.GetJson("/api/auth/me"))!;
-        var (receptionist, _) = await CreateAccountAsync(admin, "recepcion", AccessRole.RecepcionId);
+        var (receptionist, _) = await CreateAccountAsync(admin, "recepcion", ApiFactory.RoleId(Roles.Recepcion));
         var (peer, _) = await CreateAccountAsync(admin, "recepcion", manager);
 
         // Ni el admin ni alguien con más módulos: ni editarlo ni pedir un enlace para elegir su contraseña.
@@ -363,7 +363,7 @@ public class AccessRolesTests(ApiFactory api)
         // Como está, hay administración. Sin el rol Administrador activo no quedaría nadie (ningún rol propio de las
         // pruebas tiene a la vez "accesos" y "administracion").
         Assert.True(await db.AdministrationRemainsAsync(null, null, CancellationToken.None));
-        Assert.False(await db.AdministrationRemainsAsync(new RoleState(AccessRole.AdminId, false, []), null, CancellationToken.None));
+        Assert.False(await db.AdministrationRemainsAsync(new RoleState(ApiFactory.RoleId(Roles.Admin), false, []), null, CancellationToken.None));
     }
 
     [Fact]
@@ -376,7 +376,7 @@ public class AccessRolesTests(ApiFactory api)
         await admin.PutJson($"/api/access-roles/{roleId}", Role(name, "pacientes") with { Active = false }, HttpStatusCode.OK);
 
         // Quien ya lo tenía lo conserva al editar; a una cuenta nueva no se le asigna.
-        var edited = await admin.PutJson($"/api/users/{user.Id()}", Edit(user, "recepcion", roleId, AccessRole.RecepcionId), HttpStatusCode.OK);
+        var edited = await admin.PutJson($"/api/users/{user.Id()}", Edit(user, "recepcion", roleId, ApiFactory.RoleId(Roles.Recepcion)), HttpStatusCode.OK);
         Assert.Equal(2, edited!["accessRoleIds"]!.AsArray().Count);
         Assert.True((await admin.PostJson("/api/users", NewUser("recepcion", roleId), HttpStatusCode.Conflict)).HasError("accessRoleIds"));
         Assert.True((await admin.PostJson("/api/users", NewUser("recepcion", Guid.NewGuid()), HttpStatusCode.BadRequest)).HasError("accessRoleIds"));
@@ -390,7 +390,7 @@ public class AccessRolesTests(ApiFactory api)
     {
         var admin = await api.As("admin");
         var extra = await CreateRoleAsync(admin, "inventario");
-        var (user, _) = await CreateAccountAsync(admin, "recepcion", AccessRole.RecepcionId, extra);
+        var (user, _) = await CreateAccountAsync(admin, "recepcion", ApiFactory.RoleId(Roles.Recepcion), extra);
         Assert.Equal(2, user["accessRoleIds"]!.AsArray().Count);
 
         var body = Edit(user, "recepcion");
@@ -401,7 +401,7 @@ public class AccessRolesTests(ApiFactory api)
 
         // Sin roles al crear: el de sistema de su rol base.
         var created = await admin.PostJson("/api/users", NewUser("medico"), HttpStatusCode.Created);
-        Assert.Equal(AccessRole.MedicoId.ToString(), Assert.Single(created!["user"]!["accessRoleIds"]!.AsArray())!.GetValue<string>());
+        Assert.Equal(ApiFactory.RoleId(Roles.Medico).ToString(), Assert.Single(created!["user"]!["accessRoleIds"]!.AsArray())!.GetValue<string>());
     }
 
     // ───────────── Ayudantes ─────────────

@@ -95,7 +95,35 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await db.Database.MigrateAsync();
 
         _ = Server; // arranca la API
+
+        // PL-00: la base recién migrada no tiene clínicas. Al arrancar en Development, InstitutionSeeder crea la de las
+        // pruebas ("ClinicApp Odontología", demo) con InstitutionProvisioning, con ids nuevos en cada corrida.
+        await using var seeded = new AppDbContext(options);
+        ClinicId = await seeded.Institutions.Where(institution => institution.Slug == InstitutionSeeder.DevelopmentSlug)
+            .Select(institution => institution.Id).SingleAsync();
+        RoleIds = await seeded.AccessRoles.IgnoreQueryFilters()
+            .Where(role => role.InstitutionId == ClinicId && role.Builtin != null)
+            .ToDictionaryAsync(role => role.Builtin!, role => role.Id);
+        var templates = await seeded.MessageTemplates.IgnoreQueryFilters()
+            .Where(template => template.InstitutionId == ClinicId)
+            .ToDictionaryAsync(template => (template.Type, template.Channel), template => template.Id);
+        TemplateIds = MessageTemplateSeed.Templates.ToDictionary(seed => seed.Id, seed => templates[(seed.Type, seed.Channel)]);
     }
+
+    /// <summary>La clínica de las pruebas (<c>demo</c>): la primera, donde están las cuentas de prueba.</summary>
+    public static Guid ClinicId { get; private set; }
+
+    private static Dictionary<string, Guid> RoleIds { get; set; } = [];
+    private static Dictionary<Guid, Guid> TemplateIds { get; set; } = [];
+
+    /// <summary>El id del rol de sistema (<c>Roles.Admin</c>, …) en la clínica de las pruebas.</summary>
+    public static Guid RoleId(string builtin) => RoleIds[builtin];
+
+    /// <summary>
+    /// El id, en la clínica de las pruebas, de la plantilla de la semilla (<see cref="MessageTemplateSeed"/>): cada clínica
+    /// tiene su copia con ids propios (PL-00).
+    /// </summary>
+    public static Guid TemplateId(Guid seedId) => TemplateIds[seedId];
 
     async Task IAsyncLifetime.DisposeAsync()
     {
@@ -136,7 +164,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             if (body!.RequiresInstitution)
             {
                 response = await client.PostAsJsonAsync("/api/auth/select-institution",
-                    new { institutionId = InstitutionProfile.DemoId, selectionToken = body.SelectionToken });
+                    new { institutionId = ApiFactory.ClinicId, selectionToken = body.SelectionToken });
                 response.EnsureSuccessStatusCode();
                 body = await response.Content.ReadFromJsonAsync<LoginBody>();
             }
@@ -152,7 +180,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// Contexto de base de datos para preparar o revisar datos directamente, en la primera clínica (MC-01) o en la
     /// pedida.
     /// </summary>
-    public AsyncServiceScopeDb Db(Guid? institutionId = null) => new(Services.CreateAsyncScope(), institutionId ?? InstitutionProfile.DemoId);
+    public AsyncServiceScopeDb Db(Guid? institutionId = null) => new(Services.CreateAsyncScope(), institutionId ?? ApiFactory.ClinicId);
 
     private sealed record LoginBody(string? AccessToken, bool RequiresInstitution, string? SelectionToken);
 }

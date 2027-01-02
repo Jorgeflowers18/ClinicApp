@@ -9,8 +9,8 @@ namespace ClinicApp.Api.Modules.Institution;
 
 /// <summary>
 /// Crea una clínica con todo lo que necesita para empezar (MC-01 D6): su sede principal, los roles de sistema, las
-/// plantillas de mensajes con sus variables y su correo con el de la plataforma (MC-04; sin WhatsApp). Es lo que las
-/// migraciones sembraron para la primera clínica.
+/// plantillas de mensajes con sus variables y su correo con el de la plataforma (MC-04; sin WhatsApp). Es la única forma
+/// de crear una clínica: una base recién migrada no tiene ninguna (PL-00).
 /// <para>Deja la clínica nueva fijada en <see cref="TenantContext"/>: lo que se guarde después en el mismo scope es suyo.</para>
 /// </summary>
 public static class InstitutionProvisioning

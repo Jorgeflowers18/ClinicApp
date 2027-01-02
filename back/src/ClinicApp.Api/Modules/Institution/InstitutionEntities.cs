@@ -11,9 +11,6 @@ namespace ClinicApp.Api.Modules.Institution;
 /// </summary>
 public class InstitutionProfile
 {
-    /// <summary>Id fijo de la primera clínica (la que existía antes de la multi-clínica). La usan las semillas y las pruebas.</summary>
-    public static readonly Guid DemoId = Guid.Parse("00000000-0000-7000-8000-0000000000c1");
-
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
 

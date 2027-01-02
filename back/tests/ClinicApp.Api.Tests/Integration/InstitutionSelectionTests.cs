@@ -29,8 +29,8 @@ public class InstitutionSelectionTests(ApiFactory api)
         Assert.NotEmpty(body.Str("selectionToken"));
         var institutions = body["institutions"]!.AsArray();
         Assert.Equal(2, institutions.Count);
-        Assert.Equal("medico", institutions.Single(entry => entry.Id() == InstitutionProfile.DemoId).Str("role"));
-        Assert.Equal("admin", institutions.Single(entry => entry.Id() != InstitutionProfile.DemoId).Str("role"));
+        Assert.Equal("medico", institutions.Single(entry => entry.Id() == ApiFactory.ClinicId).Str("role"));
+        Assert.Equal("admin", institutions.Single(entry => entry.Id() != ApiFactory.ClinicId).Str("role"));
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class InstitutionSelectionTests(ApiFactory api)
     {
         var session = await api.SessionAsync("recepcion@clinica.com", "recepcion123", null);
         Assert.NotEmpty(session.Str("accessToken"));
-        Assert.Equal(InstitutionProfile.DemoId, session["user"]!["institution"]!.Id());
+        Assert.Equal(ApiFactory.ClinicId, session["user"]!["institution"]!.Id());
         Assert.Single(session["user"]!["institutions"]!.AsArray());
     }
 
@@ -68,7 +68,7 @@ public class InstitutionSelectionTests(ApiFactory api)
         // Una clínica donde no trabaja.
         await client.PostJson("/api/auth/select-institution", new { institutionId = Guid.NewGuid(), selectionToken = pass }, HttpStatusCode.Forbidden);
         // Un pase que no es válido.
-        await client.PostJson("/api/auth/select-institution", new { institutionId = InstitutionProfile.DemoId, selectionToken = pass + "x" }, HttpStatusCode.Unauthorized);
+        await client.PostJson("/api/auth/select-institution", new { institutionId = ApiFactory.ClinicId, selectionToken = pass + "x" }, HttpStatusCode.Unauthorized);
         // El pase no es un token de acceso.
         await api.Bearer(pass).GetJson("/api/auth/me", HttpStatusCode.Unauthorized);
     }
@@ -79,7 +79,7 @@ public class InstitutionSelectionTests(ApiFactory api)
         var second = await api.SecondClinicIdAsync();
         using var client = api.CookieClient();
         var login = await (await client.PostAsJsonAsync("/api/auth/login", new { email = "medico@clinica.com", password = "medico123" })).JsonAsync();
-        var first = await client.PostAsJsonAsync("/api/auth/select-institution", new { institutionId = InstitutionProfile.DemoId, selectionToken = login.Str("selectionToken") });
+        var first = await client.PostAsJsonAsync("/api/auth/select-institution", new { institutionId = ApiFactory.ClinicId, selectionToken = login.Str("selectionToken") });
         var cookieA = first.RefreshCookie()!;
 
         var switched = await api.PostWithCookieAsync("/api/auth/select-institution", cookieA, new { institutionId = second });
@@ -111,7 +111,7 @@ public class InstitutionSelectionTests(ApiFactory api)
             // Le queda una sola: entra directo.
             var direct = await (await client.PostAsJsonAsync("/api/auth/login", new { email = "medico@clinica.com", password = "medico123" })).JsonAsync();
             Assert.NotEmpty(direct.Str("accessToken"));
-            Assert.Equal(InstitutionProfile.DemoId, direct["user"]!["institution"]!.Id());
+            Assert.Equal(ApiFactory.ClinicId, direct["user"]!["institution"]!.Id());
         }
         finally
         {

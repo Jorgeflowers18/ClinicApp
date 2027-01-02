@@ -290,7 +290,7 @@ Un rol da acceso a varios **módulos**. Cada clínica tiene los suyos. Una ficha
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
-| `id` | `uuid` PK | | Los tres primeros de sistema de la primera clínica tienen ids fijos (migración `RolesModulos`) |
+| `id` | `uuid` PK | | UUID v7. Ningún rol tiene id fijo: los de sistema los crea `InstitutionProvisioning` con cada clínica (PL-00). |
 | `institution_id` | `uuid` FK → `institutions` (restrict) | | |
 | `name` | `varchar(80)` | | |
 | `normalized_name` | `varchar(80)` | | Único por clínica: el nombre no se repite sin distinguir mayúsculas ni tildes |
@@ -783,8 +783,8 @@ Los nombres no se repiten sin tildes ni mayúsculas: lo controla la API, con un 
 
 | Columna | Tipo | Nulo | Reglas |
 |---|---|---|---|
-| `id` | `uuid` PK | | La primera clínica tiene un id fijo (`00000000-0000-7000-8000-0000000000c1`, `InstitutionProfile.DemoId`); las demás, UUID v7 |
-| `slug` | `varchar(60)` | | El **código** de la clínica (solicitudes de acceso). Único; minúsculas, números y guiones (`CHECK`). La primera, `demo`. |
+| `id` | `uuid` PK | | UUID v7. Ninguna clínica tiene id fijo: una base recién migrada no tiene clínicas, y todas se crean con `InstitutionProvisioning` (PL-00). |
+| `slug` | `varchar(60)` | | El **código** de la clínica (solicitudes de acceso). Único; minúsculas, números y guiones (`CHECK`). La de desarrollo y la de las pruebas, `demo`. |
 | `time_zone` | `varchar(60)` | | Zona horaria IANA de la clínica: define "hoy" y las horas. La API la valida al guardar. |
 | `active` | `boolean` | | Con `false`, nadie entra a esa clínica |
 | `next_record_number` | `integer` | | Próximo N.° de historia de la clínica (`CHECK >= 1`) |
@@ -910,7 +910,7 @@ La llena la migración. Que un canal esté configurado lo dice la configuración
 | `provider_status_reason` | `varchar(300)` | sí | Motivo del rechazo, o qué no coincide |
 | `provider_synced_at` | `timestamptz` | sí | Última sincronización con Meta |
 
-Las migraciones crean las 6 de correo (las 4 de citas y las 2 del personal; la de recordatorio recibió el texto que tenía la clínica en `notification_templates`) y las 4 de WhatsApp de los avisos de citas (MSG-03), inactivas y `sin_configurar`, con el nombre y el texto sugeridos para registrar en Meta.
+Cada clínica recibe, al crearse (`InstitutionProvisioning`), su copia de las plantillas de `MessageTemplateSeed`, con ids propios: las 6 de correo (las 4 de citas y las 2 del personal) y las 4 de WhatsApp de los avisos de citas (MSG-03), inactivas y `sin_configurar`, con el nombre y el texto sugeridos para registrar en Meta. La migración no siembra plantillas (PL-00).
 
 ### `message_variables` (catálogo, sin CRUD)
 
@@ -1008,38 +1008,11 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 
 | Migración | Crea |
 |---|---|
-| `20261114042117_CrearTratamientos` | `treatments` |
-| `20261115051345_CrearUsuariosYSesiones` | `users`, `refresh_tokens`, `password_reset_tokens`, `access_requests` |
-| `20261115180228_CrearInventario` | Las 8 tablas de inventario y `treatment_consumptions` |
-| `20261118023006_CrearPacientes` | `patients`, la secuencia `patient_record_number_seq`, la extensión `unaccent` y la FK `stock_movements.patient_id` → `patients` |
-| `20261118023839_CrearProfesionalesYConsultorios` | `professionals`, `rooms` y las FK `users.professional_id` y `sterilization_cycles.responsible_professional_id`. Pasa los ciclos con responsables inexistentes a un profesional inactivo "Responsable no registrado". |
-| `20261118024431_CrearCitas` | `appointments` y `schedule_blocks` |
-| `20261118024917_CrearTratamientosRealizados` | `treatment_assignments` y la FK `stock_movements.treatment_assignment_id` |
-| `20261118025957_CrearHistoriaClinica` | Las 5 tablas de la historia clínica (26 columnas `jsonb`) |
-| `20261118030811_CrearInstitucion` | `institutions` e `institution_branches` |
-| `20261118031243_CrearNotificaciones` | `notification_templates` (con la plantilla predeterminada) y `notification_logs` |
-| `20261118031703_CrearPagos` | `financial_payments` |
-| `20261118032137_IndicesReportes` | Índice `stock_movements (type, created_at)` para el reporte de inventario |
-| `20261120175534_SedesConUuid` | `institution_branches.id` pasa de texto a `uuid` y queda como PK. Las sedes con ids de texto reciben un UUID nuevo. |
-| `20261120191521_InstitucionSubtitulo` | Columna `institutions.subtitle` |
-| `20261120191802_PacientesTipoDocumento` | Columna `patients.document_type` con su `CHECK` |
-| `20261120193107_ArchivoClinico` | Archivo clínico: metadatos y huella en `clinical_attachments`, `archive_categories`, `archive_tags`, `clinical_attachment_tags` y `clinical_attachment_audit` |
-| `20261123070933_RefreshTokenPersistent` | Columna `refresh_tokens.persistent` ("Recordarme"). Las sesiones que ya existían quedan en `true`, como eran. |
-| `20261129024401_CuentasUsuarioEstado` | `users.username`, `users.status` (llenado desde `active`) y `users.password_set_at` (`= created_at` en las cuentas existentes, que ya tenían contraseña). `active` pasa a columna generada. |
-| `20261129034719_UsuarioEnMinusculas` | Check `ck_users_username_lowercase` |
-| `20261129040025_SolicitudesAccesoRevision` | Columnas de revisión de `access_requests`; `pendiente` → `pending`; `updated_at = created_at`. Deja solo la solicitud más reciente de cada correo (antes se creaba una por envío) para el índice único, y separa los nombres viejos (primera palabra como nombres). |
-| `20261129043655_RolesModulos` | `access_roles` (con los tres roles de sistema) y `user_access_roles` (cada cuenta, con el rol de sistema de su rol base) |
-| `20261129052207_CatalogosProfesionales` | `professional_types`, `specialties`, `specialty_professional_types`, `professional_specialties` y `professionals.professional_type_id`; `specialty` pasa a 250. Separa los textos de especialidad por "·": cada nombre distinto queda como especialidad sin clasificar, vinculada a sus profesionales (usa `unaccent` solo aquí). |
-| `20261129061543_FichaPersonal` | `staff_members` y `staff_branch_assignments`. Una persona por cada cuenta (junto con su profesional, si estaba vinculado) y una por cada profesional sin cuenta. Nombres: primera palabra como nombres y el resto como apellidos; documento `otro`, vacío. |
-| `20261129143608_AusenciasProfesionales` | `professionals.status` (llenado desde `active`, que pasa a columna generada: se borra y se vuelve a crear, porque PostgreSQL no la convierte con `ALTER`) y `professional_absences` |
-| `20261129183828_SedesActivas` | `institution_branches.active` (las sedes existentes quedan activas) y el check de la principal |
-| `20261201013436_ColaMensajes` | MSG-01: `message_channels` (con sus 3 canales) y `outbound_messages`, que reemplaza a `notification_logs` **copiando sus filas** (`appointment_start` sale de la cita y `next_attempt_at` de `created_at`). `Down` devuelve a `notification_logs` las filas que caben en ella. |
-| `20261201051021_PlantillasPorTipo` | MSG-02: `message_templates` (las 6 de correo), `message_variables` (13 variables), `message_template_variables` y `outbound_messages.template_id`. El texto de `notification_templates` pasa a la plantilla de recordatorio (con las variantes con llaves convertidas a corchetes) y la tabla se borra. `Down` la recrea con ese texto. |
-| `20261201055426_CanalWhatsApp` | MSG-03: `message_contingency_rules` (con sus 3 reglas), las 4 plantillas de WhatsApp con sus variables, las columnas de WhatsApp de `outbound_messages` y `message_templates`, `patients.notifications_consent_at` (null en los existentes), los estados `entregada` y `leida`, y el índice único de avisos sin las copias por correo. `Down` pasa `entregada` y `leida` a `enviada` y suelta la referencia a las plantillas de WhatsApp; si ya hay copias por correo, no se puede revertir. |
-| `20261202012354_MultiClinica` | MC-01: `slug`, `time_zone`, `active`, `next_record_number` y `created_at` en `institutions` (la existente queda `demo`); `institution_id` en las tablas de § 3.1, llenada con la clínica existente; `role`, `status` y `last_selected_at` en `staff_members` (desde `users`); `staff_member_access_roles` reemplaza a `user_access_roles`; se quitan `users.role` y `users.professional_id`; los índices únicos por clínica; se quita la secuencia `patient_record_number_seq`. Con más de una clínica no se puede revertir. |
-| `20261202024732_SedesEnLosDatos` | MC-02: cada clínica sin sede recibe "Sede principal"; `branch_id` en las tablas de § 3.1, llenada con la principal; `inventory_stock` con el stock y el mínimo de cada insumo en la principal. Con datos en más de una sede no se puede revertir. |
-| `20261202032402_RolesYAlcance` | MC-03: `staff_members.scope` (`clinica`) y sus checks (con el rol `inventario`); el índice `treatment_assignments (professional_id, start_date)`; el rol médico cambia `citas` por `mi_agenda`, el administrador recibe `mi_agenda` e `historias_todas`, los roles propios con `historia_clinica` reciben `historias_todas`, y cada clínica recibe "Jefe de inventario". Si alguien tiene ese rol, no se puede revertir. |
-| `20261202035348_MensajeriaPorClinica` | MC-04: `institution_email_settings` (cada clínica en `plataforma`) e `institution_whatsapp_settings`. El WhatsApp del `.env` no se copia aquí: lo copia la API al arrancar, porque se cifra con sus llaves. |
+| `20270102140300_Inicial` | **Todo el esquema** (las 51 tablas, con sus índices, checks y llaves foráneas), la extensión `unaccent` y los tres catálogos globales: `message_channels` (3 canales), `message_variables` (15 variables) y `message_contingency_rules` (3 reglas). **No crea ninguna clínica** ni nada de una clínica. |
+
+**La historia empieza en `Inicial` (PL-00, 2027-01-02).** Reemplazó a las 32 migraciones de noviembre y diciembre de 2026, que contaban cómo la app pasó de una clínica a varias y dejaban en toda base nueva una clínica `demo` con id fijo. Se comprobó que el esquema es el mismo, salvo los valores por defecto que esas migraciones ponían al agregar columnas a tablas con filas, y que el modelo no declara. Las 32 quedan en el historial de git (hasta el commit `2dc2d85`). Desde aquí, cada cambio del modelo es una migración nueva encima de `Inicial`.
+
+**Las clínicas** se crean con `InstitutionProvisioning`: en desarrollo, `InstitutionSeeder` crea "ClinicApp Odontología" (`demo`) y "Clínica prueba" (`prueba`); en producción, por ahora, la de `Seed:InstitutionSlug`, y desde PL-05, la plataforma.
 
 Para crear o actualizar la base local: `dotnet ef database update --project src/ClinicApp.Api` (desde `back/`). Antes de aplicar una migración nueva, se revisa su SQL con `dotnet ef migrations script <anterior> <nueva> --project src/ClinicApp.Api`.
 
