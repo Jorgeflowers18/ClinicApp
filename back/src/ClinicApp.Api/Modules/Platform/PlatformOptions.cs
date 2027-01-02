@@ -28,14 +28,21 @@ public sealed class PlatformOptions
     /// </summary>
     public string DefaultSurface { get; init; } = Surfaces.Clinicas;
 
+    /// <summary>
+    /// PL-02: el segundo factor es obligatorio para las cuentas de plataforma. Solo se puede apagar en desarrollo
+    /// (<c>appsettings.Development.json</c>): fuera de desarrollo es siempre <c>true</c>, diga lo que diga la configuración.
+    /// </summary>
+    public bool RequireSecondFactor { get; set; } = true;
+
     public Uri? BaseUri => Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) ? uri : null;
 
     /// <summary>El origen de la plataforma (<c>esquema://host[:puerto]</c>), o null.</summary>
     public string? Origin => BaseUri?.GetLeftPart(UriPartial.Authority);
 
-    public static PlatformOptions Load(IConfiguration configuration)
+    public static PlatformOptions Load(IConfiguration configuration, bool isDevelopment)
     {
         var options = configuration.GetSection(Section).Get<PlatformOptions>() ?? new PlatformOptions();
+        if (!isDevelopment) options.RequireSecondFactor = true;
         if (options.DefaultSurface is not (Surfaces.Clinicas or Surfaces.Auto))
         {
             throw new InvalidOperationException($"'Platform:DefaultSurface' debe ser '{Surfaces.Clinicas}' o '{Surfaces.Auto}'.");

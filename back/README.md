@@ -32,8 +32,11 @@ Una base recién migrada no tiene ninguna clínica (PL-00). Al arrancar en desar
 ```bash
 dotnet run --project src/ClinicApp.Api -- platform-admin create --email valo@ejemplo.com --name "Nombre Apellido"
 dotnet run --project src/ClinicApp.Api -- platform-admin password-link --email valo@ejemplo.com   # enlace nuevo
+dotnet run --project src/ClinicApp.Api -- platform-admin reset-second-factor --email valo@ejemplo.com   # borra su segundo factor
 dotnet run --project src/ClinicApp.Api -- platform-admin list
 ```
+
+**El segundo factor (PL-02)** no es obligatorio en desarrollo (`Platform:RequireSecondFactor=false`), así `plataforma@clinica.com` entra solo con la contraseña. Una cuenta que lo configuró lo usa igual. Fuera de desarrollo es siempre obligatorio.
 
 Muestra el enlace para elegir la contraseña (`http://localhost:5174/restablecer-contrasena?token=…`) y termina, sin arrancar la API. Mientras no exista el front de la plataforma (plan 16), el mismo token sirve en la app de las clínicas: cambiar `5174` por `5173` en el enlace. En producción: [`../documentacion/proceso-despliegue-back.md`](../documentacion/proceso-despliegue-back.md) § 11.
 

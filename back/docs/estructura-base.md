@@ -236,8 +236,17 @@ erDiagram
 | `profile` | `jsonb` | sí | "Mi perfil": `{ fullName, title, specialty, bio, avatarColor, avatarImage }`. `avatarImage` es una data URL de hasta ~300 KB. |
 | `created_at` | `timestamptz` | | |
 | `last_login_at` | `timestamptz` | sí | |
+| `totp_secret` | `varchar(500)` | sí | PL-02, solo cuentas de plataforma: el secreto TOTP en Base32, **cifrado** con `SecretProtector`. Nunca se devuelve. Con `totp_enabled_at` en `null` es uno pendiente de confirmar. |
+| `totp_enabled_at` | `timestamptz` | sí | Cuándo se confirmó el segundo factor |
+| `totp_last_step` | `bigint` | sí | El último paso de tiempo usado: un código no sirve dos veces |
+| `second_factor_pass_id` | `uuid` | sí | El pase vigente entre la contraseña y el código (solo vale el último) |
+| `second_factor_failures` | `integer` | | Códigos equivocados seguidos con ese pase; a los 5 el pase deja de valer |
 
 El rol base, el profesional y los roles de acceso son de cada clínica: están en la ficha (`staff_members`, § 10).
+
+### `user_recovery_codes` (códigos de respaldo, PL-02)
+
+`id` PK, `user_id` FK → `users` (cascade), `code_hash` (`varchar(64)`, SHA-256 del código sin guion y en minúsculas; único por cuenta), `created_at` y `used_at`. Son 10 por cuenta, de un solo uso; al generar otros, los anteriores se borran.
 
 ### `refresh_tokens`
 
@@ -356,7 +365,9 @@ La cuenta de plataforma (VALO, P5) es una fila de `users`, con el mismo login y 
 
 **El token de plataforma** lleva `sub`, `email`, `name`, `platform = 1` y `modules` vacío; no lleva `institution_id`, rol, alcance ni sedes. Un token sin clínica solo vale si es de plataforma.
 
-**El comando del servidor (`PlatformCommands`).** Si el primer argumento es `platform-admin`, la API ejecuta el comando contra la base y termina, sin abrir puertos ni correr las semillas: `create --email … --name …` (crea la cuenta sin contraseña e imprime su enlace de 72 horas), `password-link --email …` (un enlace nuevo; anula los anteriores y cierra sus sesiones) y `list`. El enlace sale solo por la terminal, nunca por el log. Comandos en `documentacion/proceso-despliegue-back.md` § 11.
+**El segundo factor (PL-02, `SecondFactorService`).** Por la plataforma, la contraseña no abre sesión: devuelve un pase de 5 minutos (JWT con su propia audiencia, `clinicapp-2fa`, y el id del pase, que tiene que ser el último de la cuenta) y se pide el código de una app autenticadora (TOTP, RFC 6238: HMAC-SHA1, pasos de 30 segundos, 6 dígitos; `Totp`) o un código de respaldo. Sin segundo factor configurado, se configura en ese momento. Reglas: el paso actual, el anterior y el siguiente; un código no sirve dos veces; 5 equivocados seguidos anulan el pase; un candado por cuenta (`pg_advisory_xact_lock`) para intentos simultáneos. **Es obligatorio** (`Platform:RequireSecondFactor`, siempre `true` fuera de desarrollo); en desarrollo se apaga para la cuenta `plataforma@clinica.com`, pero una cuenta que lo configuró lo usa igual. No usa ningún servicio externo: el QR lo dibuja el navegador. Si se pierden las llaves de Data Protection, los secretos no se pueden descifrar y hay que restablecer el segundo factor de cada cuenta.
+
+**El comando del servidor (`PlatformCommands`).** Si el primer argumento es `platform-admin`, la API ejecuta el comando contra la base y termina, sin abrir puertos ni correr las semillas: `create --email … --name …` (crea la cuenta sin contraseña e imprime su enlace de 72 horas), `password-link --email …` (un enlace nuevo; anula los anteriores y cierra sus sesiones), `reset-second-factor --email …` (borra su segundo factor y cierra sus sesiones, PL-02) y `list`. El enlace sale solo por la terminal, nunca por el log. Comandos en `documentacion/proceso-despliegue-back.md` § 11.
 
 ## 6. Módulo `treatments`
 
@@ -1035,6 +1046,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 |---|---|
 | `20270102140300_Inicial` | **Todo el esquema** (las 51 tablas, con sus índices, checks y llaves foráneas), la extensión `unaccent` y los tres catálogos globales: `message_channels` (3 canales), `message_variables` (15 variables) y `message_contingency_rules` (3 reglas). **No crea ninguna clínica** ni nada de una clínica. |
 | `20270102151518_CuentasDePlataforma` | PL-01: `platform_admins`; `refresh_tokens.institution_id` pasa a ser opcional (las sesiones de plataforma). Al bajarla, se borran antes las sesiones sin clínica. |
+| `20270102154157_SegundoFactor` | PL-02: en `users`, `totp_secret`, `totp_enabled_at`, `totp_last_step`, `second_factor_pass_id` y `second_factor_failures`; la tabla `user_recovery_codes`. |
 
 **La historia empieza en `Inicial` (PL-00, 2027-01-02).** Reemplazó a las 32 migraciones de noviembre y diciembre de 2026, que contaban cómo la app pasó de una clínica a varias y dejaban en toda base nueva una clínica `demo` con id fijo. Se comprobó que el esquema es el mismo, salvo los valores por defecto que esas migraciones ponían al agregar columnas a tablas con filas, y que el modelo no declara. Las 32 quedan en el historial de git (hasta el commit `2dc2d85`). Desde aquí, cada cambio del modelo es una migración nueva encima de `Inicial`.
 
@@ -1068,6 +1080,8 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 | `Platform:BaseUrl` | Desarrollo: `http://localhost:5174`. Producción: `PLATFORM_URL`. | La dirección de la plataforma (PL-01): sus enlaces, CORS y el único host por el que una petición puede ser de la plataforma. Vacía: no hay plataforma. |
 | `Platform:Enabled` | Producción: `PLATFORM_ENABLED` (`true`) | `false` apaga en la API el login, la renovación y los endpoints de la plataforma (`404`) |
 | `Platform:DefaultSurface` | `appsettings.json`: `clinicas`; desarrollo: `auto` | Cómo se decide la superficie (ver § 5, `platform_admins`) |
+| `Platform:RequireSecondFactor` | `appsettings.json`: `true`; desarrollo: `false` | PL-02: el segundo factor obligatorio. **Fuera de desarrollo es siempre `true`**, aunque la configuración diga otra cosa. |
+| `Auth:SecondFactorTokenMinutes` | `appsettings.json` (por defecto 5) | Vida del pase entre la contraseña y el código |
 | `Seed:AdminEmail`, `Seed:AdminPassword`, `Seed:AdminName` | Variable de entorno, solo la primera vez | Administrador inicial |
 | `Seed:InstitutionName`, `Seed:InstitutionSlug`, `Seed:InstitutionTimeZone` | Variable de entorno | La clínica: se crea si ese código no existe. El administrador inicial queda en ella. |
 | `ASPNETCORE_URLS`, `AllowedHosts` | Variable de entorno en producción | `http://127.0.0.1:5000`, el dominio |

@@ -13,10 +13,13 @@ public record AuthOptionsDto(bool PasswordRecovery);
 /// Respuesta de <c>POST /auth/login</c> (MC-01 § 6). Con una sola clínica, la sesión (<c>accessToken</c>,
 /// <c>expiresIn</c>, <c>user</c>), como siempre. Con varias, todavía sin sesión: <c>requiresInstitution</c>, el pase
 /// (<c>selectionToken</c>, 5 minutos) y las clínicas para elegir con <c>POST /auth/select-institution</c>.
+/// <para>Por la plataforma (PL-02), después de la contraseña: <c>requiresSecondFactor</c> (pedir el código) o
+/// <c>requiresSecondFactorSetup</c> (configurarlo la primera vez), con el pase <c>secondFactorToken</c> (5 minutos).</para>
 /// </summary>
 public record LoginResult(
     string? AccessToken, int? ExpiresIn, AuthUserDto? User,
-    bool RequiresInstitution = false, string? SelectionToken = null, List<InstitutionChoiceDto>? Institutions = null)
+    bool RequiresInstitution = false, string? SelectionToken = null, List<InstitutionChoiceDto>? Institutions = null,
+    bool RequiresSecondFactor = false, bool RequiresSecondFactorSetup = false, string? SecondFactorToken = null)
 {
     public static LoginResult FromSession(LoginResponse session) => new(session.AccessToken, session.ExpiresIn, session.User);
 }
@@ -37,19 +40,21 @@ public class SelectInstitutionRequest
 /// El usuario de la sesión. <c>Modules</c>: los módulos que puede usar (unión de sus roles activos, ADM-03), para que
 /// el frontend arme el menú y las guardas. Quien decide es el servidor.
 /// <para><c>FirstName</c>, <c>LastName</c> y <c>Phone</c>: los de su ficha del personal (ADM-05, F9).</para>
-/// <para><c>Platform</c>: una sesión de plataforma (PL-01), sin clínica, rol, módulos, ficha ni sedes.</para>
+/// <para><c>Platform</c>: una sesión de plataforma (PL-01), sin clínica, rol, módulos, ficha ni sedes.
+/// <c>RecoveryCodesLeft</c> (PL-02): sus códigos de respaldo sin usar, si tiene el segundo factor configurado.</para>
 /// </summary>
 public record AuthUserDto(
     Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules,
     string FirstName, string LastName, string Phone, CurrentInstitutionDto? Institution, List<InstitutionChoiceDto> Institutions,
-    string Scope, Guid[] BranchIds, bool Platform = false)
+    string Scope, Guid[] BranchIds, bool Platform = false, int? RecoveryCodesLeft = null)
 {
     /// <summary>La cuenta de plataforma: solo lo de su cuenta.</summary>
-    public static AuthUserDto ForPlatform(User user)
+    public static AuthUserDto ForPlatform(User user, int? recoveryCodesLeft)
     {
         var (firstName, lastName) = AuthController.SplitFullName(user.Name);
         return new(user.Id, user.Name, user.Email, user.Username, "", null,
-            user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile), [], firstName, lastName, "", null, [], "", [], Platform: true);
+            user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile), [], firstName, lastName, "", null, [], "", [],
+            Platform: true, RecoveryCodesLeft: recoveryCodesLeft);
     }
 
     /// <summary>El rol, el profesional, los módulos y los nombres son los de su ficha en la clínica de la sesión (MC-01).</summary>
@@ -226,4 +231,54 @@ public class AccessRequestRequest : IValidatableObject
 
     [MaxLength(1000, ErrorMessage = "Máximo 1000 caracteres")]
     public string? Message { get; set; }
+}
+
+// ───────────── Segundo factor de la plataforma (PL-02) ─────────────
+
+/// <summary>El enlace <c>otpauth://</c> para el código QR y el secreto en Base32 para escribirlo a mano.</summary>
+public record SecondFactorSetupDto(string OtpAuthUri, string Secret);
+
+/// <summary>La sesión, y los 10 códigos de respaldo, que se muestran <b>una sola vez</b>.</summary>
+public record SecondFactorConfirmResponse(string AccessToken, int ExpiresIn, AuthUserDto User, string[] RecoveryCodes);
+
+public record RecoveryCodesDto(string[] RecoveryCodes);
+
+public class SecondFactorPassRequest
+{
+    [Required(ErrorMessage = "Falta el pase del segundo factor")]
+    [MaxLength(2000)]
+    public string SecondFactorToken { get; set; } = "";
+}
+
+/// <summary>El código de la app (6 dígitos) o un código de respaldo: uno de los dos.</summary>
+public class SecondFactorLoginRequest : SecondFactorPassRequest, IValidatableObject
+{
+    [MaxLength(20)]
+    public string? Code { get; set; }
+
+    [MaxLength(20)]
+    public string? RecoveryCode { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (string.IsNullOrWhiteSpace(Code) == string.IsNullOrWhiteSpace(RecoveryCode))
+        {
+            yield return new ValidationResult("Ingresa el código de la app o un código de respaldo", [nameof(Code).ToLowerInvariant()]);
+        }
+    }
+}
+
+public class SecondFactorConfirmRequest : SecondFactorPassRequest
+{
+    [Required(ErrorMessage = "Ingresa el código de la app")]
+    [MaxLength(20)]
+    public string Code { get; set; } = "";
+}
+
+/// <summary>Con la sesión abierta: un código de la app, para confirmar que quien pide el cambio tiene el teléfono.</summary>
+public class SecondFactorCodeRequest
+{
+    [Required(ErrorMessage = "Ingresa el código de la app")]
+    [MaxLength(20)]
+    public string Code { get; set; } = "";
 }

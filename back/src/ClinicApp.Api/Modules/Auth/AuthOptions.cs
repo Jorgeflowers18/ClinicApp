@@ -45,6 +45,12 @@ public sealed class AuthOptions
     /// <summary>Audiencia del pase: distinta de <see cref="Audience"/>, así no sirve como token de acceso.</summary>
     public string SelectionAudience => Audience + "-select";
 
+    /// <summary>Vida del pase para el segundo factor de la plataforma (PL-02).</summary>
+    public int SecondFactorTokenMinutes { get; init; } = 5;
+
+    /// <summary>Audiencia del pase del segundo factor: no sirve como token de acceso ni como pase para elegir clínica.</summary>
+    public string SecondFactorAudience => Audience + "-2fa";
+
     /// <summary>URL del frontend, para armar el enlace de recuperación de contraseña.</summary>
     public string FrontendBaseUrl { get; init; } = "";
 

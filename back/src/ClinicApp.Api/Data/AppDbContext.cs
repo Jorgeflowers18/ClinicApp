@@ -57,6 +57,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext?
     public DbSet<AccessRole> AccessRoles => Set<AccessRole>();
     public DbSet<StaffMemberAccessRole> StaffMemberAccessRoles => Set<StaffMemberAccessRole>();
     public DbSet<Modules.Platform.PlatformAdmin> PlatformAdmins => Set<Modules.Platform.PlatformAdmin>();
+    public DbSet<UserRecoveryCode> UserRecoveryCodes => Set<UserRecoveryCode>();
     public DbSet<ProfessionalType> ProfessionalTypes => Set<ProfessionalType>();
     public DbSet<Specialty> Specialties => Set<Specialty>();
     public DbSet<SpecialtyProfessionalType> SpecialtyProfessionalTypes => Set<SpecialtyProfessionalType>();

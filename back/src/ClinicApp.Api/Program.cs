@@ -74,9 +74,10 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 // si la API lo autoriza explícitamente. Los orígenes permitidos se leen de la configuración.
 const string FrontendCorsPolicy = "Frontend";
 // La plataforma (PL-01, PLATFORM_URL) es otro origen y se suma sola.
-var platformOptions = PlatformOptions.Load(builder.Configuration);
+var platformOptions = PlatformOptions.Load(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton(platformOptions);
 builder.Services.AddScoped<SurfaceContext>();
+builder.Services.AddScoped<SecondFactorService>();
 var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
     .Concat(platformOptions.Origin is { } platformOrigin ? [platformOrigin] : [])
     .Where(origin => !string.IsNullOrWhiteSpace(origin)).Distinct().ToArray();

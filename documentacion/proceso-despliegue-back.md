@@ -393,6 +393,9 @@ docker compose exec api dotnet ClinicApp.Api.dll platform-admin create --email v
 # Un enlace nuevo para una cuenta que perdió su contraseña (anula los anteriores y cierra sus sesiones):
 docker compose exec api dotnet ClinicApp.Api.dll platform-admin password-link --email valo@midominio.com
 
+# Borrar el segundo factor de una cuenta que perdió el teléfono y los códigos de respaldo (lo configura de nuevo al entrar):
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin reset-second-factor --email valo@midominio.com
+
 # Ver las cuentas de plataforma y si ya eligieron su contraseña:
 docker compose exec api dotnet ClinicApp.Api.dll platform-admin list
 ```
@@ -405,7 +408,7 @@ Enlace para elegir la contraseña (un solo uso, vence el 2027-01-05 15:21 UTC):
 https://plataforma.midominio.com/restablecer-contrasena?token=…
 ```
 
-**Después:** abrir el enlace en el navegador (con la plataforma encendida, § 10.2), elegir la contraseña y entrar. Desde ahí, las demás cuentas de plataforma se invitan desde la plataforma, en "Cuentas".
+**Después:** abrir el enlace en el navegador (con la plataforma encendida, § 10.2), elegir la contraseña y entrar. La primera vez, la plataforma pide **configurar el segundo factor**: escanear el código QR con una app autenticadora (Google Authenticator, Microsoft Authenticator, 1Password o Aegis; ninguna pide cuenta), escribir el código que muestra y **guardar los 10 códigos de respaldo** en un lugar seguro: no se vuelven a mostrar. Desde ahí, las demás cuentas de plataforma se invitan desde la plataforma, en "Cuentas".
 
 **Las reglas:**
 - **El enlace sale solo por la terminal.** No se escribe en el log de la API ni en la base (en la base queda solo su hash). No pegarlo en chats ni correos: es la llave para elegir la contraseña.
@@ -413,4 +416,5 @@ https://plataforma.midominio.com/restablecer-contrasena?token=…
 - **No acepta el correo de alguien del personal de una clínica** (P5): una cuenta de plataforma no puede ser personal de ninguna clínica. Termina con "Ese correo ya es personal de una clínica. Usa otro."
 - **Lo puede correr quien entra al servidor por SSH**, que de todas formas ya puede hacer todo. No hay otra protección, y no hace falta.
 - **Código de salida:** `0` bien, `1` error (el mensaje dice cuál), `2` comando mal escrito (muestra el uso).
-- **El segundo factor** (PL-02) se configura la primera vez que la cuenta entra a la plataforma. Cuando esté, este comando sumará `reset-second-factor` para una cuenta que perdió el teléfono y los códigos de respaldo.
+- **El segundo factor** (PL-02) es obligatorio en producción y se configura la primera vez que la cuenta entra. Si alguien pierde el teléfono y los códigos de respaldo, otra cuenta de plataforma se lo restablece desde "Cuentas"; si no hay otra, `reset-second-factor`. Después de restablecerlo, conviene darle también un enlace nuevo (`password-link`) si hay dudas de quién tiene la contraseña.
+- **Si se pierden las llaves de cifrado** (el volumen `clinicapp-keys`), los secretos del segundo factor no se pueden leer: nadie entra a la plataforma hasta correr `reset-second-factor` para cada cuenta.

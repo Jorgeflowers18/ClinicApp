@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ClinicApp.Api.Modules.Platform;
 
 /// <summary>Una cuenta de plataforma en la lista de "Cuentas".</summary>
-public record PlatformAdminDto(Guid Id, string Name, string Email, bool Active, bool PasswordSet, DateTime CreatedAt, DateTime? LastLoginAt);
+public record PlatformAdminDto(
+    Guid Id, string Name, string Email, bool Active, bool PasswordSet, bool SecondFactorEnabled, DateTime CreatedAt, DateTime? LastLoginAt);
 
 /// <summary>La cuenta invitada y su enlace para elegir la contraseña (null si ya tenía una).</summary>
 public record PlatformAdminCreatedDto(PlatformAdminDto Admin, PasswordLinkDto? PasswordLink);
@@ -40,7 +41,7 @@ public class PlatformAdminUpdateRequest
 [Route("api/platform/admins")]
 [RequirePlatform]
 public sealed class PlatformAdminsController(
-    AppDbContext db, AuthOptions auth, PlatformOptions platform, IPasswordHasher<User> hasher) : ControllerBase
+    AppDbContext db, AuthOptions auth, PlatformOptions platform, IPasswordHasher<User> hasher, SecondFactorService secondFactor) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<List<PlatformAdminDto>>> List(CancellationToken cancellationToken) =>
@@ -81,6 +82,29 @@ public sealed class PlatformAdminsController(
         return link;
     }
 
+    /// <summary>
+    /// PL-02: para otra cuenta que perdió el teléfono y los códigos de respaldo. Borra su segundo factor (lo configura de
+    /// nuevo en su próximo ingreso) y cierra sus sesiones. Para la propia está "Cambiar de teléfono". Si es la única
+    /// cuenta, el comando del servidor <c>platform-admin reset-second-factor</c>.
+    /// </summary>
+    [HttpPost("{userId:guid}/reset-second-factor")]
+    public async Task<IActionResult> ResetSecondFactor(Guid userId, CancellationToken cancellationToken)
+    {
+        if (userId == User.GetUserId())
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Para tu propia cuenta usa «Cambiar de teléfono»");
+        }
+        if (!await db.PlatformAdmins.AnyAsync(admin => admin.UserId == userId, cancellationToken)) return NotFoundAdmin();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await secondFactor.LockAsync(userId, cancellationToken);
+        var user = await db.Users.FirstAsync(entry => entry.Id == userId, cancellationToken);
+        await secondFactor.ClearAsync(user, cancellationToken);
+        await db.RevokeAllSessionsAsync(userId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return NoContent();
+    }
+
     /// <summary>Activa o desactiva una cuenta. Al desactivarla se cierran sus sesiones. Siempre queda una activa.</summary>
     [HttpPatch("{userId:guid}")]
     public async Task<ActionResult<PlatformAdminDto>> Update(Guid userId, PlatformAdminUpdateRequest request, CancellationToken cancellationToken)
@@ -112,7 +136,7 @@ public sealed class PlatformAdminsController(
         join user in db.Users.AsNoTracking() on admin.UserId equals user.Id
         where userId == null || user.Id == userId
         orderby user.Name
-        select new PlatformAdminDto(user.Id, user.Name, user.Email, admin.Active && user.Active, user.PasswordSetAt != null, admin.CreatedAt, user.LastLoginAt);
+        select new PlatformAdminDto(user.Id, user.Name, user.Email, admin.Active && user.Active, user.PasswordSetAt != null, user.TotpEnabledAt != null, admin.CreatedAt, user.LastLoginAt);
 
     private ObjectResult NotFoundAdmin() => Problem(statusCode: StatusCodes.Status404NotFound, title: "La cuenta de plataforma no existe");
 }

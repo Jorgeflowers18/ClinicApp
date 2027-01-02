@@ -47,6 +47,42 @@ public class User
 
     public DateTime CreatedAt { get; set; }
     public DateTime? LastLoginAt { get; set; }
+
+    // ───── Segundo factor de las cuentas de plataforma (PL-02) ─────
+
+    /// <summary>
+    /// El secreto TOTP en Base32, cifrado con <see cref="Common.SecretProtector"/>. Nunca se devuelve. Con
+    /// <see cref="TotpEnabledAt"/> en null es uno pendiente de confirmar.
+    /// </summary>
+    public string? TotpSecret { get; set; }
+
+    /// <summary>Cuándo se confirmó el segundo factor. <c>null</c> mientras no está configurado.</summary>
+    public DateTime? TotpEnabledAt { get; set; }
+
+    /// <summary>El último paso de tiempo usado: un código no sirve dos veces.</summary>
+    public long? TotpLastStep { get; set; }
+
+    /// <summary>El pase vigente para el segundo paso del login (solo vale el último). <c>null</c>: ninguno.</summary>
+    public Guid? SecondFactorPassId { get; set; }
+
+    /// <summary>Códigos equivocados seguidos con el pase vigente. A los 5, el pase deja de valer.</summary>
+    public int SecondFactorFailures { get; set; }
+}
+
+/// <summary>
+/// Un código de respaldo del segundo factor (PL-02): 10 por cuenta, de un solo uso, para cuando no está el teléfono.
+/// Solo se guarda su hash. Al generar otros, los anteriores se borran.
+/// </summary>
+public class UserRecoveryCode
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+
+    /// <summary>SHA-256 en hexadecimal del código normalizado (sin guion, en minúsculas).</summary>
+    public string CodeHash { get; set; } = "";
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime? UsedAt { get; set; }
 }
 
 /// <summary>Perfil del usuario. Se guarda como JSON (jsonb) dentro de la fila del usuario.</summary>

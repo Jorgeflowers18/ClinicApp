@@ -1,6 +1,12 @@
 # PL-02: el segundo factor de las cuentas de plataforma
 
-- **Estado:** 📝 Sin implementar. Decisión P8 aprobada el 2026-12-28.
+- **Estado:** ✅ Hecha el 2027-01-02 (migración `SegundoFactor`). Lo vigente ya está en `estructura-base.md` (§ 5: `users`, `user_recovery_codes` y "El segundo factor"), `endpoints-api.md` § 4 y § 15, `pruebas.md` y las guías de despliegue; este archivo queda como registro hasta cerrar la carpeta. Decisión P8 aprobada el 2026-12-28.
+- **Distinto de lo escrito abajo:**
+  - **Sin librerías:** el TOTP (RFC 6238) y el Base32 están en `Modules/Platform/Totp.cs`, probados con los vectores del RFC. La del QR se elige en el front (plan 16).
+  - **El pase se guarda en la cuenta** (`users.second_factor_pass_id` y `second_factor_failures`): solo vale el último, y las 5 equivocaciones se cuentan en la base, no en memoria.
+  - **En desarrollo,** una cuenta que configuró el segundo factor lo usa igual aunque no sea obligatorio.
+  - **Las equivocaciones con la sesión abierta** (códigos nuevos, cambiar de teléfono) no se cuentan: las frena el límite de intentos `Auth`.
+  - **`platform_audit`** (restablecer el segundo factor de otra cuenta) se conecta en PL-05.
 - **Responsable:** Jorge Flores.
 - **Depende de:** PL-01.
 - **Requisito para salir a producción.**

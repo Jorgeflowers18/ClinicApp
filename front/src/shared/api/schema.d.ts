@@ -1095,6 +1095,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/admins/{userId}/reset-second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platform/admins/{userId}": {
         parameters: {
             query?: never;
@@ -4110,6 +4145,217 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/login/second-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecondFactorLoginRequest"];
+                    "text/json": components["schemas"]["SecondFactorLoginRequest"];
+                    "application/*+json": components["schemas"]["SecondFactorLoginRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LoginResponse"];
+                        "application/json": components["schemas"]["LoginResponse"];
+                        "text/json": components["schemas"]["LoginResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/platform/totp/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecondFactorPassRequest"];
+                    "text/json": components["schemas"]["SecondFactorPassRequest"];
+                    "application/*+json": components["schemas"]["SecondFactorPassRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SecondFactorSetupDto"];
+                        "application/json": components["schemas"]["SecondFactorSetupDto"];
+                        "text/json": components["schemas"]["SecondFactorSetupDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/platform/totp/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecondFactorConfirmRequest"];
+                    "text/json": components["schemas"]["SecondFactorConfirmRequest"];
+                    "application/*+json": components["schemas"]["SecondFactorConfirmRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SecondFactorConfirmResponse"];
+                        "application/json": components["schemas"]["SecondFactorConfirmResponse"];
+                        "text/json": components["schemas"]["SecondFactorConfirmResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/platform/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecondFactorCodeRequest"];
+                    "text/json": components["schemas"]["SecondFactorCodeRequest"];
+                    "application/*+json": components["schemas"]["SecondFactorCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RecoveryCodesDto"];
+                        "application/json": components["schemas"]["RecoveryCodesDto"];
+                        "text/json": components["schemas"]["RecoveryCodesDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/platform/totp/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SecondFactorCodeRequest"];
+                    "text/json": components["schemas"]["SecondFactorCodeRequest"];
+                    "application/*+json": components["schemas"]["SecondFactorCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/select-institution": {
         parameters: {
             query?: never;
@@ -5586,6 +5832,8 @@ export interface components {
             branchIds: string[];
             /** @default false */
             platform: boolean;
+            /** Format: int32 */
+            recoveryCodesLeft?: null | number;
         };
         BranchMinStockRequest: {
             /** Format: int32 */
@@ -6136,6 +6384,11 @@ export interface components {
             requiresInstitution: boolean;
             selectionToken?: null | string;
             institutions?: null | components["schemas"]["InstitutionChoiceDto"][];
+            /** @default false */
+            requiresSecondFactor: boolean;
+            /** @default false */
+            requiresSecondFactorSetup: boolean;
+            secondFactorToken?: null | string;
         };
         MaintenanceInterval: {
             option?: string;
@@ -6474,6 +6727,7 @@ export interface components {
             email: string;
             active: boolean;
             passwordSet: boolean;
+            secondFactorEnabled: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -6643,6 +6897,9 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        RecoveryCodesDto: {
+            recoveryCodes: string[];
+        };
         RegisterEncounterResultDto: {
             encounter: components["schemas"]["ClinicalEncounterDto"];
             record: null | components["schemas"]["ClinicalRecordDto"];
@@ -6738,6 +6995,32 @@ export interface components {
             date: string;
             startTime: string;
             endTime: string;
+        };
+        SecondFactorCodeRequest: {
+            code: string;
+        };
+        SecondFactorConfirmRequest: {
+            code: string;
+            secondFactorToken: string;
+        };
+        SecondFactorConfirmResponse: {
+            accessToken: string;
+            /** Format: int32 */
+            expiresIn: number;
+            user: components["schemas"]["AuthUserDto"];
+            recoveryCodes: string[];
+        };
+        SecondFactorLoginRequest: {
+            code?: null | string;
+            recoveryCode?: null | string;
+            secondFactorToken: string;
+        };
+        SecondFactorPassRequest: {
+            secondFactorToken: string;
+        };
+        SecondFactorSetupDto: {
+            otpAuthUri: string;
+            secret: string;
         };
         SecretStateDto: {
             saved: boolean;

@@ -30,6 +30,7 @@ public sealed class AuthController(
     TenantContext tenant,
     SurfaceContext surface,
     PlatformOptions platform,
+    SecondFactorService secondFactor,
     ILogger<AuthController> logger) : ControllerBase
 {
     public const string RefreshCookieName = "clinicapp_refresh";
@@ -91,6 +92,15 @@ public sealed class AuthController(
             user.PasswordHash = passwordHasher.HashPassword(user, request.Password);
         }
 
+        // PL-02: por la plataforma, la contraseña no alcanza. Con el segundo factor configurado se pide el código; sin él,
+        // se configura ahora (salvo en desarrollo con Platform:RequireSecondFactor=false). El pase dura 5 minutos.
+        if (onPlatform && (user.TotpEnabledAt is not null || platform.RequireSecondFactor))
+        {
+            var pass = await secondFactor.IssuePassAsync(user, request.RememberMe, cancellationToken);
+            return new LoginResult(null, null, null,
+                RequiresSecondFactor: user.TotpEnabledAt is not null, RequiresSecondFactorSetup: user.TotpEnabledAt is null, SecondFactorToken: pass);
+        }
+
         user.LastLoginAt = DateTime.UtcNow;
 
         if (onPlatform)
@@ -120,6 +130,155 @@ public sealed class AuthController(
         var member = await SessionInstitutions.ActiveMemberAsync(db, user.Id, institutions[0].Id, cancellationToken);
         var session = await StartSessionAsync(user, member!, request.RememberMe, cancellationToken);
         return session.Value is { } value ? LoginResult.FromSession(value) : session.Result!;
+    }
+
+    // ───────────── Segundo factor de la plataforma (PL-02) ─────────────
+
+    /// <summary>
+    /// El segundo paso del login de plataforma: con el pase del login y el código de la app o un código de respaldo, abre
+    /// la sesión. <c>401</c> "El código no es válido"; a los 5 equivocados seguidos el pase deja de valer y hay que volver
+    /// a poner la contraseña.
+    /// </summary>
+    [HttpPost("login/second-factor")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Auth)]
+    public async Task<ActionResult<LoginResponse>> SecondFactorLogin(SecondFactorLoginRequest request, CancellationToken cancellationToken)
+    {
+        if (!surface.IsPlatform || !platform.Enabled) return NotFound();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await secondFactor.OpenPassAsync(request.SecondFactorToken, cancellationToken) is not { } pass) return SecondFactorPassExpired();
+        var user = pass.User;
+        if (user.TotpEnabledAt is null)
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Primero configura el segundo factor",
+                detail: "Escanea el código QR con la app autenticadora.");
+        }
+
+        var valid = string.IsNullOrWhiteSpace(request.RecoveryCode)
+            ? secondFactor.VerifyCode(user, request.Code)
+            : await secondFactor.UseRecoveryCodeAsync(user.Id, request.RecoveryCode, cancellationToken);
+        if (!valid)
+        {
+            var message = await secondFactor.FailAsync(user, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: message);
+        }
+
+        SecondFactorService.ClosePass(user);
+        user.LastLoginAt = DateTime.UtcNow;
+        var session = await StartPlatformSessionAsync(user, pass.Persistent, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return session;
+    }
+
+    /// <summary>
+    /// La primera vez (o después de restablecerlo): un secreto nuevo, pendiente hasta confirmarlo, con el enlace
+    /// <c>otpauth://</c> para el código QR y el secreto para escribirlo a mano. Pedirlo otra vez lo reemplaza.
+    /// </summary>
+    [HttpPost("platform/totp/setup")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Auth)]
+    public async Task<ActionResult<SecondFactorSetupDto>> SecondFactorSetup(SecondFactorPassRequest request, CancellationToken cancellationToken)
+    {
+        if (!surface.IsPlatform || !platform.Enabled) return NotFound();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await secondFactor.OpenPassAsync(request.SecondFactorToken, cancellationToken) is not { } pass) return SecondFactorPassExpired();
+        if (pass.User.TotpEnabledAt is not null) return SecondFactorAlreadyConfigured();
+
+        var (otpAuthUri, secret) = secondFactor.NewPendingSecret(pass.User);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new SecondFactorSetupDto(otpAuthUri, secret);
+    }
+
+    /// <summary>
+    /// Confirma el secreto con un código de la app: el segundo factor queda configurado, se abre la sesión y se devuelven
+    /// los 10 códigos de respaldo <b>una sola vez</b>.
+    /// </summary>
+    [HttpPost("platform/totp/confirm")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Auth)]
+    public async Task<ActionResult<SecondFactorConfirmResponse>> SecondFactorConfirm(SecondFactorConfirmRequest request, CancellationToken cancellationToken)
+    {
+        if (!surface.IsPlatform || !platform.Enabled) return NotFound();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await secondFactor.OpenPassAsync(request.SecondFactorToken, cancellationToken) is not { } pass) return SecondFactorPassExpired();
+        var user = pass.User;
+        if (user.TotpEnabledAt is not null) return SecondFactorAlreadyConfigured();
+        if (user.TotpSecret is null)
+        {
+            return Problem(statusCode: StatusCodes.Status409Conflict, title: "Primero pide el código QR");
+        }
+        if (!secondFactor.VerifyCode(user, request.Code))
+        {
+            var message = await secondFactor.FailAsync(user, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: message);
+        }
+
+        user.TotpEnabledAt = DateTime.UtcNow;
+        SecondFactorService.ClosePass(user);
+        user.LastLoginAt = DateTime.UtcNow;
+        var codes = await secondFactor.NewRecoveryCodesAsync(user.Id, cancellationToken);
+        var session = await StartPlatformSessionAsync(user, pass.Persistent, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        var value = session.Value!;
+        return new SecondFactorConfirmResponse(value.AccessToken, value.ExpiresIn, value.User, codes);
+    }
+
+    /// <summary>Con la sesión abierta y un código de la app: 10 códigos de respaldo nuevos; los anteriores dejan de valer.</summary>
+    [HttpPost("platform/recovery-codes")]
+    [RequirePlatform]
+    [EnableRateLimiting(RateLimits.Auth)]
+    public async Task<ActionResult<RecoveryCodesDto>> NewRecoveryCodes(SecondFactorCodeRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await CurrentPlatformUserWithCodeAsync(request.Code, cancellationToken) is not { } user) return InvalidSecondFactorCode();
+        var codes = await secondFactor.NewRecoveryCodesAsync(user.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new RecoveryCodesDto(codes);
+    }
+
+    /// <summary>
+    /// "Cambiar de teléfono": con la sesión abierta y un código de la app, borra el segundo factor. En el próximo ingreso
+    /// se configura de nuevo. Las demás sesiones de la cuenta se cierran; la actual sigue.
+    /// </summary>
+    [HttpPost("platform/totp/reset")]
+    [RequirePlatform]
+    [EnableRateLimiting(RateLimits.Auth)]
+    public async Task<IActionResult> ResetOwnSecondFactor(SecondFactorCodeRequest request, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        if (await CurrentPlatformUserWithCodeAsync(request.Code, cancellationToken) is not { } user) return InvalidSecondFactorCode();
+        await secondFactor.ClearAsync(user, cancellationToken);
+        var current = Request.Cookies[RefreshCookieName] is { Length: > 0 } raw ? TokenService.Hash(raw) : null;
+        await db.RefreshTokens.Where(token => token.UserId == user.Id && token.RevokedAt == null && token.TokenHash != current)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.RevokedAt, DateTime.UtcNow), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return NoContent();
+    }
+
+    /// <summary>La cuenta de la sesión de plataforma, si tiene el segundo factor y el código vale (queda usado). Guarda.</summary>
+    private async Task<User?> CurrentPlatformUserWithCodeAsync(string code, CancellationToken cancellationToken)
+    {
+        if (User.GetUserId() is not { } userId) return null;
+        await secondFactor.LockAsync(userId, cancellationToken);
+        var user = await db.Users.FirstOrDefaultAsync(entry => entry.Id == userId, cancellationToken);
+        if (user?.TotpEnabledAt is null || !secondFactor.VerifyCode(user, code)) return null;
+        await db.SaveChangesAsync(cancellationToken);
+        return user;
+    }
+
+    private ObjectResult SecondFactorPassExpired() =>
+        Problem(statusCode: StatusCodes.Status401Unauthorized, title: SecondFactorService.PassExpired);
+
+    private ObjectResult SecondFactorAlreadyConfigured() =>
+        Problem(statusCode: StatusCodes.Status409Conflict, title: "El segundo factor ya está configurado");
+
+    private ObjectResult InvalidSecondFactorCode()
+    {
+        ModelState.AddModelError("code", SecondFactorService.InvalidCode);
+        return this.ValidationError(ModelState);
     }
 
     /// <summary>
@@ -539,7 +698,7 @@ public sealed class AuthController(
     /// <summary>El usuario con lo de su ficha en la clínica de la sesión, y sus clínicas (MC-01).</summary>
     private async Task<AuthUserDto> ToDtoAsync(User user, CancellationToken cancellationToken)
     {
-        if (User.IsPlatformSession()) return AuthUserDto.ForPlatform(user);
+        if (User.IsPlatformSession()) return AuthUserDto.ForPlatform(user, await RecoveryCodesLeftAsync(user, cancellationToken));
         var person = await db.StaffMembers.AsNoTracking().FirstAsync(member => member.UserId == user.Id, cancellationToken);
         return AuthUserDto.FromEntity(
             user,
@@ -633,8 +792,12 @@ public sealed class AuthController(
 
         SetRefreshCookie(rawToken, persistent ? refreshToken.ExpiresAt : null);
         var (accessToken, expiresIn) = tokens.CreatePlatformAccessToken(user);
-        return new LoginResponse(accessToken, expiresIn, AuthUserDto.ForPlatform(user));
+        return new LoginResponse(accessToken, expiresIn, AuthUserDto.ForPlatform(user, await RecoveryCodesLeftAsync(user, cancellationToken)));
     }
+
+    /// <summary>Los códigos de respaldo sin usar, si la cuenta tiene el segundo factor (PL-02).</summary>
+    private async Task<int?> RecoveryCodesLeftAsync(User user, CancellationToken cancellationToken) =>
+        user.TotpEnabledAt is null ? null : await secondFactor.RecoveryCodesLeftAsync(user.Id, cancellationToken);
 
     private Task RevokeAllSessionsAsync(Guid userId, CancellationToken cancellationToken) =>
         db.RevokeAllSessionsAsync(userId, cancellationToken);

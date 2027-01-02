@@ -23,6 +23,7 @@ public static class PlatformCommands
         Uso:
           platform-admin create --email <correo> --name "<nombre>"   Crea una cuenta de plataforma y muestra su enlace
           platform-admin password-link --email <correo>              Muestra un enlace nuevo (anula los anteriores y cierra sus sesiones)
+          platform-admin reset-second-factor --email <correo>        Borra su segundo factor (lo configura de nuevo al entrar) y cierra sus sesiones
           platform-admin list                                        Lista las cuentas de plataforma
         """;
 
@@ -74,17 +75,36 @@ public static class PlatformCommands
                 PrintLink(output, link);
                 return 0;
             }
+            case "reset-second-factor" when !string.IsNullOrWhiteSpace(email):
+            {
+                var normalized = AuthController.NormalizeEmail(email);
+                var userId = await db.PlatformAdmins
+                    .Where(admin => db.Users.Any(user => user.Email == normalized && user.Id == admin.UserId))
+                    .Select(admin => (Guid?)admin.UserId).FirstOrDefaultAsync(cancellationToken);
+                if (userId is null) return Fail(output, $"No hay una cuenta de plataforma con el correo {normalized}.");
+
+                var secondFactor = scope.ServiceProvider.GetRequiredService<SecondFactorService>();
+                await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+                await secondFactor.LockAsync(userId.Value, cancellationToken);
+                var account = await db.Users.FirstAsync(user => user.Id == userId, cancellationToken);
+                await secondFactor.ClearAsync(account, cancellationToken);
+                await db.RevokeAllSessionsAsync(userId.Value, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                output.WriteLine($"Se borró el segundo factor de {normalized} y se cerraron sus sesiones. Lo configura de nuevo la próxima vez que entre.");
+                return 0;
+            }
             case "list":
             {
                 var admins = await (from admin in db.PlatformAdmins.AsNoTracking()
                                     join user in db.Users.AsNoTracking() on admin.UserId equals user.Id
                                     orderby user.Email
-                                    select new { user.Email, user.Name, Active = admin.Active && user.Active, PasswordSet = user.PasswordSetAt != null })
+                                    select new { user.Email, user.Name, Active = admin.Active && user.Active, PasswordSet = user.PasswordSetAt != null, SecondFactor = user.TotpEnabledAt != null })
                     .ToListAsync(cancellationToken);
                 if (admins.Count == 0) output.WriteLine("No hay cuentas de plataforma.");
                 foreach (var admin in admins)
                 {
-                    output.WriteLine($"{admin.Email}  {admin.Name}  {(admin.Active ? "activa" : "desactivada")}  {(admin.PasswordSet ? "con contraseña" : "pendiente de elegir la contraseña")}");
+                    output.WriteLine($"{admin.Email}  {admin.Name}  {(admin.Active ? "activa" : "desactivada")}  {(admin.PasswordSet ? "con contraseña" : "pendiente de elegir la contraseña")}  {(admin.SecondFactor ? "con segundo factor" : "sin segundo factor")}");
                 }
                 return 0;
             }

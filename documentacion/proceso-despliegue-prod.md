@@ -341,6 +341,8 @@ docker compose exec api dotnet ClinicApp.Api.dll platform-admin create --email v
 
 - **Muestra** "Cuenta de plataforma lista" y, en la línea siguiente, el enlace (`https://plataforma.midominio.com/restablecer-contrasena?token=…`). Vale 72 horas y un solo uso.
 - **Abrir el enlace** con la plataforma encendida ([`proceso-despliegue-back.md`](./proceso-despliegue-back.md) § 10.2), elegir la contraseña y entrar. Las demás cuentas de VALO se invitan desde la plataforma.
+- **Configurar el segundo factor** la primera vez que se entra (es obligatorio): escanear el QR con una app autenticadora del teléfono (Google Authenticator, Microsoft Authenticator, 1Password o Aegis; no hace falta ninguna cuenta), escribir el código y **guardar los 10 códigos de respaldo** fuera del teléfono, por ejemplo en el gestor de contraseñas. No se vuelven a mostrar.
+- **Si se pierde el teléfono y los códigos** y no hay otra cuenta de plataforma: `docker compose exec api dotnet ClinicApp.Api.dll platform-admin reset-second-factor --email valo@midominio.com`.
 - **El correo no puede ser** el de alguien del personal de una clínica: usar uno propio de VALO.
 - **El enlace no queda en ningún log.** No pegarlo en chats ni correos.
 - **Si vence o se pierde la contraseña** y no hay otra cuenta de plataforma: `docker compose exec api dotnet ClinicApp.Api.dll platform-admin password-link --email valo@midominio.com`.
@@ -427,7 +429,7 @@ ls -lh /var/backups/clinicapp | tail -4                     # respaldos de los �
 
 - [ ] `back/.env` con `chmod 600`; `POSTGRES_PASSWORD` y `AUTH_SIGNING_KEY` aleatorias y guardadas en un gestor de contraseñas.
 - [ ] `SEED_ADMIN_*` borradas después del primer ingreso.
-- [ ] La primera cuenta de plataforma creada con `platform-admin create` (§ 7.1), con un correo de VALO, y su contraseña elegida. El enlace no quedó pegado en ningún chat ni correo.
+- [ ] La primera cuenta de plataforma creada con `platform-admin create` (§ 7.1), con un correo de VALO, su contraseña elegida y su segundo factor configurado, con los códigos de respaldo guardados fuera del teléfono. El enlace no quedó pegado en ningún chat ni correo.
 - [ ] `ufw` activo con solo SSH, 80 y 443. `docker compose ps` muestra los puertos de db y api en `127.0.0.1`.
 - [ ] HTTPS con redirección desde http (certbot `--redirect`).
 - [ ] Respaldos diarios funcionando **y copiados fuera del Droplet**. Probar una restauración al menos una vez.

@@ -32,6 +32,20 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         // El perfil va en una columna jsonb: se lee y se guarda siempre junto con el usuario.
         builder.OwnsOne(u => u.Profile, profile => profile.ToJson());
+
+        // PL-02: el secreto va cifrado (Data Protection: unos 200 caracteres para 32 de Base32).
+        builder.Property(u => u.TotpSecret).HasMaxLength(500);
+    }
+}
+
+public class UserRecoveryCodeConfiguration : IEntityTypeConfiguration<UserRecoveryCode>
+{
+    public void Configure(EntityTypeBuilder<UserRecoveryCode> builder)
+    {
+        builder.ToTable("user_recovery_codes");
+        builder.Property(code => code.CodeHash).HasMaxLength(64);
+        builder.HasIndex(code => new { code.UserId, code.CodeHash }).IsUnique();
+        builder.HasOne<User>().WithMany().HasForeignKey(code => code.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

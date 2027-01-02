@@ -110,6 +110,47 @@ public sealed class TokenService(AuthOptions options)
         return (userId, result.Claims.TryGetValue("persistent", out var persistent) && persistent?.ToString() == "1");
     }
 
+    /// <summary>
+    /// El pase del segundo factor (PL-02): un JWT de <see cref="AuthOptions.SecondFactorTokenMinutes"/> minutos con su
+    /// propia audiencia, con la persona, su "Recordarme" y el id del pase. Solo vale el último que se emitió
+    /// (<see cref="User.SecondFactorPassId"/>); eso lo comprueba quien lo lee contra la base.
+    /// </summary>
+    public string CreateSecondFactorToken(Guid userId, bool persistent, Guid passId)
+    {
+        var now = DateTime.UtcNow;
+        return _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = options.Issuer,
+            Audience = options.SecondFactorAudience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now.AddMinutes(options.SecondFactorTokenMinutes),
+            Subject = new ClaimsIdentity(
+            [
+                new Claim(AuthClaims.UserId, userId.ToString()),
+                new Claim("persistent", persistent ? "1" : "0"),
+                new Claim("pass", passId.ToString()),
+            ]),
+            SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
+        });
+    }
+
+    /// <summary>La persona, su "Recordarme" y el id del pase del segundo factor, o null si no es válido o venció.</summary>
+    public async Task<(Guid UserId, bool Persistent, Guid PassId)?> ReadSecondFactorTokenAsync(string token)
+    {
+        var result = await _handler.ValidateTokenAsync(token, new TokenValidationParameters
+        {
+            ValidIssuer = options.Issuer,
+            ValidAudience = options.SecondFactorAudience,
+            IssuerSigningKey = options.GetSigningKey(),
+            ClockSkew = TimeSpan.Zero,
+        });
+        if (!result.IsValid
+            || !result.Claims.TryGetValue(AuthClaims.UserId, out var subject) || !Guid.TryParse(subject?.ToString(), out var userId)
+            || !result.Claims.TryGetValue("pass", out var pass) || !Guid.TryParse(pass?.ToString(), out var passId)) return null;
+        return (userId, result.Claims.TryGetValue("persistent", out var persistent) && persistent?.ToString() == "1", passId);
+    }
+
     /// <summary>Token aleatorio de 256 bits, seguro para usar en una cookie o en una URL.</summary>
     public static string NewOpaqueToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 

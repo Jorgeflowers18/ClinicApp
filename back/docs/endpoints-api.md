@@ -131,6 +131,11 @@ La respuesta tiene esta forma:
 | `GET` | `/api/health` | público | `200` "Healthy" / `503` "Unhealthy" |
 | `POST` | `/api/auth/login` | público | `200` sesión + cookie |
 | `POST` | `/api/auth/select-institution` | público (pase o cookie) | `200` sesión + cookie |
+| `POST` | `/api/auth/login/second-factor` | público, solo por la plataforma (pase) | `200` sesión + cookie |
+| `POST` | `/api/auth/platform/totp/setup` | público, solo por la plataforma (pase) | `200` QR y secreto |
+| `POST` | `/api/auth/platform/totp/confirm` | público, solo por la plataforma (pase) | `200` sesión + códigos de respaldo |
+| `POST` | `/api/auth/platform/recovery-codes` | plataforma | `200` códigos nuevos |
+| `POST` | `/api/auth/platform/totp/reset` | plataforma | `204` |
 | `POST` | `/api/auth/refresh` | público (cookie) | `200` sesión + cookie nueva |
 | `POST` | `/api/auth/logout` | público (cookie) | `204` |
 | `GET` | `/api/auth/me` | con sesión | `200` usuario |
@@ -145,6 +150,7 @@ La respuesta tiene esta forma:
 | `POST` | `/api/platform/admins` | plataforma | `201` cuenta + enlace |
 | `POST` | `/api/platform/admins/:userId/password-link` | plataforma | `200` enlace |
 | `PATCH` | `/api/platform/admins/:userId` | plataforma | `200` cuenta |
+| `POST` | `/api/platform/admins/:userId/reset-second-factor` | plataforma | `204` |
 | `GET` | `/api/access-requests` | `accesos` | `200` lista |
 | `PATCH` | `/api/access-requests/:id/status` | `accesos` | `200` |
 | `POST` | `/api/access-requests/:id/link` | `accesos` | `200` |
@@ -317,6 +323,12 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 
 **Por la plataforma (PL-01):** solo entran las cuentas activas de `platform_admins`, y siempre con una sola sesión de plataforma, sin elegir clínica. La cookie de refresh es la misma, pero el navegador la guarda aparte para cada dominio.
 
+**El segundo factor (PL-02):** por la plataforma, la contraseña correcta no abre la sesión. Responde `200` sin cookie:
+- con el segundo factor configurado: `{ "requiresSecondFactor": true, "secondFactorToken": "..." }`, y el código va a `POST /auth/login/second-factor`;
+- sin él: `{ "requiresSecondFactorSetup": true, "secondFactorToken": "..." }`, y se configura con `POST /auth/platform/totp/setup` y `confirm`.
+
+El pase dura 5 minutos, solo vale el último que se pidió y no sirve como token de acceso. En desarrollo (`Platform:RequireSecondFactor=false`), una cuenta que no lo configuró entra directo, como antes; fuera de desarrollo es siempre obligatorio.
+
 **`200`:**
 - **Con una sola clínica activa:** `{ "accessToken": "...", "expiresIn": 900, "user": AuthUser }`, más la cookie de refresh. `expiresIn` va en segundos.
 - **Con varias:** sin cookie, `{ "requiresInstitution": true, "selectionToken": "...", "institutions": [{ id, name, logoText, logoImage, role, lastSelected }] }`, la última que usó primero. El pase dura 5 minutos y solo sirve para `select-institution`.
@@ -327,6 +339,36 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 - `404`: por la plataforma, con `Platform:Enabled=false`.
 - `403` "Tu cuenta está desactivada" (dada de baja en todas sus clínicas) o "Tu cuenta está bloqueada", con el detalle "Comunícate con el administrador de la clínica.", o "No tienes una clínica activa": solo si la contraseña era correcta.
 - `429`: demasiados intentos.
+
+### `POST /api/auth/login/second-factor` — público, solo por la plataforma
+
+**Body:** `{ "secondFactorToken": "...", "code": "123456" }` (el código de la app autenticadora; se aceptan espacios) o `{ "secondFactorToken": "...", "recoveryCode": "abcd-efgh" }` (un código de respaldo; sin importar el guion ni las mayúsculas). Uno de los dos: si no, `400` `errors.code`.
+
+**`200`:** la sesión de plataforma y la cookie, como el login. `user.recoveryCodesLeft` dice cuántos códigos de respaldo quedan: con 2 o menos, la plataforma avisa.
+
+**Reglas:** vale el código del paso actual, del anterior y del siguiente (30 segundos cada uno); un código no sirve dos veces, ni uno anterior al último usado; cada código de respaldo sirve una vez.
+
+**Errores:**
+- `401` "El código no es válido". Al quinto seguido, `401` "Demasiados códigos equivocados. Inicia sesión de nuevo", y el pase deja de valer.
+- `401` "El tiempo para ingresar el código venció. Inicia sesión de nuevo": el pase venció, no es el último, se anuló o la cuenta ya no es de plataforma activa.
+- `409` "Primero configura el segundo factor": la cuenta no lo tiene.
+- `404`: por la app de las clínicas, o con la plataforma apagada. Lo mismo en `setup` y `confirm`.
+
+### `POST /api/auth/platform/totp/setup` — público, solo por la plataforma
+
+**Body:** `{ "secondFactorToken": "..." }`. **`200`:** `{ "otpAuthUri": "otpauth://totp/ClinicApp%20%28VALO%29:correo?secret=…&issuer=…&algorithm=SHA1&digits=6&period=30", "secret": "BASE32…" }`. El front muestra el QR del `otpAuthUri` (generado en el navegador) y el secreto para escribirlo a mano. El secreto queda pendiente hasta `confirm`; pedirlo otra vez lo reemplaza. `409` "El segundo factor ya está configurado".
+
+### `POST /api/auth/platform/totp/confirm` — público, solo por la plataforma
+
+**Body:** `{ "secondFactorToken": "...", "code": "123456" }`. **`200`:** `{ accessToken, expiresIn, user, recoveryCodes }`: la sesión, la cookie y los **10 códigos de respaldo, que no se vuelven a mostrar** (formato `abcd-efgh`). Los mismos `401` que el segundo paso; `409` si ya está configurado o si no se pidió el QR.
+
+### `POST /api/auth/platform/recovery-codes` — plataforma
+
+**Body:** `{ "code": "123456" }`, un código de la app. **`200`:** `{ recoveryCodes }`, 10 nuevos; los anteriores dejan de valer. `400` `errors.code` "El código no es válido".
+
+### `POST /api/auth/platform/totp/reset` — plataforma
+
+"Cambiar de teléfono". **Body:** `{ "code": "123456" }`. **`204`:** borra el secreto y los códigos de respaldo; en el próximo ingreso se configura de nuevo. Cierra las demás sesiones de la cuenta; la actual sigue. `400` `errors.code` si el código no vale.
 
 ### `POST /api/auth/select-institution` — público, con el pase o la cookie
 
@@ -1340,13 +1382,14 @@ La plataforma de VALO: la misma API, por `plataforma.midominio.com`. Todos estos
 
 **Sin correo (P18):** cada invitación y cada enlace se devuelven para copiarlos; no se envía nada. Los enlaces apuntan a la plataforma (`{Platform:BaseUrl}/restablecer-contrasena?token=…`), valen 72 horas (`Auth:InvitationHours`) y son de un solo uso.
 
-**Cuenta:** `{ id, name, email, active, passwordSet, createdAt, lastLoginAt }`. `active` es `false` si está desactivada en la plataforma o la cuenta está desactivada.
+**Cuenta:** `{ id, name, email, active, passwordSet, secondFactorEnabled, createdAt, lastLoginAt }`. `active` es `false` si está desactivada en la plataforma o la cuenta está desactivada.
 
 | Endpoint | Body | Respuesta |
 |---|---|---|
 | `GET /api/platform/admins` | | `200` las cuentas, por nombre |
 | `POST /api/platform/admins` | `{ email, name }` | `201` `{ admin, passwordLink: { url, expiresAt } \| null }`. Crea la cuenta sin contraseña. Si el correo ya tiene una cuenta que no es personal de ninguna clínica, la agrega, y `passwordLink` es `null` si ya tenía contraseña. `409` en `email`: "Ese correo ya es personal de una clínica. Usa otro." o "Ese correo ya es de una cuenta de plataforma." |
 | `POST /api/platform/admins/:userId/password-link` | | `200` `{ url, expiresAt }`. Para otra cuenta: anula sus enlaces anteriores y cierra sus sesiones. `409` para la propia cuenta; `404` si no es de plataforma. |
+| `POST /api/platform/admins/:userId/reset-second-factor` | | `204`. PL-02: para otra cuenta que perdió el teléfono y los códigos: borra su segundo factor (lo configura de nuevo al entrar) y cierra sus sesiones. `409` para la propia ("Cambiar de teléfono"); `404` si no es de plataforma. |
 | `PATCH /api/platform/admins/:userId` | `{ active }` | `200` la cuenta. Al desactivarla se cierran sus sesiones. `409` en `active`: "No puedes desactivar tu propia cuenta" o "Tiene que quedar al menos una cuenta de plataforma activa". |
 
 **La primera cuenta** no sale de la API: la crea el comando del servidor `platform-admin create` (`documentacion/proceso-despliegue-back.md` § 11).
@@ -1367,6 +1410,6 @@ La plataforma de VALO: la misma API, por `plataforma.midominio.com`. Todos estos
 | `messaging` y `notifications` | Jorge Flores | ✅ Servicio de mensajería (MSG-01): cola única, correo por SMTP, cambio de horario, correos del personal, historial, estado y prueba. Plantillas por tipo y canal con su catálogo de variables (MSG-02). WhatsApp por la API Cloud de Meta, webhook de estados y contingencia por correo (MSG-03). `GET /alerts`. |
 | `finance` | Jorge Flores | ✅ Etapa A: cartera, resúmenes y pagos. ⏳ Etapa B (cuotas, seguros y factura) espera el ítem 8. |
 | `reports` | Jorge Flores | ✅ Los 5 reportes, agregados en la base |
-| `platform` | Jorge Flores | ✅ PL-01: la cuenta y la sesión de plataforma, la superficie, el comando del servidor y las cuentas (4 endpoints). ⏳ PL-02 (segundo factor), PL-03 (textos legales) y PL-05 (clínicas) |
+| `platform` | Jorge Flores | ✅ PL-01: la cuenta y la sesión de plataforma, la superficie, el comando del servidor y las cuentas (4 endpoints). ✅ PL-02: el segundo factor (6 endpoints). ⏳ PL-03 (textos legales) y PL-05 (clínicas) |
 
 **Frontend:** conectado a todos estos endpoints (planes 0 a 11 del front, 2026-11-22), con la sesión por `POST /auth/refresh` y renovación ante el `401`. Lo que falta está en [`backlog-desgloce.md` § Pendientes al cerrar los planes](../backlog-desgloce.md#pendientes-al-cerrar-los-planes-2026-11-17).
