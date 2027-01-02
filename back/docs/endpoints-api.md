@@ -151,6 +151,18 @@ La respuesta tiene esta forma:
 | `POST` | `/api/platform/admins/:userId/password-link` | plataforma | `200` enlace |
 | `PATCH` | `/api/platform/admins/:userId` | plataforma | `200` cuenta |
 | `POST` | `/api/platform/admins/:userId/reset-second-factor` | plataforma | `204` |
+| `GET` | `/api/platform/legal-documents` | plataforma | `200` lista |
+| `GET` | `/api/platform/legal-documents/:id` | plataforma | `200` versión con su texto |
+| `POST` | `/api/platform/legal-documents` | plataforma | `201` borrador |
+| `PUT` | `/api/platform/legal-documents/:id` | plataforma | `200` borrador |
+| `DELETE` | `/api/platform/legal-documents/:id` | plataforma | `204` |
+| `POST` | `/api/platform/legal-documents/preview` | plataforma | `200` HTML limpio |
+| `POST` | `/api/platform/legal-documents/:id/publish` | plataforma | `200` versión + avisados |
+| `GET` | `/api/legal/current` | público | `200` lista |
+| `GET` | `/api/legal/:id` | público | `200` |
+| `GET` | `/api/legal/pending` | admin de la clínica | `200` lista |
+| `POST` | `/api/legal/:id/seen` | admin de la clínica | `204` |
+| `POST` | `/api/legal/:id/accept` | admin de la clínica | `204` |
 | `GET` | `/api/access-requests` | `accesos` | `200` lista |
 | `PATCH` | `/api/access-requests/:id/status` | `accesos` | `200` |
 | `POST` | `/api/access-requests/:id/link` | `accesos` | `200` |
@@ -1394,6 +1406,36 @@ La plataforma de VALO: la misma API, por `plataforma.midominio.com`. Todos estos
 
 **La primera cuenta** no sale de la API: la crea el comando del servidor `platform-admin create` (`documentacion/proceso-despliegue-back.md` § 11).
 
+### Textos legales (`legal-documents`, PL-03)
+
+⚖️ El contenido lo escribe VALO con su asesoría legal. Las reglas (qué rige, qué se acepta, el HTML permitido) están en `estructura-base.md` § 12.1.
+
+**Versión:** `{ id, kind, version, title, changeSummary, effectiveFrom, noticeMode, status, inForce, createdAt, updatedAt, publishedAt, publishedByName, notified, seen, accepted }`. `inForce`: es la que rige hoy. `notified` y `seen`: a cuántos admins se les avisó y cuántos cerraron el aviso; `accepted`: cuántas clínicas la aceptaron.
+
+**Body de un borrador:** `{ kind, version, title, contentHtml, changeSummary?, effectiveFrom: "YYYY-MM-DD", noticeMode?: "solo_aviso" | "requiere_aceptacion" | null }`. El HTML se guarda limpio.
+
+| Endpoint | Body | Respuesta |
+|---|---|---|
+| `GET /api/platform/legal-documents` | | `200` todas las versiones (sin el texto), por tipo y la más nueva primero |
+| `GET /api/platform/legal-documents/:id` | | `200` `{ document, contentHtml }` |
+| `POST /api/platform/legal-documents` | borrador | `201` `{ document, contentHtml }`. `400` en `contentHtml` si no queda texto después de limpiarlo; `409` en `version` si ya existe en ese tipo. |
+| `PUT /api/platform/legal-documents/:id` | borrador | `200`. `409` si ya está publicada: "Esta versión ya está publicada y no se cambia". |
+| `DELETE /api/platform/legal-documents/:id` | | `204`. Solo un borrador (`409` si está publicada). |
+| `POST /api/platform/legal-documents/preview` | `{ contentHtml }` | `200` `{ contentHtml, changed }`: el HTML limpio, sin guardarlo. `changed`: la limpieza quitó algo. |
+| `POST /api/platform/legal-documents/:id/publish` | | `200` `{ document, notified }`. La anterior del tipo pasa a `reemplazada`; si había una, avisa a cada admin activo de cada clínica activa. `400` "No se puede publicar todavía" en `effectiveFrom` (antes de hoy, o antes que la última publicada), y en las versiones que no son la primera, en `noticeMode` y `changeSummary` si faltan. `409` si ya está publicada. La primera de un tipo se publica sin modo. |
+
+## 16. `legal` (PL-03)
+
+**Versión para leer:** `{ id, kind, version, title, contentHtml, changeSummary, effectiveFrom }`.
+
+| Endpoint | Quién | Respuesta |
+|---|---|---|
+| `GET /api/legal/current` | público | `200` la versión que rige hoy de cada tipo (`/terminos` y `/privacidad`). Vacía si no hay ninguna publicada. |
+| `GET /api/legal/:id` | público | `200` una versión publicada (la que rige, una anunciada o una anterior), para el enlace de un aviso. `404` si no existe o es un borrador. |
+| `GET /api/legal/pending` | admin de la clínica (`403` para el resto del personal) | `200` lo que tiene pendiente en la clínica de la sesión: `[{ ...versión para leer, requiresAcceptance, blocking, notice }]`. `requiresAcceptance`: la tiene que aceptar; `blocking`: ya rige y no está aceptada, así que el front no lo deja seguir; `notice`: tiene el aviso sin cerrar. |
+| `POST /api/legal/:id/seen` | admin de la clínica | `204`: cierra su aviso (si ya estaba cerrado, no cambia nada). `404` si no tiene un aviso de esa versión. |
+| `POST /api/legal/:id/accept` | admin de la clínica | `204`: la clínica la acepta y se cierra su aviso. Si ya la aceptó, no cambia nada. `409` "Esta versión no se tiene que aceptar" si no está entre lo que tiene que aceptar; `404` si no existe. |
+
 ## Estado de los módulos
 
 | Módulo | Responsable | Estado |
@@ -1410,6 +1452,6 @@ La plataforma de VALO: la misma API, por `plataforma.midominio.com`. Todos estos
 | `messaging` y `notifications` | Jorge Flores | ✅ Servicio de mensajería (MSG-01): cola única, correo por SMTP, cambio de horario, correos del personal, historial, estado y prueba. Plantillas por tipo y canal con su catálogo de variables (MSG-02). WhatsApp por la API Cloud de Meta, webhook de estados y contingencia por correo (MSG-03). `GET /alerts`. |
 | `finance` | Jorge Flores | ✅ Etapa A: cartera, resúmenes y pagos. ⏳ Etapa B (cuotas, seguros y factura) espera el ítem 8. |
 | `reports` | Jorge Flores | ✅ Los 5 reportes, agregados en la base |
-| `platform` | Jorge Flores | ✅ PL-01: la cuenta y la sesión de plataforma, la superficie, el comando del servidor y las cuentas (4 endpoints). ✅ PL-02: el segundo factor (6 endpoints). ⏳ PL-03 (textos legales) y PL-05 (clínicas) |
+| `platform` | Jorge Flores | ✅ PL-01: la cuenta y la sesión de plataforma, la superficie, el comando del servidor y las cuentas (4 endpoints). ✅ PL-02: el segundo factor (6 endpoints). ✅ PL-03: los textos legales (7 de plataforma y 5 de `legal`); ⚖️ su contenido, pendiente de la asesoría legal. ⏳ PL-05 (clínicas) |
 
 **Frontend:** conectado a todos estos endpoints (planes 0 a 11 del front, 2026-11-22), con la sesión por `POST /auth/refresh` y renovación ante el `401`. Lo que falta está en [`backlog-desgloce.md` § Pendientes al cerrar los planes](../backlog-desgloce.md#pendientes-al-cerrar-los-planes-2026-11-17).

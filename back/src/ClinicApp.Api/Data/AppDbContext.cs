@@ -58,6 +58,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext?
     public DbSet<StaffMemberAccessRole> StaffMemberAccessRoles => Set<StaffMemberAccessRole>();
     public DbSet<Modules.Platform.PlatformAdmin> PlatformAdmins => Set<Modules.Platform.PlatformAdmin>();
     public DbSet<UserRecoveryCode> UserRecoveryCodes => Set<UserRecoveryCode>();
+
+    // PL-03: los textos legales (globales), y las aceptaciones y avisos de cada clínica.
+    public DbSet<Modules.Legal.LegalDocument> LegalDocuments => Set<Modules.Legal.LegalDocument>();
+    public DbSet<Modules.Legal.LegalAcceptance> LegalAcceptances => Set<Modules.Legal.LegalAcceptance>();
+    public DbSet<Modules.Legal.LegalNotification> LegalNotifications => Set<Modules.Legal.LegalNotification>();
     public DbSet<ProfessionalType> ProfessionalTypes => Set<ProfessionalType>();
     public DbSet<Specialty> Specialties => Set<Specialty>();
     public DbSet<SpecialtyProfessionalType> SpecialtyProfessionalTypes => Set<SpecialtyProfessionalType>();

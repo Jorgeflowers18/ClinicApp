@@ -1,6 +1,15 @@
 # PL-03: los textos legales, sus versiones y sus avisos
 
-- **Estado:** 📝 Sin implementar. ⚖️ **Pendiente de la asesoría legal:** el contenido de los textos y el punto de § 4. El resto de P16 está aprobado (2026-12-28). Ajustado a P18 (salir sin correo) el 2027-01-02: el aviso por correo queda en pausa.
+- **Estado:** ✅ **Hecha el 2027-01-02** (migración `TextosLegales`). ⚖️ **Sigue pendiente de la asesoría legal:** el contenido de los textos y, en cada versión nueva, qué modo se elige (§ 4); la app tiene los dos y ninguno por defecto. El aviso por correo queda en pausa (P18). Lo vigente está en `estructura-base.md` § 12.1 y `endpoints-api.md` § 15 y § 16.
+- **Cambios respecto de este plan, al implementarlo:**
+  - **La vista previa no guarda:** `POST /api/platform/legal-documents/preview` con `{ contentHtml }`, en vez de `/{id}/preview`, para verla mientras se escribe. Se suman `GET /{id}` (la versión con su texto) y `DELETE /{id}` (solo un borrador).
+  - **`GET /api/legal/{id}`, público:** para el enlace del aviso a una versión anunciada, que todavía no sale en `current`.
+  - **Rige por fecha:** publicar pasa la anterior a `reemplazada`, pero esa sigue rigiendo hasta el `effective_from` de la nueva. No se puede publicar con fecha anterior a hoy ni a la última publicada.
+  - **`requiere_aceptacion` bloquea desde que rige:** antes de esa fecha se ve el aviso y se puede aceptar, pero no bloquea. `pending` devuelve `requiresAcceptance`, `blocking` y `notice`.
+  - **La primera versión de cada tipo** se publica sin modo y no avisa: toda clínica la acepta al entrar. Las siguientes piden el modo y el resumen de cambios.
+  - **La aceptación es por tipo:** una clínica que nunca aceptó un tipo acepta la que rige (no "si no tiene ninguna fila"), así un texto que se publica por primera vez después también se pide. Al aceptar por primera vez un tipo, el admin recibe el aviso de las versiones posteriores ya anunciadas.
+  - **El bloqueo lo hace el front:** la API no rechaza las demás peticiones de un admin con algo pendiente.
+  - **El registro de acciones** de la publicación se suma en PL-05, con `platform_audit`.
 - **Responsable:** Jorge Flores.
 - **Depende de:** PL-01.
 - **Requisito para salir a producción:** sin los dos textos publicados, VALO no puede crear una clínica (PL-05), porque su admin no tendría qué aceptar.

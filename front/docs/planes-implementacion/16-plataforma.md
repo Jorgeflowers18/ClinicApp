@@ -56,9 +56,10 @@ Públicas, con el fondo y la tarjeta de las pantallas de autenticación. La vers
 
 ### 3.2 La aceptación y los avisos (solo el admin)
 
-Al entrar, si `GET /legal/pending` trae algo:
-- **La primera vez del admin de una clínica nueva,** o una versión en `requiere_aceptacion`: un diálogo que no se puede cerrar, con los dos textos (o el resumen de los cambios y el texto), la casilla "Leí y acepto los términos de uso y la política de privacidad" y "Aceptar" (`POST /legal/{id}/accept` por cada versión). Mientras no acepte, no puede seguir. "Cerrar sesión" sigue disponible.
-- **Con `solo_aviso`:** un aviso arriba de la página: "Actualizamos los términos de uso. Rigen desde el [fecha]", con "Ver los cambios" (el resumen y el texto) y "Entendido" (`POST /legal/{id}/seen`).
+Al entrar, si `GET /legal/pending` trae algo (solo para el admin: al resto del personal la API le responde `403`, así que no se pide). Cada elemento trae `requiresAcceptance`, `blocking` y `notice` (`endpoints-api.md` § 16):
+- **Con `blocking`** (la primera vez del admin de una clínica nueva, o una versión en `requiere_aceptacion` que ya rige): un diálogo que no se puede cerrar, con los dos textos (o el resumen de los cambios y el texto), la casilla "Leí y acepto los términos de uso y la política de privacidad" y "Aceptar" (`POST /legal/{id}/accept` por cada versión). Mientras no acepte, no puede seguir. "Cerrar sesión" sigue disponible. **El bloqueo lo hace el front**: la API no rechaza las demás peticiones.
+- **Con `requiresAcceptance` sin `blocking`** (una versión anunciada que pide aceptar): el aviso de abajo, con "Aceptar" además de "Entendido", y la fecha desde la que se va a pedir.
+- **Con `notice`** (`solo_aviso`): un aviso arriba de la página: "Actualizamos los términos de uso. Rigen desde el [fecha]", con "Ver los cambios" (el resumen y el texto, `GET /legal/{id}`, que también sirve para una versión anunciada) y "Entendido" (`POST /legal/{id}/seen`).
 
 ### 3.3 Sin correo (P18)
 
@@ -111,8 +112,9 @@ No tiene el selector de clínica ni ninguna opción de una clínica.
 
 - **Por tipo,** la versión vigente y el histórico, con su estado, quién la publicó y cuántos admins vieron el aviso.
 - **"Nueva versión":** parte de una copia de la vigente.
-  - **El editor de HTML** tiene la barra de las etiquetas permitidas (títulos, párrafos, listas, negrita, cursiva, enlaces y tablas) y la vista previa ya limpia (`POST …/preview`).
-  - **Además:** el resumen de los cambios, la fecha desde la que rige y el modo de aviso. El modo es obligatorio y no viene marcado.
+  - **El editor de HTML** tiene la barra de las etiquetas permitidas (títulos, párrafos, listas, negrita, cursiva, enlaces y tablas) y la vista previa ya limpia (`POST /platform/legal-documents/preview` con `{ contentHtml }`, que no guarda), con un aviso si la limpieza quitó algo (`changed`).
+  - **Además:** el resumen de los cambios, la fecha desde la que rige y el modo de aviso. En la primera versión de un tipo no se piden el modo ni el resumen. En las siguientes son obligatorios y el modo no viene marcado.
+  - **Los borradores** se guardan, se editan y se borran; una versión publicada solo se lee.
 - **"Publicar":** con una confirmación que dice a cuántos admins se les va a mostrar el aviso.
 
 ### 4.4 Cuentas, `/cuentas`

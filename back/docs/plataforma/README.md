@@ -1,6 +1,6 @@
 # Plataforma: alta de clínicas y cuenta de plataforma
 
-- **Estado:** ✅ Decisiones aprobadas el 2026-12-28 y ajustadas el 2027-01-02 para **salir sin correo** (P18), salvo los textos legales (P16, ⚖️ pendiente). 📝 Sin implementar.
+- **Estado:** ✅ Decisiones aprobadas el 2026-12-28 y ajustadas el 2027-01-02 para **salir sin correo** (P18), salvo el contenido de los textos legales (P16, ⚖️ pendiente). **Hechas PL-00 a PL-03** (2027-01-02); sigue PL-05.
 - **Responsable:** Jorge Flores.
 - **Origen:** `documentacion/backlog-plataforma.md`, revisado el 2026-12-28 y repartido en estos planes (queda en el historial de git).
 - **Reemplaza:** la decisión provisional **C15** de la multi-clínica ("crear clínicas por configuración al arrancar, sin pantalla").
@@ -68,7 +68,7 @@ Cliente                         ClinicApp                              VALO (pla
 | ✅ **PL-00** | [`PL-00-migracion-inicial.md`](./PL-00-migracion-inicial.md): una sola migración, sin `DemoId`. **Hecha el 2027-01-02.** | — |
 | ✅ **PL-01** | [`PL-01-cuenta-y-sesion.md`](./PL-01-cuenta-y-sesion.md): la cuenta y la sesión de plataforma, la separación por dirección, el comando del servidor y los enlaces para copiar. **Hecha el 2027-01-02.** | PL-00 |
 | ✅ **PL-02** | [`PL-02-segundo-factor.md`](./PL-02-segundo-factor.md): TOTP y códigos de respaldo. **Hecha el 2027-01-02.** | PL-01 |
-| **PL-03** | [`PL-03-textos-legales.md`](./PL-03-textos-legales.md): versiones, aceptaciones y avisos en la app ⚖️ | PL-01 |
+| ✅ **PL-03** | [`PL-03-textos-legales.md`](./PL-03-textos-legales.md): versiones, aceptaciones y avisos en la app. **Hecha el 2027-01-02.** ⚖️ El contenido, pendiente de la asesoría legal. | PL-01 |
 | **PL-05** | [`PL-05-gestion-de-clinicas.md`](./PL-05-gestion-de-clinicas.md): crear clínicas, la lista, desactivar y reactivar, el enlace del admin, el registro de acciones y quitar el seed | PL-01 |
 | ⏸ **PL-04** | [`PL-04-solicitudes-de-clinica.md`](./PL-04-solicitudes-de-clinica.md): el formulario público, la verificación por correo y la aprobación. **En pausa** hasta que haya correo (P18). | Correo, PL-01, PL-03, PL-05 |
 | Front | [`front/docs/planes-implementacion/16-plataforma.md`](../../../front/docs/planes-implementacion/16-plataforma.md): la plataforma y el aviso legal en la app | PL-01, PL-02, PL-03, PL-05 |

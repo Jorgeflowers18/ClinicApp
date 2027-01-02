@@ -2009,6 +2009,422 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/legal/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalDocumentPublicDto"][];
+                        "application/json": components["schemas"]["LegalDocumentPublicDto"][];
+                        "text/json": components["schemas"]["LegalDocumentPublicDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/legal/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalDocumentPublicDto"];
+                        "application/json": components["schemas"]["LegalDocumentPublicDto"];
+                        "text/json": components["schemas"]["LegalDocumentPublicDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/legal/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalPendingDto"][];
+                        "application/json": components["schemas"]["LegalPendingDto"][];
+                        "text/json": components["schemas"]["LegalPendingDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/legal/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/legal/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/legal-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalDocumentSummaryDto"][];
+                        "application/json": components["schemas"]["LegalDocumentSummaryDto"][];
+                        "text/json": components["schemas"]["LegalDocumentSummaryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LegalDocumentRequest"];
+                    "text/json": components["schemas"]["LegalDocumentRequest"];
+                    "application/*+json": components["schemas"]["LegalDocumentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalDocumentDetailDto"];
+                        "application/json": components["schemas"]["LegalDocumentDetailDto"];
+                        "text/json": components["schemas"]["LegalDocumentDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/legal-documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalDocumentDetailDto"];
+                        "application/json": components["schemas"]["LegalDocumentDetailDto"];
+                        "text/json": components["schemas"]["LegalDocumentDetailDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LegalDocumentRequest"];
+                    "text/json": components["schemas"]["LegalDocumentRequest"];
+                    "application/*+json": components["schemas"]["LegalDocumentRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalDocumentDetailDto"];
+                        "application/json": components["schemas"]["LegalDocumentDetailDto"];
+                        "text/json": components["schemas"]["LegalDocumentDetailDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/legal-documents/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LegalPreviewRequest"];
+                    "text/json": components["schemas"]["LegalPreviewRequest"];
+                    "application/*+json": components["schemas"]["LegalPreviewRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalPreviewDto"];
+                        "application/json": components["schemas"]["LegalPreviewDto"];
+                        "text/json": components["schemas"]["LegalPreviewDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/legal-documents/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LegalPublishedDto"];
+                        "application/json": components["schemas"]["LegalPublishedDto"];
+                        "text/json": components["schemas"]["LegalPublishedDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inventory/items": {
         parameters: {
             query?: never;
@@ -6361,6 +6777,82 @@ export interface components {
             consumptionInPeriod: components["schemas"]["ConsumptionRow"][];
         };
         JsonElement: unknown;
+        LegalDocumentDetailDto: {
+            document: components["schemas"]["LegalDocumentSummaryDto"];
+            contentHtml: string;
+        };
+        LegalDocumentPublicDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            version: string;
+            title: string;
+            contentHtml: string;
+            changeSummary: string;
+            /** Format: date */
+            effectiveFrom: string;
+        };
+        LegalDocumentRequest: {
+            kind: string;
+            version: string;
+            title: string;
+            contentHtml: string;
+            changeSummary?: null | string;
+            effectiveFrom: string;
+            noticeMode?: null | string;
+        };
+        LegalDocumentSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            version: string;
+            title: string;
+            changeSummary: string;
+            /** Format: date */
+            effectiveFrom: string;
+            noticeMode: null | string;
+            status: string;
+            inForce: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            publishedAt: null | string;
+            publishedByName: null | string;
+            /** Format: int32 */
+            notified: number;
+            /** Format: int32 */
+            seen: number;
+            /** Format: int32 */
+            accepted: number;
+        };
+        LegalPendingDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            version: string;
+            title: string;
+            contentHtml: string;
+            changeSummary: string;
+            /** Format: date */
+            effectiveFrom: string;
+            requiresAcceptance: boolean;
+            blocking: boolean;
+            notice: boolean;
+        };
+        LegalPreviewDto: {
+            contentHtml: string;
+            changed: boolean;
+        };
+        LegalPreviewRequest: {
+            contentHtml: string;
+        };
+        LegalPublishedDto: {
+            document: components["schemas"]["LegalDocumentSummaryDto"];
+            /** Format: int32 */
+            notified: number;
+        };
         LoginRequest: {
             password: string;
             rememberMe?: boolean;

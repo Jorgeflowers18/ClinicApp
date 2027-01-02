@@ -2299,6 +2299,184 @@ namespace ClinicApp.Api.Data.Migrations
                     b.ToTable("suppliers", (string)null);
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Legal.LegalAcceptance", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_legal_acceptances");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_legal_acceptances_document_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_legal_acceptances_user_id");
+
+                    b.HasIndex("InstitutionId", "DocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_legal_acceptances_institution_id_document_id");
+
+                    b.ToTable("legal_acceptances", (string)null);
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Legal.LegalDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ChangeSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("change_summary");
+
+                    b.Property<string>("ContentHtml")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_html");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("NoticeMode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("notice_mode");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by_user_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_legal_documents");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_legal_documents_created_by_user_id");
+
+                    b.HasIndex("PublishedByUserId")
+                        .HasDatabaseName("ix_legal_documents_published_by_user_id");
+
+                    b.HasIndex("Kind", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_legal_documents_kind_version");
+
+                    b.ToTable("legal_documents", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_legal_documents_kind", "kind IN ('terminos_uso', 'politica_privacidad')");
+
+                            t.HasCheckConstraint("ck_legal_documents_notice_mode", "notice_mode IS NULL OR notice_mode IN ('solo_aviso', 'requiere_aceptacion')");
+
+                            t.HasCheckConstraint("ck_legal_documents_published", "status = 'borrador' OR published_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_legal_documents_status", "status IN ('borrador', 'publicada', 'reemplazada')");
+                        });
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Legal.LegalNotification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<Guid>("InstitutionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("institution_id");
+
+                    b.Property<DateTime?>("SeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seen_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_legal_notifications");
+
+                    b.HasIndex("InstitutionId")
+                        .HasDatabaseName("ix_legal_notifications_institution_id");
+
+                    b.HasIndex("UserId", "InstitutionId")
+                        .HasDatabaseName("ix_legal_notifications_user_id_institution_id");
+
+                    b.HasIndex("DocumentId", "UserId", "InstitutionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_legal_notifications_document_id_user_id_institution_id");
+
+                    b.ToTable("legal_notifications", (string)null);
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", b =>
                 {
                     b.Property<Guid>("InstitutionId")
@@ -4643,6 +4821,69 @@ namespace ClinicApp.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_suppliers_institutions_institution_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Legal.LegalAcceptance", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Legal.LegalDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_legal_acceptances_legal_documents_document_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_legal_acceptances_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_legal_acceptances_users_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Legal.LegalDocument", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_legal_documents_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("PublishedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_legal_documents_users_published_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Legal.LegalNotification", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Legal.LegalDocument", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_legal_notifications_legal_documents_document_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Institution.InstitutionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("InstitutionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_legal_notifications_institutions_institution_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_legal_notifications_users_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Messaging.InstitutionEmailSettings", b =>

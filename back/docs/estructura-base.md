@@ -57,6 +57,7 @@ back/
         ├── Appointments/ ← profesionales, consultorios, citas y bloqueos de horario
         ├── ClinicalHistory/ ← historia, versiones, atenciones, notas y adjuntos
         ├── Institution/  ← perfil de cada clínica y sus sedes; crear una clínica (InstitutionProvisioning); la sede de cada registro (BranchRules)
+        ├── Legal/        ← textos legales (PL-03): versiones, limpieza del HTML (LegalHtml), qué acepta cada clínica (LegalRules) y sus avisos
         ├── Notifications/ ← alertas del día
         ├── Messaging/    ← servicio de mensajería: cola única, despachador, canales (correo y WhatsApp) con la configuración de cada clínica, historial, estado, prueba y webhook
         ├── Finance/      ← pagos de los pacientes, cartera y resúmenes
@@ -849,6 +850,66 @@ Los nombres no se repiten sin tildes ni mayúsculas: lo controla la API, con un 
 
 Una sede con personal asignado no se borra (`staff_branch_assignments`, restrict): la API responde `409` y pide desactivarla.
 
+## 12.1 Módulo `legal` (textos legales, PL-03)
+
+Los términos de uso y la política de privacidad, con todo su histórico. Según la LOPDP, cada clínica es la responsable de los datos de sus pacientes y VALO la encargada del tratamiento. ⚖️ **El texto lo escribe VALO con su asesoría legal**; la app lo guarda limpio, lo versiona, lo muestra y registra quién aceptó qué versión.
+
+### `legal_documents` (global, una fila por versión)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | UUID v7 |
+| `kind` | `varchar(40)` | | `terminos_uso` o `politica_privacidad` (`CHECK`) |
+| `version` | `varchar(40)` | | Texto libre (`1.0`, `2027-01`). **Único por tipo.** |
+| `title` | `varchar(200)` | | |
+| `content_html` | `text` | | El HTML **ya limpio** (`LegalHtml`), hasta 500 000 caracteres |
+| `change_summary` | `varchar(2000)` | | Qué cambió; va en el aviso. Vacío en la primera; obligatorio al publicar las siguientes. |
+| `effective_from` | `date` | | Desde qué día rige, en la zona de `Clinic:DefaultTimeZone` |
+| `notice_mode` | `varchar(40)` | sí | `solo_aviso` o `requiere_aceptacion` (`CHECK`). ⚖️ Se elige al publicar cada versión nueva, sin valor por defecto. `null` en la primera de cada tipo. |
+| `status` | `varchar(20)` | | `borrador`, `publicada` o `reemplazada` (`CHECK`). Si no es borrador, `published_at` es obligatorio (`CHECK`). |
+| `created_at`, `updated_at` | `timestamptz` | | |
+| `created_by_user_id`, `published_by_user_id` | `uuid` FK → `users` (set null) | sí | |
+| `published_at` | `timestamptz` | sí | |
+
+**Reglas:**
+- **Una versión publicada no se edita ni se borra**: para cambiarla se publica otra. Un borrador sí.
+- **Publicar** pasa la anterior del tipo a `reemplazada`. No puede regir antes de hoy ni antes que la última publicada. Dos publicaciones del mismo tipo no se cruzan (`pg_advisory_xact_lock` por tipo).
+- **Rige** la última publicada con `effective_from` de hoy o antes (a igual fecha, la publicada después). Una con fecha futura queda **anunciada** y rige desde ese día; mientras tanto sigue rigiendo la anterior, aunque esté `reemplazada`.
+
+**El HTML, sin XSS (`LegalHtml`, librería `HtmlSanitizer`).** Se muestra en páginas públicas, así que se limpia al guardarse con una lista de lo permitido:
+- **etiquetas:** `h1`–`h4`, `p`, `br`, `ul`, `ol`, `li`, `strong`, `em`, `u`, `a`, `blockquote`, `table`, `thead`, `tbody`, `tr`, `th` y `td`;
+- **atributos:** solo `href` en `a`, con `https:` o `mailto:` (si no, se quita el `href`); cada enlace sale con `target="_blank"` y `rel="noopener noreferrer"`;
+- **lo demás se quita.** Una etiqueta no permitida deja su texto (un `div` o un `span` pegado desde un editor), salvo las de código o contenido incrustado (`script`, `style`, `iframe`, `svg`, `form`…), que se van con su contenido. Un texto que queda vacío no se guarda. El front lo vuelve a limpiar al mostrarlo.
+
+### `legal_acceptances` (de cada clínica)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | | La clínica que acepta. Filtro global. |
+| `document_id` | `uuid` FK → `legal_documents` (restrict) | | **Único con la clínica**: una aceptación por clínica y versión. |
+| `user_id` | `uuid` FK → `users` (restrict) | | El admin que aceptó en nombre de la clínica |
+| `accepted_at` | `timestamptz` | | |
+
+No se borra. **Acepta la clínica, por medio de su admin**; el resto del personal no acepta nada. Qué tiene que aceptar (`LegalRules.Requirements`), por tipo:
+- **si nunca aceptó una versión de ese tipo** (la primera vez que entra su admin): la que rige, o la anunciada si todavía no rige ninguna;
+- **si ya aceptó una:** la última, solo si alguna posterior a la aceptada se publicó como `requiere_aceptacion`.
+
+Es **bloqueante** cuando ya rige: el front no deja seguir al admin hasta aceptarla. Antes, la puede aceptar desde el aviso. Con `solo_aviso`, seguir usando el servicio desde `effective_from` se entiende como aceptación (aceptación tácita). **El bloqueo lo hace el front**: la API registra la aceptación, pero no rechaza las demás peticiones de un admin con algo pendiente.
+
+### `legal_notifications` (de cada clínica)
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `id` | `uuid` PK | | |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | | Filtro global |
+| `document_id` | `uuid` FK → `legal_documents` (restrict) | | **Único con la persona y la clínica** |
+| `user_id` | `uuid` FK → `users` (cascade) | | El admin avisado |
+| `created_at` | `timestamptz` | | |
+| `seen_at` | `timestamptz` | sí | Cuándo cerró el aviso en la app (o aceptó la versión) |
+
+**Al publicar una versión nueva** (no la primera de su tipo), se crea un aviso para cada admin activo de cada clínica activa. Cuando una clínica acepta por primera vez un tipo, su admin recibe también el aviso de las versiones posteriores ya anunciadas (al publicarlas, la clínica no tenía nada aceptado o no existía). En la app se muestra solo el aviso de la última versión de cada tipo. ⏸ El aviso por correo, al retomar los correos de la plataforma (P18).
+
 ## 13. Módulos `notifications` y `messaging` (servicio de mensajería)
 
 El módulo `notifications` ya no tiene tablas: solo `GET /alerts`. La plantilla única (`notification_templates`) se reemplazó por `message_templates` (MSG-02).
@@ -1047,6 +1108,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | `20270102140300_Inicial` | **Todo el esquema** (las 51 tablas, con sus índices, checks y llaves foráneas), la extensión `unaccent` y los tres catálogos globales: `message_channels` (3 canales), `message_variables` (15 variables) y `message_contingency_rules` (3 reglas). **No crea ninguna clínica** ni nada de una clínica. |
 | `20270102151518_CuentasDePlataforma` | PL-01: `platform_admins`; `refresh_tokens.institution_id` pasa a ser opcional (las sesiones de plataforma). Al bajarla, se borran antes las sesiones sin clínica. |
 | `20270102154157_SegundoFactor` | PL-02: en `users`, `totp_secret`, `totp_enabled_at`, `totp_last_step`, `second_factor_pass_id` y `second_factor_failures`; la tabla `user_recovery_codes`. |
+| `20270102195611_TextosLegales` | PL-03: `legal_documents`, `legal_acceptances` y `legal_notifications`. |
 
 **La historia empieza en `Inicial` (PL-00, 2027-01-02).** Reemplazó a las 32 migraciones de noviembre y diciembre de 2026, que contaban cómo la app pasó de una clínica a varias y dejaban en toda base nueva una clínica `demo` con id fijo. Se comprobó que el esquema es el mismo, salvo los valores por defecto que esas migraciones ponían al agregar columnas a tablas con filas, y que el modelo no declara. Las 32 quedan en el historial de git (hasta el commit `2dc2d85`). Desde aquí, cada cambio del modelo es una migración nueva encima de `Inicial`.
 
