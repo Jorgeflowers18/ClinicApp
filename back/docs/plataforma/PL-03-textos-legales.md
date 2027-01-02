@@ -1,9 +1,9 @@
 # PL-03: los textos legales, sus versiones y sus avisos
 
-- **Estado:** 📝 Sin implementar. ⚖️ **Pendiente de la asesoría legal:** el contenido de los textos y el punto de § 4. El resto de P16 está aprobado (2026-12-28).
+- **Estado:** 📝 Sin implementar. ⚖️ **Pendiente de la asesoría legal:** el contenido de los textos y el punto de § 4. El resto de P16 está aprobado (2026-12-28). Ajustado a P18 (salir sin correo) el 2027-01-02: el aviso por correo queda en pausa.
 - **Responsable:** Jorge Flores.
 - **Depende de:** PL-01.
-- **Requisito para salir a producción:** sin un texto publicado, el formulario de registro no se puede enviar.
+- **Requisito para salir a producción:** sin los dos textos publicados, VALO no puede crear una clínica (PL-05), porque su admin no tendría qué aceptar.
 
 ## Objetivo
 
@@ -21,7 +21,7 @@ Según la LOPDP, la clínica es la responsable de los datos de sus pacientes y V
 | `kind` | `terminos_uso` o `politica_privacidad` (`CHECK`). Más adelante, el acuerdo de encargo de tratamiento. |
 | `version` | Texto libre, por ejemplo `1.0` o `2027-01`. Único por tipo. |
 | `title`, `content_html` | El texto en HTML, ya limpio (§ 3). |
-| `change_summary` | El resumen de los cambios respecto de la versión anterior. Va en el correo de aviso. Vacío en la primera. |
+| `change_summary` | El resumen de los cambios respecto de la versión anterior. Va en el aviso. Vacío en la primera. |
 | `effective_from` | Desde cuándo rige |
 | `notice_mode` | ⚖️ `solo_aviso` o `requiere_aceptacion` (§ 4) |
 | `status` | `borrador`, `publicada` o `reemplazada`. Una versión publicada ya no se edita. |
@@ -32,8 +32,7 @@ Según la LOPDP, la clínica es la responsable de los datos de sus pacientes y V
 | Columna | Notas |
 |---|---|
 | `id`, `document_id` | |
-| `clinic_request_id` null | Al enviar una solicitud de clínica (PL-04) |
-| `user_id` null, `institution_id` null | El admin de una clínica que acepta una versión nueva |
+| `user_id`, `institution_id` | El admin que acepta, y en nombre de qué clínica |
 | `accepted_at` | |
 
 **`legal_notifications`**, a quién se le avisó de una versión nueva:
@@ -41,7 +40,6 @@ Según la LOPDP, la clínica es la responsable de los datos de sus pacientes y V
 | Columna | Notas |
 |---|---|
 | `id`, `document_id`, `user_id`, `institution_id` | |
-| `platform_email_id` null | El correo del aviso, con su estado de envío |
 | `seen_at` null | Cuándo cerró el aviso en la app |
 | `created_at` | |
 
@@ -51,7 +49,7 @@ Según la LOPDP, la clínica es la responsable de los datos de sus pacientes y V
 
 | Endpoint | Qué hace |
 |---|---|
-| `GET /api/legal/current` | La versión publicada y vigente de cada tipo: `id`, `kind`, `version`, `title`, `contentHtml` y `effectiveFrom`. Si falta alguna, el formulario de registro no se puede enviar. |
+| `GET /api/legal/current` | La versión publicada y vigente de cada tipo: `id`, `kind`, `version`, `title`, `contentHtml` y `effectiveFrom`. La usan `/terminos` y `/privacidad`. |
 
 **De plataforma (`[RequirePlatform]`):**
 
@@ -61,7 +59,7 @@ Según la LOPDP, la clínica es la responsable de los datos de sus pacientes y V
 | `POST /api/platform/legal-documents` | Un borrador nuevo: `{ kind, version, title, contentHtml, changeSummary, effectiveFrom, noticeMode }`. Puede partir de una copia de la versión vigente. |
 | `PUT /api/platform/legal-documents/{id}` | Editar un borrador. `409` si ya está publicado. |
 | `POST /api/platform/legal-documents/{id}/preview` | El HTML como se va a ver, ya limpio. |
-| `POST /api/platform/legal-documents/{id}/publish` | Publica. La versión anterior de ese tipo pasa a `reemplazada`. Si ya hay clínicas, encola el aviso a cada una (§ 4). Queda en el registro de acciones. |
+| `POST /api/platform/legal-documents/{id}/publish` | Publica. La versión anterior de ese tipo pasa a `reemplazada`. Si ya hay clínicas, crea el aviso en la app para cada admin (§ 4). Queda en el registro de acciones. |
 
 **Para el admin de una clínica (con sesión de clínica):**
 
@@ -69,7 +67,7 @@ Según la LOPDP, la clínica es la responsable de los datos de sus pacientes y V
 |---|---|
 | `GET /api/legal/pending` | Las versiones de las que tiene un aviso sin ver o una aceptación pendiente. Solo para el admin. |
 | `POST /api/legal/{id}/seen` | Cierra el aviso (`seen_at`). |
-| `POST /api/legal/{id}/accept` | Acepta (solo en `requiere_aceptacion`). |
+| `POST /api/legal/{id}/accept` | Acepta: en `requiere_aceptacion`, y la primera vez que entra el admin de una clínica nueva (§ 4). |
 
 ## 3. El HTML, sin XSS
 
@@ -79,18 +77,20 @@ Los textos se muestran en páginas públicas, así que un HTML con un `<script>`
 - **Atributos:** solo `href` en `a`, con `https:` o `mailto:`. Los enlaces se abren con `rel="noopener noreferrer"`.
 - **Se quita todo lo demás:** `script`, `style`, `iframe`, imágenes, formularios, los atributos `on…`, `style` y los enlaces `javascript:`.
 
-El front lo vuelve a limpiar antes de mostrarlo (DOMPurify), por si alguna vez llegara algo sin limpiar. Así el mismo HTML se puede mostrar en el formulario, en `/terminos`, en `/privacidad` y en los avisos.
+El front lo vuelve a limpiar antes de mostrarlo (DOMPurify), por si alguna vez llegara algo sin limpiar. Así el mismo HTML se puede mostrar en la aceptación del primer ingreso, en `/terminos`, en `/privacidad` y en los avisos.
 
-## 4. Las versiones nuevas y su aviso
+## 4. La primera aceptación y las versiones nuevas
 
-**Aprobado:** al publicar una versión nueva, **cada admin de cada clínica activa recibe un correo** (`textos_actualizados`, de PL-01) con el resumen de los cambios, la fecha desde la que rigen y el enlace al texto. También ve un aviso en la app hasta que lo cierra. Todo queda en `legal_notifications`.
+**La primera vez que entra el admin de una clínica** (la clínica no tiene ninguna fila en `legal_acceptances`), `GET /api/legal/pending` devuelve las dos versiones vigentes como aceptación obligatoria, y no puede seguir hasta aceptarlas. Reemplaza la casilla del formulario público de PL-04, que está en pausa. El resto del personal no acepta nada: acepta la clínica, por medio de su admin.
+
+**Aprobado:** al publicar una versión nueva, **cada admin de cada clínica activa ve un aviso en la app** con el resumen de los cambios, la fecha desde la que rigen y el enlace al texto, hasta que lo cierra. Todo queda en `legal_notifications`. ⏸ **El aviso por correo** (`textos_actualizados`) se suma al retomar los correos de la plataforma (P12, P18).
 
 **⚖️ Pendiente de la asesoría legal:** si basta con avisar o si hay que pedir que acepten. La app queda preparada para los dos modos y se elige al publicar:
 
 | Modo | Qué pasa |
 |---|---|
-| `solo_aviso` | El correo y el aviso en la app. Si siguen usando el servicio después de `effective_from`, se entiende que aceptan (aceptación tácita). Para eso, los términos originales deben decir que pueden cambiar con aviso previo. |
-| `requiere_aceptacion` | El correo, y además, la próxima vez que entra, el admin no puede seguir hasta aceptar. Su aceptación queda en `legal_acceptances`. |
+| `solo_aviso` | El aviso en la app (y el correo, cuando exista). Si siguen usando el servicio después de `effective_from`, se entiende que aceptan (aceptación tácita). Para eso, los términos originales deben decir que pueden cambiar con aviso previo. |
+| `requiere_aceptacion` | El aviso, y además, la próxima vez que entra, el admin no puede seguir hasta aceptar. Su aceptación queda en `legal_acceptances`. |
 
 La asesoría también tiene que decir:
 - qué cambios exigen `requiere_aceptacion`, por ejemplo los de la política de privacidad sobre nuevos fines del tratamiento;
@@ -104,9 +104,8 @@ La asesoría también tiene que decir:
 - Una versión publicada no se edita.
 - Publicar reemplaza la anterior del mismo tipo.
 - `GET /api/legal/current` devuelve solo las vigentes.
-- Al publicar con clínicas:
-  - se encola un correo por admin;
-  - se crea su `legal_notifications`.
+- Al publicar con clínicas, se crea un `legal_notifications` por admin de cada clínica activa.
+- El admin de una clínica sin aceptaciones tiene las dos versiones pendientes, y deja de tenerlas al aceptarlas.
 - `seen`.
 - `accept`, que solo vale en `requiere_aceptacion`.
 - `pending` es solo del admin, y de su clínica.

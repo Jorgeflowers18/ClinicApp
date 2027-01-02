@@ -1,8 +1,9 @@
 # PL-04: las solicitudes de clínica
 
-- **Estado:** 📝 Sin implementar. Decisiones P1 a P4, P13, P13b y P14 aprobadas el 2026-12-28.
+- **Estado:** ⏸ **En pausa desde el 2027-01-02** (P18): sin correo no se puede verificar a quien envía una solicitud. Mientras tanto, VALO crea las clínicas desde la plataforma (PL-05). Se retoma cuando haya un servicio de correo; lo que sigue queda como estaba aprobado el 2026-12-28 (P1 a P4, P13, P13b y P14).
+- **Al retomarla:** sumar antes los correos editables de la plataforma (P12: `platform_emails`, `platform_email_templates` y sus versiones, que salieron de PL-01), y que la aprobación use el mismo servicio de creación de PL-05.
 - **Responsable:** Jorge Flores.
-- **Depende de:** PL-01 (la plataforma y sus correos) y PL-03 (los textos legales que se aceptan).
+- **Depende de:** el correo de la plataforma, PL-01, PL-03 (los textos legales que se aceptan) y PL-05 (la creación de la clínica).
 
 ## Objetivo
 

@@ -18,7 +18,7 @@ Los números de ítem se conservan aunque se eliminen los completados, para no r
 | 18 | Historia clínica: lo que falta del formulario en papel | Por decidir | Media | — |
 | 19 | Detalles pendientes entre el front y la API (plan 12) | Pendiente | Baja | Jorge Flores |
 | 20 | Plataforma para varias clínicas: lo que quedó para después | Por decidir | Baja | — |
-| 21 | Registro de clínicas y plataforma | Pendiente | Alta | Jorge Flores |
+| 21 | Alta de clínicas y plataforma | Pendiente | Alta | Jorge Flores |
 
 **Completados y retirados:**
 - **2. Perfil de la institución** (2026-11-24): página `/perfil-institucion` con nombre, subtítulo, logo, datos legales y de contacto, y sedes con sus horarios.
@@ -154,20 +154,21 @@ Ideas para cuando ClinicApp tenga varias clínicas en uso. Detalle en [`back/bac
 6. **WhatsApp con un clic** (VALO como *Tech Provider* de Meta).
 7. **Quitarle "Inventario" a la recepción:** decidir si el rol de sistema Recepción lo pierde.
 
-## 21. Registro de clínicas y plataforma
+## 21. Alta de clínicas y plataforma
 
-- **Estado:** Pendiente (decisiones aprobadas el 2026-12-28; los textos legales esperan la asesoría legal)
+- **Estado:** Pendiente (decisiones aprobadas el 2026-12-28 y ajustadas el 2027-01-02 para salir sin correo; los textos legales esperan la asesoría legal)
 - **Prioridad:** Alta: es lo que permite salir a producción sin crear clínicas a mano en el servidor
 - **Responsable:** Jorge Flores
 
-Una clínica nueva pide su alta en "Registrar mi clínica", confirma su correo, y VALO la aprueba desde la plataforma (`plataforma.midominio.com`). Al aprobarla, la clínica se crea y su admin recibe el enlace para elegir su contraseña. Incluye:
-- la cuenta de plataforma con segundo factor;
-- los correos de la plataforma, editables;
+VALO crea cada clínica desde la plataforma (`plataforma.midominio.com`) y le copia al admin un enlace de activación de 72 horas, para que elija su contraseña. Todavía no hay correo, así que todos los enlaces se copian y se envían a mano. Incluye:
+- la cuenta de plataforma con segundo factor (una app autenticadora) y su primer ingreso con un comando en el servidor;
 - los textos legales con su histórico;
 - desactivar y reactivar clínicas;
 - el registro de acciones;
 - una sola migración inicial, sin clínica fantasma;
 - quitar las variables de seed.
+
+**En pausa hasta que haya un servicio de correo:** el formulario público "Registrar mi clínica" con su aprobación (PL-04) y los correos editables de la plataforma.
 
 **Planes:**
 - back: [`back/docs/plataforma/`](../back/docs/plataforma/README.md), de PL-00 a PL-05;

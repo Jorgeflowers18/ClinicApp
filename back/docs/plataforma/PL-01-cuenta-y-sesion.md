@@ -1,13 +1,13 @@
 # PL-01: la cuenta y la sesión de plataforma
 
-- **Estado:** 📝 Sin implementar. Decisiones P5, P6, P7 y P12 aprobadas el 2026-12-28.
+- **Estado:** 📝 Sin implementar. Decisiones P5, P6 y P7 aprobadas el 2026-12-28; P6 y P18 (salir sin correo) ajustadas el 2027-01-02.
 - **Responsable:** Jorge Flores.
 - **Depende de:** PL-00.
 
 ## Objetivo
 
 - Que exista una cuenta de plataforma, separada de las clínicas, que solo entra por `plataforma.midominio.com`.
-- Que la plataforma tenga sus propios correos, editables, antes de que exista cualquier clínica.
+- Que todo funcione **sin correo** (P18): la primera cuenta sale de un comando en el servidor, y las invitaciones y los restablecimientos son enlaces que se copian.
 
 ## 1. Datos
 
@@ -18,24 +18,9 @@
 | `user_id` | `uuid` PK, FK `users` | |
 | `active` | `bool` | Para quitar el permiso sin borrar la cuenta |
 | `created_at` | `timestamptz` | |
-| `created_by_user_id` | `uuid` null | Quién la invitó. `null` para la primera (§ 4). |
+| `created_by_user_id` | `uuid` null | Quién la invitó. `null` para la que crea el comando del servidor (§ 4). |
 
 **`refresh_tokens.institution_id`** pasa a ser opcional: `null` es una sesión de plataforma. Al renovar, el token nuevo sigue siendo de plataforma.
-
-**`platform_emails`**, la cola de los correos de la plataforma:
-
-| Columna | Notas |
-|---|---|
-| `id`, `type` | Uno de los tipos de § 5 |
-| `user_id` null, `clinic_request_id` null | El destinatario, si es una cuenta o una solicitud |
-| `recipient`, `subject`, `body` | Ya armados con sus valores. Se guardan completos, como en `outbound_messages`. |
-| `status`, `attempts`, `last_error`, `next_attempt_at`, `sent_at`, `created_at` | Los mismos estados (`pendiente`, `enviada`, `fallida`) y reintentos que `outbound_messages` |
-
-`clinic_request_id` se agrega como FK en PL-04, cuando exista la tabla.
-
-**`platform_email_templates`:** el texto vigente de cada tipo. Lleva `type` (PK), `subject`, `body`, `updated_at` y `updated_by_user_id`. Se siembra con los textos originales, que viven en el código (`PlatformEmailSeed`).
-
-**`platform_email_template_versions`:** cada versión anterior. Lleva `id`, `type`, `subject`, `body`, `created_at` y `created_by_user_id`.
 
 ## 2. La separación por dirección (P7)
 
@@ -65,7 +50,7 @@ Como usa `proxy_set_header`, reemplaza cualquier valor que mande el navegador.
 - **Con el segundo factor (PL-02):** después de la contraseña, la API devuelve un pase corto y pide el código. Hasta PL-02, entra con la contraseña. PL-02 tiene que estar antes de salir a producción.
 - **El token de acceso** lleva `user_id`, `email`, `name` y el claim nuevo `platform`. No lleva `institution_id`, rol, módulos, alcance ni sedes.
 - **La cookie de renovación** es la misma (`clinicapp_refresh`, `httpOnly`, ruta `/api/auth`), pero el navegador la guarda aparte para cada dominio. Una sesión de clínica y una de plataforma nunca comparten cookie.
-- **Funcionan igual que para el personal:** `/auth/refresh`, `/auth/logout`, `/auth/me` (devuelve `platform: true` y ninguna clínica), "Mi perfil", recuperar y restablecer la contraseña. Los enlaces de recuperación y de invitación de una cuenta de plataforma apuntan a la plataforma (`Platform:BaseUrl`, `PLATFORM_URL`).
+- **Funcionan igual que para el personal:** `/auth/refresh`, `/auth/logout`, `/auth/me` (devuelve `platform: true` y ninguna clínica), "Mi perfil" y `/auth/password-reset` con un enlace. Los enlaces de una cuenta de plataforma apuntan a la plataforma (`Platform:BaseUrl`, `PLATFORM_URL`).
 
 **`[RequirePlatform]`** (nuevo, junto a `ModuleAuthorization`): exige el claim `platform` y la superficie `plataforma`.
 
@@ -73,76 +58,63 @@ Como usa `proxy_set_header`, reemplaza cualquier valor que mande el navegador.
 
 ## 4. Las cuentas de plataforma
 
-**La primera (P6), con `SEED_PLATFORM_EMAIL`** (`Seed:PlatformEmail`), en cualquier entorno:
-- Si la cuenta no existe, la API la crea **sin contraseña** (`PasswordSetAt = null`, como una invitación), la agrega a `platform_admins` y encola la invitación (§ 5) con el enlace de `AccountTokens.CreatePasswordLinkAsync` (72 horas).
-- **Si el correo de la plataforma no está configurado** (`Messaging:Email:Provider`), no la crea y deja un error en el log.
-- **Si el correo ya es personal de alguna clínica,** no la crea y deja un error en el log.
-- **Si ya existe** y no eligió su contraseña, no hace nada: el enlace se vuelve a pedir con "Recuperar contraseña" en la plataforma.
-- **La variable se puede borrar** del `.env` después del primer ingreso.
+### 4.1 El comando del servidor (P6)
 
-**Las demás:**
+La API acepta comandos antes de arrancar el servidor web: si `args[0]` es `platform-admin`, ejecuta el comando contra la base y termina, sin abrir ningún puerto. En el servidor:
 
-| Endpoint | Qué hace |
+```bash
+cd ~/ClinicApp/back
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin create --email valo@midominio.com --name "Nombre Apellido"
+```
+
+| Comando | Qué hace |
+|---|---|
+| `platform-admin create --email … --name …` | Crea la cuenta **sin contraseña** (`PasswordSetAt = null`), la agrega a `platform_admins` e **imprime el enlace** para elegir la contraseña (72 horas, `Platform:BaseUrl`). Si el correo ya tiene una cuenta que no es personal de ninguna clínica, solo la agrega a `platform_admins`. Si es personal de una clínica, termina con error y no hace nada. |
+| `platform-admin password-link --email …` | Imprime un enlace nuevo para una cuenta de plataforma que perdió su contraseña, y anula los anteriores. Es la salida cuando no queda otra cuenta de plataforma activa. |
+| `platform-admin reset-second-factor --email …` | Borra el segundo factor de la cuenta (PL-02), para configurarlo de nuevo en el próximo ingreso. |
+| `platform-admin list` | Las cuentas de plataforma, con su estado. Nunca imprime secretos. |
+
+**Las reglas del comando:**
+- El enlace se escribe **solo en la terminal** (la salida estándar del comando), nunca en el log de la API ni en la base: en la base queda, como hoy, solo el hash del token.
+- Quien puede correrlo es quien tiene acceso por SSH al servidor. No hay otra protección, y no hace falta: ese acceso ya permite todo.
+- Cada comando que cambia algo queda en `platform_audit` (PL-05) con `user_id = null` y la acción `comando_servidor`.
+- `SEED_PLATFORM_EMAIL` **ya no existe**: no hay ninguna variable de cuentas en el `.env`.
+
+### 4.2 Desde la plataforma
+
+| Endpoint (`[RequirePlatform]`) | Qué hace |
 |---|---|
 | `GET /api/platform/admins` | Lista: nombre, correo, activa, si eligió su contraseña, si configuró el segundo factor (PL-02) y su último ingreso. |
-| `POST /api/platform/admins` | `{ email, name }`. Crea la cuenta sin contraseña y envía la invitación. Si el correo ya tiene una cuenta, la agrega a `platform_admins` y le avisa. |
+| `POST /api/platform/admins` | `{ email, name }`. Crea la cuenta sin contraseña y devuelve `201` `{ admin, passwordLink: { url, expiresAt } }` para copiarlo. Si el correo ya tiene una cuenta que no es personal de una clínica, la agrega a `platform_admins` y devuelve `passwordLink: null`. |
+| `POST /api/platform/admins/{userId}/password-link` | Un enlace nuevo para otra cuenta de plataforma (invitación vencida o contraseña olvidada). Anula los anteriores y cierra sus sesiones. No sirve para la propia cuenta (`409`): para eso está "Mi perfil". |
 | `PATCH /api/platform/admins/{userId}` | `{ active }`. Al desactivarla, se cierran sus sesiones. Una cuenta no se puede desactivar a sí misma, ni se puede desactivar la última activa (`409`). |
 
 ## 5. Separar la plataforma de las clínicas (P5)
 
-Una cuenta de plataforma no puede tener una ficha en ninguna clínica, ni al revés. La base no lo puede exigir con una restricción (son dos tablas), así que lo controla la API en los cuatro lugares donde se podría crear la mezcla:
+Una cuenta de plataforma no puede tener una ficha en ninguna clínica, ni al revés. La base no lo puede exigir con una restricción (son dos tablas), así que lo controla la API en los lugares donde se podría crear la mezcla:
 
 | Dónde | Qué pasa |
 |---|---|
 | El admin de una clínica crea o invita a un usuario (`POST /users`, y la cuenta desde una solicitud de acceso) con el correo de una cuenta de plataforma | `400` en `email`: "No se puede usar este correo. Usa otro." No dice por qué. |
 | Una solicitud de acceso con el correo de una cuenta de plataforma | Se responde `202`, como a todas, pero no se guarda. |
-| VALO aprueba una solicitud de clínica cuyo admin es una cuenta de plataforma (PL-04) | `409`: "El correo del administrador es de una cuenta de plataforma. Pide otro correo." |
-| Se invita una cuenta de plataforma con un correo que ya es personal de una clínica | `409`: "Ese correo ya es personal de una clínica. Usa otro." |
+| VALO crea una clínica cuyo admin es una cuenta de plataforma (PL-05) | `409` en `adminEmail`: "Ese correo es de una cuenta de plataforma. Usa otro." |
+| Se invita una cuenta de plataforma con un correo que ya es personal de una clínica (endpoint o comando) | `409`: "Ese correo ya es personal de una clínica. Usa otro." |
 
 **El soporte dentro de una clínica** se da con otra cuenta, con otro correo, que el admin de la clínica invita como a cualquier usuario.
 
-## 6. Los correos de la plataforma (P12)
+## 6. Sin correo (P18)
 
-**Los tipos:**
-
-| Tipo | Cuándo | Variables obligatorias | Fase |
-|---|---|---|---|
-| `invitacion_plataforma` | Una cuenta de plataforma nueva | `[enlace]`, `[vigencia]` | PL-01 |
-| `recuperacion_plataforma` | Recuperar la contraseña desde la plataforma | `[enlace]`, `[vigencia]` | PL-01 |
-| `verificar_solicitud` | Se envía una solicitud de clínica | `[enlace]`, `[vigencia]` | PL-04 |
-| `aviso_solicitud` | A las cuentas de plataforma, al verificarse una solicitud | `[enlace]` | PL-04 |
-| `clinica_aprobada` | Al admin de la clínica nueva, con la invitación | `[enlace]`, `[vigencia]`, `[código de la clínica]` | PL-04 |
-| `agregado_a_clinica` | Al admin que ya tenía cuenta | `[código de la clínica]` | PL-04 |
-| `solicitud_rechazada` | Al rechazar | `[motivo]` | PL-04 |
-| `textos_actualizados` | A los admins de las clínicas, en cada versión nueva de los textos legales | `[enlace]` | PL-03 |
-
-Todos pueden usar además `[nombre]` y `[nombre de la clínica]`. Cada fase siembra los suyos.
-
-**Las reglas de la edición:**
-- Se usa el mismo `TemplateRenderer` de las plantillas de las clínicas. Los valores de las variables se escapan, así que un nombre de clínica escrito por el solicitante no puede meter HTML en el correo.
-- **No se puede guardar un texto sin sus variables obligatorias,** ni con una variable que ese tipo no admite (`400`, con la variable).
-- **Cada vez que se guarda,** el texto anterior pasa a `platform_email_template_versions`.
-
-**Endpoints (`[RequirePlatform]`):**
-
-| Endpoint | Qué hace |
-|---|---|
-| `GET /api/platform/email-templates` | Los tipos con su texto vigente y sus variables. |
-| `PUT /api/platform/email-templates/{type}` | `{ subject, body }` |
-| `GET /api/platform/email-templates/{type}/versions` | El histórico, con quién y cuándo. |
-| `POST /api/platform/email-templates/{type}/restore` | `{ versionId }`, o `{ original: true }` para el texto del código. Guarda el actual como versión. |
-| `POST /api/platform/email-templates/{type}/preview` | `{ subject, body }` → el correo armado con valores de ejemplo, sin guardar. |
-| `POST /api/platform/email-templates/{type}/test` | Envía una prueba al correo de la cuenta que la pide. Usa el límite `MessagingTest`. |
-
-**El envío:** `MessageDispatcher` procesa también `platform_emails`, siempre con el SMTP de la plataforma (MC-04 D4), sin fijar ninguna clínica. Si el correo de la plataforma no está configurado, quedan `fallida` con el error.
+- **`GET /api/auth/options`** (público, nuevo): `{ passwordRecovery: bool }`. Es `true` solo si el correo de la plataforma está configurado (`Messaging:Email:Provider`). Los dos logins lo usan para mostrar u ocultar "Recuperar contraseña".
+- **`POST /api/auth/password-recovery` sin correo:** responde `202` como siempre, pero no crea el token ni encola nada, para no dejar correos `fallida` en la cola.
+- **`POST /users` con `sendEmail: true` sin correo:** ya funciona así (`emailQueued: false`), y el enlace se devuelve para copiarlo. El front oculta la opción "Enviar por correo" con `passwordRecovery: false` (plan 16).
+- **Al configurar el correo,** todo vuelve a funcionar sin cambios de código, y se retoman P12 (los correos editables de la plataforma) y PL-04.
 
 ## 7. Configuración nueva
 
 | Variable del `.env` | Configuración | Para qué |
 |---|---|---|
-| `PLATFORM_URL` | `Platform:BaseUrl` y `Cors:AllowedOrigins:1` | La dirección de la plataforma: los enlaces de sus correos y su origen en CORS |
+| `PLATFORM_URL` | `Platform:BaseUrl` y `Cors:AllowedOrigins:1` | La dirección de la plataforma: los enlaces de sus cuentas y su origen en CORS |
 | `PLATFORM_ENABLED` | `Platform:Enabled` | El interruptor de § 2 (`true` por defecto) |
-| `SEED_PLATFORM_EMAIL` | `Seed:PlatformEmail` | La primera cuenta (§ 4) |
 | — | `Platform:DefaultSurface` | La superficie sin encabezado: `clinicas` en producción; en desarrollo, `auto`, que la deduce del `Origin` (`http://localhost:5174` es la plataforma) |
 
 **En desarrollo:** se suma la cuenta `plataforma@clinica.com` / `plataforma123`, creada por `UserSeeder` solo en desarrollo, sin segundo factor obligatorio, para las pruebas E2E.
@@ -158,22 +130,20 @@ Todos pueden usar además `[nombre]` y `[nombre de la clínica]`. Cada fase siem
   - con `Platform:Enabled=false`.
 - El encabezado `X-ClinicApp-Surface` que manda el cliente no sirve en producción sin nginx: se toma `clinicas`.
 - La renovación de una sesión de plataforma sigue siendo de plataforma.
-- `SEED_PLATFORM_EMAIL`:
-  - crea la cuenta sin contraseña y encola la invitación;
-  - sin correo de la plataforma, no la crea;
-  - con un correo que es personal de una clínica, no la crea.
-- Los cuatro controles de § 5.
-- Invitar y desactivar cuentas de plataforma, incluida la última activa.
-- Los correos:
-  - no se guardan sin sus variables obligatorias;
-  - el histórico y "restaurar", a una versión anterior y al original;
-  - la vista previa;
-  - los valores de las variables se escapan.
-- `platform_emails` se envía con el SMTP de la plataforma y reintenta como `outbound_messages`.
+- **El comando del servidor:**
+  - `create` crea la cuenta sin contraseña, imprime un enlace que sirve y no escribe el enlace en el log;
+  - con un correo que es personal de una clínica, no hace nada;
+  - `password-link` anula el enlace anterior;
+  - no arranca el servidor web.
+- **Invitar** devuelve un enlace que sirve una vez; **`password-link`** anula el anterior y cierra las sesiones; no sirve para la propia cuenta.
+- Desactivar cuentas de plataforma, incluida la última activa.
+- Los controles de § 5.
+- **Sin correo:** `GET /auth/options` da `false`; `password-recovery` responde `202` sin crear token ni mensaje. Con correo, da `true`.
 - **Migración:** subir, bajar y volver a subir en `clinicapp_migcheck`, que se borra al terminar.
 
 ## Al terminar
 
-- **`estructura-base.md`:** la cuenta y la sesión de plataforma, la superficie y los correos de la plataforma.
-- **`endpoints-api.md`:** la sección nueva "Plataforma".
+- **`estructura-base.md`:** la cuenta y la sesión de plataforma, la superficie y el comando del servidor.
+- **`endpoints-api.md`:** la sección nueva "Plataforma" y `GET /auth/options`.
 - **`pruebas.md`:** las pruebas nuevas.
+- **`documentacion/proceso-despliegue-back.md`:** los comandos `platform-admin`, y crear la primera cuenta en el primer despliegue.

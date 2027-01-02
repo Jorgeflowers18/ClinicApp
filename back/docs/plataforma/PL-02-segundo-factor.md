@@ -9,6 +9,8 @@
 
 Una cuenta de plataforma puede crear y desactivar clínicas, así que una contraseña robada no debe alcanzar para entrar. Se pide además un código de 6 dígitos de una app de autenticación (TOTP, RFC 6238), como Google Authenticator, Microsoft Authenticator o 1Password. Si se pierde el teléfono, sirven los códigos de respaldo.
 
+**No usa correo, ni un inicio de sesión de Google ni ningún servicio externo.** La app del teléfono solo guarda el secreto que muestra el QR; el teléfono y el servidor calculan el mismo código cada 30 segundos con ese secreto y la hora, y el teléfono ni siquiera necesita internet. El QR se dibuja en el navegador con una librería local (nunca con un sitio web de QR, que vería el secreto). Las librerías, por ejemplo `Otp.NET` en el back y `qrcode` en el front, se eligen al implementarlo.
+
 Solo para las cuentas de plataforma. El personal de las clínicas sigue igual.
 
 ## 1. Datos
@@ -44,7 +46,7 @@ Solo para las cuentas de plataforma. El personal de las clínicas sigue igual.
 
 **Si una cuenta de plataforma pierde el teléfono y los códigos:**
 - otra cuenta de plataforma activa puede restablecer su segundo factor con `POST /api/platform/admins/{userId}/reset-second-factor`, que queda en el registro de acciones de PL-05;
-- si es la única cuenta, se restablece desde el servidor con un comando documentado en `documentacion/proceso-despliegue-back.md`.
+- si es la única cuenta, se restablece desde el servidor con `platform-admin reset-second-factor --email …` (PL-01 § 4.1).
 
 ## 4. En desarrollo
 
@@ -71,5 +73,5 @@ La cuenta `plataforma@clinica.com` no exige segundo factor (`Platform:RequireSec
 
 - **`estructura-base.md`:** el segundo factor.
 - **`endpoints-api.md`:** los endpoints nuevos de `auth`.
-- **`proceso-despliegue-back.md`:** el comando para restablecer el segundo factor desde el servidor.
+- **`proceso-despliegue-back.md`:** `platform-admin reset-second-factor`, junto a los demás comandos de PL-01.
 - **`pruebas.md`:** las pruebas nuevas.
