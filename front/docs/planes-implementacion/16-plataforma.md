@@ -92,7 +92,7 @@ No tiene el selector de clínica ni ninguna opción de una clínica.
 - **La lista,** con búsqueda por nombre o código y filtro por estado.
 - **"Crear clínica":** un diálogo en dos grupos.
   - **"La clínica":** nombre, código, zona horaria (Ecuador continental por defecto, o Galápagos), RUC (opcional) y teléfono (opcional).
-  - **"Su administrador":** nombres, apellidos y correo.
+  - **"Su administrador":** nombres, apellidos y correo, los tres obligatorios. El correo es con lo que el admin inicia sesión, así que no puede quedar vacío aunque todavía no se le envíe nada.
   - **El código** se sugiere a partir del nombre (minúsculas, sin tildes, guiones en vez de espacios), se puede cambiar y se valida con la misma regla del back. Su ayuda dice: "El personal lo usará para pedir acceso". Un `409` se muestra junto al campo: "Ese código ya está en uso o no se puede usar".
   - **Sin textos legales publicados,** el botón queda deshabilitado con "Publica primero los términos y la política de privacidad", y un enlace a Textos legales.
 - **Al crearla:**
