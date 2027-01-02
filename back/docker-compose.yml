@@ -93,11 +93,15 @@ services:
       Cors__AllowedOrigins__0: ${FRONTEND_URL:-}
       # Dominios aceptados en el encabezado Host (separados por ";"). Con "*" acepta cualquiera.
       AllowedHosts: ${ALLOWED_HOSTS:-*}
+      # PL-01: la plataforma (plataforma.midominio.com). PLATFORM_URL arma los enlaces de sus cuentas, se suma a CORS y es
+      # el único host por el que una petición puede ser de la plataforma. PLATFORM_ENABLED=false la apaga en la API.
+      Platform__BaseUrl: ${PLATFORM_URL:-}
+      Platform__Enabled: ${PLATFORM_ENABLED:-true}
       # Administrador inicial: solo se crea si ese correo no existe. Después del primer despliegue se pueden borrar.
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Seed__AdminName: ${SEED_ADMIN_NAME:-Administrador}
-      # La clínica (MC-01): si ese código no existe, se crea (o pasa a ser la primera clínica si todavía está vacía).
+      # La clínica (MC-01): si ese código no existe, se crea. Una base nueva no tiene ninguna (PL-00). Se quitan en PL-05.
       # El administrador inicial queda en ella.
       Seed__InstitutionName: ${SEED_INSTITUTION_NAME:-}
       Seed__InstitutionSlug: ${SEED_INSTITUTION_SLUG:-}

@@ -92,5 +92,6 @@ public class EndpointCoverageTests
     private static bool Decided(MemberInfo member) =>
         member.GetCustomAttributes<RequireModuleAttribute>().Any()
         || member.GetCustomAttributes<AnyAuthenticatedAttribute>().Any()
+        || member.GetCustomAttributes<ClinicApp.Api.Modules.Platform.RequirePlatformAttribute>().Any()
         || member.GetCustomAttributes<AllowAnonymousAttribute>().Any();
 }

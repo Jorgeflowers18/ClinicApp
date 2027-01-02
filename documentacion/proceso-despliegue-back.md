@@ -54,7 +54,9 @@ La API lee su configuración de `appsettings.json` más las variables de entorno
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `ConnectionStrings__Default` | `ConnectionStrings:Default` | `Host=db;Port=5432;...`. La contraseña no puede llevar `;`. |
 | `AUTH_SIGNING_KEY` | `Auth__SigningKey` | `Auth:SigningKey` | Obligatoria, de 32 caracteres o más: sin ella la API no arranca. |
 | `FRONTEND_URL` | `Auth__FrontendBaseUrl`, `Cors__AllowedOrigins__0` | `Auth:FrontendBaseUrl`, `Cors:AllowedOrigins` | Obligatoria: con ella se arman los enlaces para elegir la contraseña. |
-| `ALLOWED_HOSTS` | `AllowedHosts` | `AllowedHosts` | Por defecto `*`. |
+| `ALLOWED_HOSTS` | `AllowedHosts` | `AllowedHosts` | Por defecto `*`. Si se limita, tiene que incluir también el host de la plataforma. |
+| `PLATFORM_URL` | `Platform__BaseUrl` | `Platform:BaseUrl` | La plataforma (PL-01): `https://plataforma.midominio.com`, sin `/` al final. Arma los enlaces de sus cuentas, se suma sola a CORS y es el único host por el que una petición puede ser de la plataforma. Vacía: no hay plataforma y el comando `platform-admin` no crea cuentas. |
+| `PLATFORM_ENABLED` | `Platform__Enabled` | `Platform:Enabled` | Por defecto `true`. `false` apaga la plataforma también en la API (§ 10.3). |
 | `SEED_INSTITUTION_NAME`, `SEED_INSTITUTION_SLUG`, `SEED_INSTITUTION_TIME_ZONE` | `Seed__InstitutionName`, ... | `Seed:*` | La clínica (MC-01): se crea si ese código no existe. Una base nueva no tiene ninguna clínica (PL-00). Se quitan en PL-05. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` | `Seed__AdminEmail`, ... | `Seed:*` | Crea el admin inicial si ese correo no existe (contraseña de 12 caracteres o más), en la clínica de `SEED_INSTITUTION_SLUG`, que es obligatoria. Se borran después del primer ingreso. |
 | — | `Attachments__RootPath=/app/data/attachments` | `Attachments:RootPath` | Fija: es donde se monta el volumen. |
@@ -91,6 +93,9 @@ docker compose up -d --build
 docker compose ps                          # db: healthy · migrate: exited (0) · api: running
 docker compose logs migrate | tail -3      # ... Done.
 curl -s http://127.0.0.1:5000/api/health   # Healthy
+
+# La primera cuenta de plataforma (§ 11), una sola vez, con PLATFORM_URL ya en el .env:
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin create --email valo@midominio.com --name "Nombre Apellido"
 ```
 
 ## 4. Migraciones
@@ -180,13 +185,12 @@ Respaldos y restauración de la base, los adjuntos y las llaves del cifrado: [`p
 
 ## 10. La plataforma: encenderla y apagarla
 
-> ⏳ **Se aplica cuando esté implementada la plataforma** (`back/docs/plataforma/`, decisión P7). Hasta entonces no hay nada que configurar.
+> ⏳ **Se aplica cuando esté la plataforma completa:** la API ya la tiene (PL-01), pero sus pantallas son el plan 16 del front. Hasta entonces no hay nada que publicar en el subdominio.
 
-La plataforma (`plataforma.midominio.com`) es donde VALO aprueba las clínicas. Usa la misma API que la app de las clínicas, pero tiene su propio bloque de nginx. **Se puede dejar apagada** y encenderla solo cuando se va a usar. Apagada, el subdominio cierra la conexión sin responder, y la app de las clínicas bloquea las rutas de la plataforma, así que **no se puede llegar a ella desde ningún lado**.
+La plataforma (`plataforma.midominio.com`) es donde VALO crea y administra las clínicas. Usa la misma API que la app de las clínicas, pero tiene su propio bloque de nginx. **Se puede dejar apagada** y encenderla solo cuando se va a usar. Apagada, el subdominio cierra la conexión sin responder, y la app de las clínicas bloquea las rutas de la plataforma, así que **no se puede llegar a ella desde ningún lado**.
 
 **Lo que sigue funcionando con la plataforma apagada:**
 - la app de las clínicas;
-- el formulario "Registrar mi clínica": las solicitudes quedan pendientes y los avisos a VALO siguen llegando por correo;
 - **la renovación de los dos certificados.** No hay que dejar vencer ninguno: un certificado vencido no frena a un atacante (sus herramientas ignoran la advertencia) y obliga a quien entra a aceptar una advertencia, que es justo lo que aprovecha quien intercepta una red.
 
 ### 10.1 Configuración (una sola vez)
@@ -370,4 +374,43 @@ nano .env                        # PLATFORM_ENABLED=false   (o true)
 docker compose up -d api
 ```
 
-Con `false`, las solicitudes de clínica se siguen recibiendo, pero nadie las puede aprobar hasta volver a `true`.
+Con `false`, nadie puede crear ni administrar clínicas hasta volver a `true`. El comando del servidor (§ 11) sigue funcionando: no pasa por la API.
+
+## 11. Las cuentas de plataforma: el comando del servidor
+
+La primera cuenta de plataforma no sale de ninguna variable del `.env` ni de ninguna pantalla: se crea con un comando en el servidor (PL-01, P6). El mismo comando da un enlace nuevo a una cuenta que perdió su contraseña cuando no queda otra cuenta de plataforma que se lo dé.
+
+**Cómo funciona:** la imagen de la API, con el primer argumento `platform-admin`, ejecuta el comando contra la base y termina. No abre ningún puerto, no corre las semillas ni las tareas en segundo plano, y no afecta a la API que está corriendo. Se corre dentro del contenedor `api`, que ya tiene la conexión a la base y las variables.
+
+**Antes:** `PLATFORM_URL` en `back/.env` (§ 2) y la API levantada con las migraciones aplicadas (un despliegue normal). Sin `PLATFORM_URL` el comando termina con error, porque el enlace no tendría a dónde llevar.
+
+```bash
+cd /home/dental-test/ClinicApp/back
+
+# Crear una cuenta de plataforma (la primera, o cualquier otra):
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin create --email valo@midominio.com --name "Nombre Apellido"
+
+# Un enlace nuevo para una cuenta que perdió su contraseña (anula los anteriores y cierra sus sesiones):
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin password-link --email valo@midominio.com
+
+# Ver las cuentas de plataforma y si ya eligieron su contraseña:
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin list
+```
+
+**Lo que muestra `create`:**
+
+```
+Cuenta de plataforma lista: valo@midominio.com
+Enlace para elegir la contraseña (un solo uso, vence el 2027-01-05 15:21 UTC):
+https://plataforma.midominio.com/restablecer-contrasena?token=…
+```
+
+**Después:** abrir el enlace en el navegador (con la plataforma encendida, § 10.2), elegir la contraseña y entrar. Desde ahí, las demás cuentas de plataforma se invitan desde la plataforma, en "Cuentas".
+
+**Las reglas:**
+- **El enlace sale solo por la terminal.** No se escribe en el log de la API ni en la base (en la base queda solo su hash). No pegarlo en chats ni correos: es la llave para elegir la contraseña.
+- **Vale 72 horas y un solo uso.** Si vence, se pide otro con `password-link`.
+- **No acepta el correo de alguien del personal de una clínica** (P5): una cuenta de plataforma no puede ser personal de ninguna clínica. Termina con "Ese correo ya es personal de una clínica. Usa otro."
+- **Lo puede correr quien entra al servidor por SSH**, que de todas formas ya puede hacer todo. No hay otra protección, y no hace falta.
+- **Código de salida:** `0` bien, `1` error (el mensaje dice cuál), `2` comando mal escrito (muestra el uso).
+- **El segundo factor** (PL-02) se configura la primera vez que la cuenta entra a la plataforma. Cuando esté, este comando sumará `reset-second-factor` para una cuenta que perdió el teléfono y los códigos de respaldo.

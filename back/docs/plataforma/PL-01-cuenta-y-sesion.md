@@ -1,6 +1,13 @@
 # PL-01: la cuenta y la sesión de plataforma
 
-- **Estado:** 📝 Sin implementar. Decisiones P5, P6 y P7 aprobadas el 2026-12-28; P6 y P18 (salir sin correo) ajustadas el 2027-01-02.
+- **Estado:** ✅ Hecha el 2027-01-02 (migración `CuentasDePlataforma`). Lo vigente ya está en `estructura-base.md` § 5 (`platform_admins`), `endpoints-api.md` § 15, `pruebas.md`, `back/README.md` y las guías de despliegue (`proceso-despliegue-back.md` § 11 y `proceso-despliegue-prod.md` § 7.1); este archivo queda como registro hasta cerrar la carpeta. Decisiones P5, P6 y P7 aprobadas el 2026-12-28; P6 y P18 (salir sin correo) ajustadas el 2027-01-02.
+- **Distinto de lo escrito abajo:**
+  - **La superficie en producción** exige el encabezado `plataforma` **y** el host de `PLATFORM_URL`: si el bloque de nginx de las clínicas no reemplazara el encabezado, uno puesto por el navegador no alcanza (§ 2 decía solo el encabezado).
+  - **Los endpoints de plataforma comprueban en la base** que la cuenta siga activa: el token de una cuenta recién desactivada no sirve ni los 15 minutos que le quedan.
+  - **CORS:** el origen de `PLATFORM_URL` se suma solo; no hace falta `Cors__AllowedOrigins__1`.
+  - **`platform-admin reset-second-factor`** se suma en PL-02, con el segundo factor.
+  - **El registro de acciones** del comando (`comando_servidor`) se conecta en PL-05, cuando exista `platform_audit`.
+  - **La prueba "no arranca el servidor web"** se comprobó a mano en desarrollo (el comando termina en unos segundos y no abre el puerto); las pruebas llaman al comando directamente.
 - **Responsable:** Jorge Flores.
 - **Depende de:** PL-00.
 

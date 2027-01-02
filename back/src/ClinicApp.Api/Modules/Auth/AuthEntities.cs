@@ -73,8 +73,11 @@ public class RefreshToken
     public Guid UserId { get; set; }
     public User User { get; set; } = null!;
 
-    /// <summary>La clínica de esta sesión (MC-01 D9): al renovar, el token nuevo es de la misma clínica. Sin filtro.</summary>
-    public Guid InstitutionId { get; set; }
+    /// <summary>
+    /// La clínica de esta sesión (MC-01 D9): al renovar, el token nuevo es de la misma clínica. Sin filtro. <c>null</c>: una
+    /// sesión de plataforma (PL-01), que al renovarse sigue siendo de plataforma.
+    /// </summary>
+    public Guid? InstitutionId { get; set; }
 
     public string TokenHash { get; set; } = "";
     public DateTime CreatedAt { get; set; }

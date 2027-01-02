@@ -25,6 +25,18 @@ En desarrollo `docker compose up -d` levanta solo la base. Los servicios `migrat
 
 Una base recién migrada no tiene ninguna clínica (PL-00). Al arrancar en desarrollo, la API crea "ClinicApp Odontología" (`demo`) y "Clínica prueba" (`prueba`) y, con la tabla `users` vacía, las cuentas de prueba del modo mock del frontend: `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123`, `medico@clinica.com` / `medico123`, `bodega@clinica.com` / `bodega123` y `admin2@clinica.com` / `admin123`, con 3 profesionales y 3 consultorios. Para probar los endpoints: http://localhost:5000/scalar (inicia sesión con `POST /api/auth/login` y pega el `accessToken` en el campo **Bearer**) o el archivo [`src/ClinicApp.Api/ClinicApp.Api.http`](./src/ClinicApp.Api/ClinicApp.Api.http).
 
+**La plataforma en desarrollo (PL-01):** la API crea también la cuenta de plataforma `plataforma@clinica.com` / `plataforma123`, sin ficha en ninguna clínica. Entra solo por la plataforma: en desarrollo, peticiones con el encabezado `X-ClinicApp-Surface: plataforma` o con el origen `http://localhost:5174` (el front de la plataforma, plan 16). Por la app de las clínicas recibe "Correo, usuario o contraseña incorrectos".
+
+**Crear una cuenta de plataforma con el comando del servidor**, el mismo que se usa en producción para la primera (desde esta carpeta, con la base levantada y las migraciones aplicadas):
+
+```bash
+dotnet run --project src/ClinicApp.Api -- platform-admin create --email valo@ejemplo.com --name "Nombre Apellido"
+dotnet run --project src/ClinicApp.Api -- platform-admin password-link --email valo@ejemplo.com   # enlace nuevo
+dotnet run --project src/ClinicApp.Api -- platform-admin list
+```
+
+Muestra el enlace para elegir la contraseña (`http://localhost:5174/restablecer-contrasena?token=…`) y termina, sin arrancar la API. Mientras no exista el front de la plataforma (plan 16), el mismo token sirve en la app de las clínicas: cambiar `5174` por `5173` en el enlace. En producción: [`../documentacion/proceso-despliegue-back.md`](../documentacion/proceso-despliegue-back.md) § 11.
+
 **Producción con Docker:** la API corre en un contenedor junto a PostgreSQL (`Dockerfile` y `docker-compose.yml` de esta carpeta). En el servidor, `back/.env` lleva `COMPOSE_PROFILES=api` y los secretos (ver `.env.example`); `docker compose up -d --build` construye la imagen, aplica las migraciones y arranca la API en `127.0.0.1:5000`. Detalle del backend (imagen, variables, migraciones, problemas comunes): [`../documentacion/proceso-despliegue-back.md`](../documentacion/proceso-despliegue-back.md). Guía completa del servidor: [`../documentacion/proceso-despliegue-prod.md`](../documentacion/proceso-despliegue-prod.md).
 
 **Variables de entorno de la API en producción** (nunca en `appsettings.json`). Con Docker, el compose las arma a partir de `back/.env`:

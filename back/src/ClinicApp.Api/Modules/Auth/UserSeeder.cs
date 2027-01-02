@@ -24,6 +24,9 @@ namespace ClinicApp.Api.Modules.Auth;
 /// </summary>
 public static class UserSeeder
 {
+    /// <summary>La cuenta de plataforma de desarrollo (PL-01): plataforma@clinica.com / plataforma123.</summary>
+    public const string DevelopmentPlatformEmail = "plataforma@clinica.com";
+
     private static readonly (string Email, string Username, string Password, string Name, string Role)[] DevelopmentAccounts =
     [
         ("admin@clinica.com", "admin", "admin123", "Ana Morales", Roles.Admin),
@@ -75,6 +78,17 @@ public static class UserSeeder
                     await AddMemberAsync(db, users["medico@clinica.com"], Roles.Admin);
                 }
                 logger.LogInformation("Se crearon las cuentas de prueba de desarrollo.");
+            }
+
+            // PL-01: la cuenta de plataforma de desarrollo, sin ficha en ninguna clínica. Aparte del bloque de arriba, así
+            // también aparece en una base de desarrollo que ya tenía las demás cuentas.
+            if (app.Environment.IsDevelopment() && !await db.Users.AnyAsync(user => user.Email == DevelopmentPlatformEmail))
+            {
+                var platformUser = NewUser(hasher, DevelopmentPlatformEmail, "plataforma123", "Plataforma VALO", "plataforma");
+                db.Users.Add(platformUser);
+                db.PlatformAdmins.Add(new Platform.PlatformAdmin { UserId = platformUser.Id, CreatedAt = DateTime.UtcNow });
+                await db.SaveChangesAsync();
+                logger.LogInformation("Se creó la cuenta de plataforma de desarrollo.");
             }
 
             var adminEmail = app.Configuration["Seed:AdminEmail"];

@@ -2,6 +2,7 @@ using ClinicApp.Api.Common;
 using ClinicApp.Api.Common.Tenancy;
 using ClinicApp.Api.Data;
 using ClinicApp.Api.Modules.Messaging;
+using ClinicApp.Api.Modules.Platform;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +26,10 @@ public sealed class AuthController(
     AuthOptions options,
     IPasswordHasher<User> passwordHasher,
     IMessagingService messaging,
+    MessagingSettings messagingSettings,
     TenantContext tenant,
+    SurfaceContext surface,
+    PlatformOptions platform,
     ILogger<AuthController> logger) : ControllerBase
 {
     public const string RefreshCookieName = "clinicapp_refresh";
@@ -46,6 +50,10 @@ public sealed class AuthController(
     [EnableRateLimiting(RateLimits.Auth)]
     public async Task<ActionResult<LoginResult>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
+        // PL-01: por la plataforma, solo si está encendida.
+        var onPlatform = surface.IsPlatform;
+        if (onPlatform && !platform.Enabled) return NotFound();
+
         var user = await FindByIdentifierAsync(request, cancellationToken);
 
         if (user is null)
@@ -56,6 +64,14 @@ public sealed class AuthController(
 
         var result = passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
         if (result == PasswordVerificationResult.Failed)
+        {
+            return InvalidCredentials();
+        }
+
+        // P5: una cuenta en la dirección equivocada recibe lo mismo que una contraseña equivocada, después de verificarla
+        // igual (el mismo tiempo): nunca se dice que es una cuenta de plataforma. Por la plataforma, solo las activas.
+        if (onPlatform ? !await PlatformAccounts.IsActiveAdminAsync(db, user.Id, cancellationToken)
+                       : await PlatformAccounts.IsPlatformAccountAsync(db, user.Id, cancellationToken))
         {
             return InvalidCredentials();
         }
@@ -76,6 +92,12 @@ public sealed class AuthController(
         }
 
         user.LastLoginAt = DateTime.UtcNow;
+
+        if (onPlatform)
+        {
+            var platformSession = await StartPlatformSessionAsync(user, request.RememberMe, cancellationToken);
+            return platformSession.Value is { } platformValue ? LoginResult.FromSession(platformValue) : platformSession.Result!;
+        }
 
         // MC-01: con una sola clínica entra directo; con varias, todavía sin sesión, elige con el pase.
         var institutions = await SessionInstitutions.ChoicesAsync(db, user.Id, cancellationToken);
@@ -171,11 +193,24 @@ public sealed class AuthController(
             return SessionExpired();
         }
 
-        // La sesión es de una clínica (MC-01 D9): si la clínica o la ficha se desactivaron, termina.
-        var member = await SessionInstitutions.ActiveMemberAsync(db, stored.UserId, stored.InstitutionId, cancellationToken);
-        if (member is null)
+        // PL-01: una sesión de plataforma (sin clínica) solo se renueva por la plataforma encendida, y una de clínica solo
+        // por la app de las clínicas. Cada dominio tiene su cookie, así que no deberían cruzarse.
+        Staff.StaffMember? member = null;
+        if (stored.InstitutionId is not { } institutionId)
         {
-            return SessionExpired();
+            if (!surface.IsPlatform || !platform.Enabled || !await PlatformAccounts.IsActiveAdminAsync(db, stored.UserId, cancellationToken))
+            {
+                return SessionExpired();
+            }
+        }
+        else
+        {
+            // La sesión es de una clínica (MC-01 D9): si la clínica o la ficha se desactivaron, termina.
+            member = surface.IsPlatform ? null : await SessionInstitutions.ActiveMemberAsync(db, stored.UserId, institutionId, cancellationToken);
+            if (member is null)
+            {
+                return SessionExpired();
+            }
         }
 
         RefreshToken? replacing = null;
@@ -206,8 +241,10 @@ public sealed class AuthController(
             replacing = stored;
         }
 
-        // La sesión renovada conserva el "Recordarme" y la clínica con los que se inició.
-        return await StartSessionAsync(stored.User, member, stored.Persistent, cancellationToken, replacing);
+        // La sesión renovada conserva el "Recordarme" y la clínica (o la plataforma) con los que se inició.
+        return member is null
+            ? await StartPlatformSessionAsync(stored.User, stored.Persistent, cancellationToken, replacing)
+            : await StartSessionAsync(stored.User, member, stored.Persistent, cancellationToken, replacing);
     }
 
     /// <summary>Cierra la sesión: invalida el token de refresh y borra la cookie.</summary>
@@ -230,6 +267,7 @@ public sealed class AuthController(
     /// <summary>Datos del usuario de la sesión actual.</summary>
     [HttpGet("me")]
     [AnyAuthenticated]
+    [AllowPlatformSession]
     public async Task<ActionResult<AuthUserDto>> Me(CancellationToken cancellationToken)
     {
         var user = await FindCurrentUserAsync(cancellationToken);
@@ -239,6 +277,7 @@ public sealed class AuthController(
     /// <summary>Guarda el perfil de "Mi perfil" y devuelve el usuario actualizado.</summary>
     [HttpPut("me/profile")]
     [AnyAuthenticated]
+    [AllowPlatformSession]
     public async Task<ActionResult<AuthUserDto>> UpdateProfile(UserProfileRequest request, CancellationToken cancellationToken)
     {
         var user = await FindCurrentUserAsync(cancellationToken);
@@ -304,6 +343,7 @@ public sealed class AuthController(
     /// </summary>
     [HttpPut("me/username")]
     [AnyAuthenticated]
+    [AllowPlatformSession]
     public async Task<ActionResult<AuthUserDto>> UpdateUsername(UsernameRequest request, CancellationToken cancellationToken)
     {
         var user = await FindCurrentUserAsync(cancellationToken);
@@ -332,14 +372,29 @@ public sealed class AuthController(
     }
 
     /// <summary>
+    /// GET /api/auth/options (público, PL-01 § 6): lo que los dos logins necesitan saber antes de la sesión.
+    /// <c>passwordRecovery</c> es <c>true</c> solo con el correo de la plataforma configurado (<c>Messaging:Email:Provider</c>):
+    /// sin correo (P18), "Recuperar contraseña" no puede enviar nada y el front lo oculta.
+    /// </summary>
+    [HttpGet("options")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimits.Public)]
+    public AuthOptionsDto GetOptions() => new(PasswordRecoveryAvailable);
+
+    private bool PasswordRecoveryAvailable => messagingSettings.Email.Provider.Length > 0;
+
+    /// <summary>
     /// Envía el enlace para restablecer la contraseña al correo de la cuenta (se pide con el correo o con el
     /// nombre de usuario). Responde siempre 202, exista o no la cuenta, para no revelar qué cuentas existen.
+    /// Sin correo de la plataforma (P18) responde igual, pero no crea el enlace ni encola nada.
     /// </summary>
     [HttpPost("password-recovery")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimits.Auth)]
     public async Task<IActionResult> PasswordRecovery(PasswordRecoveryRequest request, CancellationToken cancellationToken)
     {
+        if (!PasswordRecoveryAvailable) return Accepted();
+
         var user = await FindByIdentifierAsync(request, cancellationToken);
 
         // Solo quien puede entrar a alguna clínica (MC-01). El correo queda en el historial de la última clínica que
@@ -373,13 +428,17 @@ public sealed class AuthController(
             .Include(t => t.User)
             .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
 
+        // Sirve para quien puede entrar a alguna clínica o es una cuenta de plataforma activa (PL-01).
         if (resetToken is null || resetToken.UsedAt is not null || resetToken.ExpiresAt <= now || !resetToken.User.Active
-            || (await SessionInstitutions.ChoicesAsync(db, resetToken.UserId, cancellationToken)).Count == 0)
+            || ((await SessionInstitutions.ChoicesAsync(db, resetToken.UserId, cancellationToken)).Count == 0
+                && !await PlatformAccounts.IsActiveAdminAsync(db, resetToken.UserId, cancellationToken)))
         {
             return Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "El enlace no es válido o ya expiró",
-                detail: "Solicita uno nuevo desde «Recuperar contraseña».");
+                detail: PasswordRecoveryAvailable
+                    ? "Solicita uno nuevo desde «Recuperar contraseña»."
+                    : "Pide un enlace nuevo a quien te lo envió.");
         }
 
         resetToken.UsedAt = now;
@@ -417,6 +476,11 @@ public sealed class AuthController(
         tenant.Use(clinics[0]);
 
         var email = NormalizeEmail(request.Email);
+        // P5: el correo de una cuenta de plataforma no puede pedir acceso a una clínica. Responde igual, pero no se guarda.
+        if (await PlatformAccounts.IsPlatformEmailAsync(db, email, cancellationToken))
+        {
+            return Accepted();
+        }
         try
         {
             await SaveAccessRequestAsync(email, request, cancellationToken);
@@ -475,6 +539,7 @@ public sealed class AuthController(
     /// <summary>El usuario con lo de su ficha en la clínica de la sesión, y sus clínicas (MC-01).</summary>
     private async Task<AuthUserDto> ToDtoAsync(User user, CancellationToken cancellationToken)
     {
+        if (User.IsPlatformSession()) return AuthUserDto.ForPlatform(user);
         var person = await db.StaffMembers.AsNoTracking().FirstAsync(member => member.UserId == user.Id, cancellationToken);
         return AuthUserDto.FromEntity(
             user,
@@ -543,15 +608,53 @@ public sealed class AuthController(
         return new LoginResponse(accessToken, expiresIn, await ToDtoAsync(user, cancellationToken));
     }
 
+    /// <summary>
+    /// La sesión de plataforma (PL-01 § 3): un token de refresh sin clínica y un access token con el claim
+    /// <c>platform</c>. Lo demás, como <see cref="StartSessionAsync"/>.
+    /// </summary>
+    private async Task<ActionResult<LoginResponse>> StartPlatformSessionAsync(
+        User user, bool persistent, CancellationToken cancellationToken, RefreshToken? replacing = null)
+    {
+        var now = DateTime.UtcNow;
+        var rawToken = TokenService.NewOpaqueToken();
+        var refreshToken = new RefreshToken
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = user.Id,
+            InstitutionId = null,
+            TokenHash = TokenService.Hash(rawToken),
+            CreatedAt = now,
+            ExpiresAt = persistent ? now.AddDays(options.RefreshTokenDays) : now.AddHours(options.SessionRefreshHours),
+            Persistent = persistent,
+        };
+        db.RefreshTokens.Add(refreshToken);
+        if (replacing is not null) replacing.ReplacedByTokenId = refreshToken.Id;
+        await db.SaveChangesAsync(cancellationToken);
+
+        SetRefreshCookie(rawToken, persistent ? refreshToken.ExpiresAt : null);
+        var (accessToken, expiresIn) = tokens.CreatePlatformAccessToken(user);
+        return new LoginResponse(accessToken, expiresIn, AuthUserDto.ForPlatform(user));
+    }
+
     private Task RevokeAllSessionsAsync(Guid userId, CancellationToken cancellationToken) =>
         db.RevokeAllSessionsAsync(userId, cancellationToken);
 
-    /// <summary>La cuenta de la sesión, si sigue activa y con su ficha activa en la clínica de la sesión.</summary>
+    /// <summary>
+    /// La cuenta de la sesión, si sigue activa y con su ficha activa en la clínica de la sesión. Con una sesión de
+    /// plataforma, si sigue siendo una cuenta de plataforma activa.
+    /// </summary>
     private async Task<User?> FindCurrentUserAsync(CancellationToken cancellationToken)
     {
         if (User.GetUserId() is not { } userId)
         {
             return null;
+        }
+
+        if (User.IsPlatformSession())
+        {
+            return await PlatformAccounts.IsActiveAdminAsync(db, userId, cancellationToken)
+                ? await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken)
+                : null;
         }
 
         if (!await db.StaffMembers.AnyAsync(member => member.UserId == userId && member.Status == Staff.StaffStatuses.Active, cancellationToken))

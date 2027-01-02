@@ -50,6 +50,34 @@ public sealed class TokenService(AuthOptions options)
     }
 
     /// <summary>
+    /// JWT de una sesión de plataforma (PL-01 § 3): el id, el correo, el nombre y el claim <c>platform</c>. No lleva
+    /// clínica, rol, alcance ni sedes, y sus módulos van vacíos: fuera de la plataforma no puede usar nada.
+    /// </summary>
+    public (string Token, int ExpiresIn) CreatePlatformAccessToken(User user)
+    {
+        var now = DateTime.UtcNow;
+        var lifetime = TimeSpan.FromMinutes(options.AccessTokenMinutes);
+        var token = _handler.CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = options.Issuer,
+            Audience = options.Audience,
+            IssuedAt = now,
+            NotBefore = now,
+            Expires = now.Add(lifetime),
+            Subject = new ClaimsIdentity(
+            [
+                new Claim(AuthClaims.UserId, user.Id.ToString()),
+                new Claim(AuthClaims.Email, user.Email),
+                new Claim(AuthClaims.Name, user.Name),
+                new Claim(Platform.PlatformClaims.Platform, "1"),
+                new Claim(Common.ModuleAuthorization.Claim, ""),
+            ]),
+            SigningCredentials = new SigningCredentials(options.GetSigningKey(), SecurityAlgorithms.HmacSha256),
+        });
+        return (token, (int)lifetime.TotalSeconds);
+    }
+
+    /// <summary>
     /// El pase para elegir la clínica (MC-01 D8): un JWT de <see cref="AuthOptions.SelectionTokenMinutes"/> minutos con
     /// otra audiencia, solo con la persona y su "Recordarme". No sirve como token de acceso.
     /// </summary>

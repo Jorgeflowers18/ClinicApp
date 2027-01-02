@@ -370,10 +370,16 @@ public sealed class UsersController(
 
     /// <summary>
     /// Correo y nombre de usuario libres en todo el sistema, y profesional de la clínica y sin otra cuenta. Devuelve
-    /// el error, o null.
+    /// el error, o null. El correo de una cuenta de plataforma no se puede usar (P5), y el mensaje no dice por qué.
     /// </summary>
     private async Task<ObjectResult?> CheckAsync(Guid? userId, string email, string? username, Guid? professionalId, CancellationToken cancellationToken)
     {
+        if (await Platform.PlatformAccounts.IsPlatformEmailAsync(db, email, cancellationToken))
+        {
+            ModelState.AddModelError("email", Platform.PlatformAccounts.EmailNotAllowed);
+            return this.ValidationError(ModelState);
+        }
+
         if (await db.Users.AnyAsync(user => user.Email == email && user.Id != userId, cancellationToken))
         {
             return this.FieldConflict("email", DuplicateEmail);

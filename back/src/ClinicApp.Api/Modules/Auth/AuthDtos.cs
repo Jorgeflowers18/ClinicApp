@@ -6,6 +6,9 @@ namespace ClinicApp.Api.Modules.Auth;
 
 public record LoginResponse(string AccessToken, int ExpiresIn, AuthUserDto User);
 
+/// <summary>GET /api/auth/options (PL-01 § 6): <c>passwordRecovery</c>, si "Recuperar contraseña" puede enviar el correo.</summary>
+public record AuthOptionsDto(bool PasswordRecovery);
+
 /// <summary>
 /// Respuesta de <c>POST /auth/login</c> (MC-01 § 6). Con una sola clínica, la sesión (<c>accessToken</c>,
 /// <c>expiresIn</c>, <c>user</c>), como siempre. Con varias, todavía sin sesión: <c>requiresInstitution</c>, el pase
@@ -34,12 +37,21 @@ public class SelectInstitutionRequest
 /// El usuario de la sesión. <c>Modules</c>: los módulos que puede usar (unión de sus roles activos, ADM-03), para que
 /// el frontend arme el menú y las guardas. Quien decide es el servidor.
 /// <para><c>FirstName</c>, <c>LastName</c> y <c>Phone</c>: los de su ficha del personal (ADM-05, F9).</para>
+/// <para><c>Platform</c>: una sesión de plataforma (PL-01), sin clínica, rol, módulos, ficha ni sedes.</para>
 /// </summary>
 public record AuthUserDto(
     Guid Id, string Name, string Email, string? Username, string Role, Guid? ProfessionalId, UserProfileDto? Profile, string[] Modules,
     string FirstName, string LastName, string Phone, CurrentInstitutionDto? Institution, List<InstitutionChoiceDto> Institutions,
-    string Scope, Guid[] BranchIds)
+    string Scope, Guid[] BranchIds, bool Platform = false)
 {
+    /// <summary>La cuenta de plataforma: solo lo de su cuenta.</summary>
+    public static AuthUserDto ForPlatform(User user)
+    {
+        var (firstName, lastName) = AuthController.SplitFullName(user.Name);
+        return new(user.Id, user.Name, user.Email, user.Username, "", null,
+            user.Profile is null ? null : UserProfileDto.FromEntity(user.Profile), [], firstName, lastName, "", null, [], "", [], Platform: true);
+    }
+
     /// <summary>El rol, el profesional, los módulos y los nombres son los de su ficha en la clínica de la sesión (MC-01).</summary>
     public static AuthUserDto FromEntity(
         User user, string[] modules, Staff.StaffMember person, CurrentInstitutionDto? institution, List<InstitutionChoiceDto> institutions,

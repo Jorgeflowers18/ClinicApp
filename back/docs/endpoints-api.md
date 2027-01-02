@@ -20,6 +20,7 @@ Las tablas que hay detrás están en [`estructura-base.md`](./estructura-base.md
 - **Varias clínicas:** si la persona trabaja en más de una, el login no da la sesión sino un **pase** para elegir (§ 4, `POST /auth/select-institution`). Cambiar de clínica es elegir otra con la sesión actual.
 - **Renovación:** con la cookie `clinicapp_refresh`, que es `httpOnly`, `Secure`, `SameSite=Strict` y con ruta `/api/auth`. Con "Recordarme" dura 7 días (`Auth:RefreshTokenDays`); sin él es una cookie de sesión (el navegador la borra al cerrarse) y el token vence a las 12 horas (`Auth:SessionRefreshHours`). Cada renovación extiende el plazo y conserva el modo. El navegador la manda solo a los endpoints de `/api/auth`.
 - **Sin sesión o con el token vencido:** `401` "Inicia sesión para continuar".
+- **Sesión de plataforma (PL-01, § 15):** la de una cuenta de VALO, por `plataforma.midominio.com`. Su token lleva `platform = 1` y `modules` vacío, sin clínica, rol, alcance ni sedes. Solo sirve en los endpoints de la plataforma y en `/auth/me`, `me/profile` y `me/username`; en cualquier otro endpoint con sesión responde `403`.
 
 ### Clínica y sede
 
@@ -136,9 +137,14 @@ La respuesta tiene esta forma:
 | `PUT` | `/api/auth/me/profile` | con sesión | `200` usuario |
 | `PUT` | `/api/auth/me/username` | con sesión | `200` usuario |
 | `PUT` | `/api/auth/me/identity` | con sesión | `200` usuario |
+| `GET` | `/api/auth/options` | público | `200` `{ passwordRecovery }` |
 | `POST` | `/api/auth/password-recovery` | público | `202` |
 | `POST` | `/api/auth/password-reset` | público | `204` |
 | `POST` | `/api/auth/access-requests` | público | `202` |
+| `GET` | `/api/platform/admins` | plataforma | `200` lista |
+| `POST` | `/api/platform/admins` | plataforma | `201` cuenta + enlace |
+| `POST` | `/api/platform/admins/:userId/password-link` | plataforma | `200` enlace |
+| `PATCH` | `/api/platform/admins/:userId` | plataforma | `200` cuenta |
 | `GET` | `/api/access-requests` | `accesos` | `200` lista |
 | `PATCH` | `/api/access-requests/:id/status` | `accesos` | `200` |
 | `POST` | `/api/access-requests/:id/link` | `accesos` | `200` |
@@ -309,13 +315,16 @@ Público. Responde `Healthy` (`200`) si la API llega a la base de datos, o `Unhe
 - `password`: obligatoria, hasta 128 caracteres.
 - `rememberMe`: opcional, `false` por defecto. Ver "Renovación" en § Sesión.
 
+**Por la plataforma (PL-01):** solo entran las cuentas activas de `platform_admins`, y siempre con una sola sesión de plataforma, sin elegir clínica. La cookie de refresh es la misma, pero el navegador la guarda aparte para cada dominio.
+
 **`200`:**
 - **Con una sola clínica activa:** `{ "accessToken": "...", "expiresIn": 900, "user": AuthUser }`, más la cookie de refresh. `expiresIn` va en segundos.
 - **Con varias:** sin cookie, `{ "requiresInstitution": true, "selectionToken": "...", "institutions": [{ id, name, logoText, logoImage, role, lastSelected }] }`, la última que usó primero. El pase dura 5 minutos y solo sirve para `select-institution`.
 
 **Errores:**
 - `400`: validación.
-- `401` "Correo, usuario o contraseña incorrectos": el mismo mensaje y el mismo tiempo de respuesta exista o no la cuenta, se haya entrado con el correo o con el usuario.
+- `401` "Correo, usuario o contraseña incorrectos": el mismo mensaje y el mismo tiempo de respuesta exista o no la cuenta, se haya entrado con el correo o con el usuario. **También** para una cuenta de plataforma por la app de las clínicas y para cualquier cuenta que no sea de plataforma activa por la plataforma (P5): nunca se dice que es una cuenta de plataforma.
+- `404`: por la plataforma, con `Platform:Enabled=false`.
 - `403` "Tu cuenta está desactivada" (dada de baja en todas sus clínicas) o "Tu cuenta está bloqueada", con el detalle "Comunícate con el administrador de la clínica.", o "No tienes una clínica activa": solo si la contraseña era correcta.
 - `429`: demasiados intentos.
 
@@ -376,9 +385,15 @@ Cambia el propio nombre de usuario desde "Mi perfil" y devuelve `200` con el `Au
 
 **Body:** `{ firstName, lastName, phone }`. Nombres y apellidos: obligatorios, hasta 80. Teléfono: opcional, con el formato `^+?[d ()-]{7,20}$` (`400` `errors.phone` "Ingresa un teléfono válido"). Con otros nombres, la cuenta y su profesional pasan a mostrarse como "Nombres Apellidos". El documento y las sedes solo los cambia quien tiene el módulo `accesos`, en `PUT /api/staff/:id`.
 
+### `GET /api/auth/options` — público
+
+`{ "passwordRecovery": true }`: si "Recuperar contraseña" puede enviar el correo, es decir, si el correo de la plataforma está configurado (`Messaging:Email:Provider`). Sin correo (P18) es `false`, y los dos logins ocultan "¿Olvidaste tu contraseña?": el personal pide un enlace a su admin ("Restablecer acceso") y las cuentas de plataforma, a otra cuenta de plataforma o al comando del servidor. Usa el límite `Public`.
+
 ### `POST /api/auth/password-recovery` — público
 
 **Body:** `{ "identifier": "..." }`, el correo o el nombre de usuario (o `{ "email": "..." }`, por compatibilidad). Responde **siempre `202`**, exista o no la cuenta, para no revelar qué cuentas están registradas.
+
+**Sin correo de la plataforma** (`Messaging:Email:Provider` vacío, P18): responde `202` igual, pero no crea el enlace ni encola nada.
 
 Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 - Se genera un enlace de un solo uso, válido 60 minutos: `{Auth:FrontendBaseUrl}/restablecer-contrasena?token=...`.
@@ -393,7 +408,9 @@ Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 
 **`204`:** fija la contraseña, guarda cuándo (`passwordSetAt`: la cuenta deja de estar `pending`) y cierra todas las sesiones del usuario.
 
-**Error:** `400` "El enlace no es válido o ya expiró", con el detalle "Solicita uno nuevo desde «Recuperar contraseña»."
+Sirve para el personal de una clínica activa y para las cuentas de plataforma activas (PL-01).
+
+**Error:** `400` "El enlace no es válido o ya expiró", con el detalle "Solicita uno nuevo desde «Recuperar contraseña»." o, sin correo, "Pide un enlace nuevo a quien te lo envió."
 
 ### `POST /api/auth/access-requests` — público
 
@@ -405,7 +422,7 @@ Si la cuenta existe y está activa (ni desactivada ni bloqueada):
 - `institution`: hasta 160.
 - `message`: hasta 1000.
 
-**`202`, siempre, sin cuerpo:** exista o no una solicitud o una cuenta con ese correo.
+**`202`, siempre, sin cuerpo:** exista o no una solicitud o una cuenta con ese correo. Con el correo de una cuenta de plataforma (P5) no se guarda nada.
 - **Una sola solicitud abierta por correo** (índice único `ix_access_requests_open_email`). Si el correo ya tiene una que no está en `created`, se actualiza (nombres, usuario propuesto, institución y mensaje) y vuelve a `pending`, sin crear otra. Si la anterior ya tiene cuenta (`created`), se crea una nueva.
 - Dos envíos simultáneos del mismo correo dejan una sola solicitud.
 
@@ -514,6 +531,7 @@ Módulo `accesos`; sin él, `403` (salvo la disponibilidad del nombre de usuario
 **Escalada de privilegios (ADM-03), en `POST` y `PUT`:**
 - Solo se asignan roles cuyos módulos tiene quien hace el cambio: `409` `errors.accessRoleIds` "Solo puedes dar acceso a módulos que tú tienes".
 - Solo una cuenta con rol base `admin` da el rol de sistema Administrador (`409` `errors.accessRoleIds`) o el rol base `admin` (`409` `errors.role`).
+- **El correo de una cuenta de plataforma** (PL-01, P5) no se puede usar al crear ni al editar: `400` `errors.email` "No se puede usar este correo. Usa otro.", sin decir por qué.
 - Quien no tiene rol base `admin` no puede editar ni pedir un enlace de contraseña para una cuenta con rol base `admin` o con módulos que no tiene: `403` "No puedes gestionar una cuenta con más permisos que los tuyos". Con el enlace se elige la contraseña de esa cuenta: sin esta regla se podría tomar una cuenta con más permisos.
 
 **Reglas del `PUT`:**
@@ -1316,6 +1334,23 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | | `purchasesTotal` | Suma de las anteriores sin las canceladas |
 | | `consumptionInPeriod` | Salidas de stock del periodo, por insumo, de mayor a menor |
 
+## 15. `platform` (PL-01)
+
+La plataforma de VALO: la misma API, por `plataforma.midominio.com`. Todos estos endpoints piden **una sesión de plataforma que llegue por la superficie de la plataforma** (`[RequirePlatform]`, ver `estructura-base.md` § 5, `platform_admins`), con `Platform:Enabled` y la cuenta todavía activa. Si falta cualquiera responden **`404`**, también sin sesión (no `401`): no revelan que la ruta existe.
+
+**Sin correo (P18):** cada invitación y cada enlace se devuelven para copiarlos; no se envía nada. Los enlaces apuntan a la plataforma (`{Platform:BaseUrl}/restablecer-contrasena?token=…`), valen 72 horas (`Auth:InvitationHours`) y son de un solo uso.
+
+**Cuenta:** `{ id, name, email, active, passwordSet, createdAt, lastLoginAt }`. `active` es `false` si está desactivada en la plataforma o la cuenta está desactivada.
+
+| Endpoint | Body | Respuesta |
+|---|---|---|
+| `GET /api/platform/admins` | | `200` las cuentas, por nombre |
+| `POST /api/platform/admins` | `{ email, name }` | `201` `{ admin, passwordLink: { url, expiresAt } \| null }`. Crea la cuenta sin contraseña. Si el correo ya tiene una cuenta que no es personal de ninguna clínica, la agrega, y `passwordLink` es `null` si ya tenía contraseña. `409` en `email`: "Ese correo ya es personal de una clínica. Usa otro." o "Ese correo ya es de una cuenta de plataforma." |
+| `POST /api/platform/admins/:userId/password-link` | | `200` `{ url, expiresAt }`. Para otra cuenta: anula sus enlaces anteriores y cierra sus sesiones. `409` para la propia cuenta; `404` si no es de plataforma. |
+| `PATCH /api/platform/admins/:userId` | `{ active }` | `200` la cuenta. Al desactivarla se cierran sus sesiones. `409` en `active`: "No puedes desactivar tu propia cuenta" o "Tiene que quedar al menos una cuenta de plataforma activa". |
+
+**La primera cuenta** no sale de la API: la crea el comando del servidor `platform-admin create` (`documentacion/proceso-despliegue-back.md` § 11).
+
 ## Estado de los módulos
 
 | Módulo | Responsable | Estado |
@@ -1332,5 +1367,6 @@ Todos con `?from=YYYY-MM-DD&to=YYYY-MM-DD`, **obligatorios e inclusivos**, en ho
 | `messaging` y `notifications` | Jorge Flores | ✅ Servicio de mensajería (MSG-01): cola única, correo por SMTP, cambio de horario, correos del personal, historial, estado y prueba. Plantillas por tipo y canal con su catálogo de variables (MSG-02). WhatsApp por la API Cloud de Meta, webhook de estados y contingencia por correo (MSG-03). `GET /alerts`. |
 | `finance` | Jorge Flores | ✅ Etapa A: cartera, resúmenes y pagos. ⏳ Etapa B (cuotas, seguros y factura) espera el ítem 8. |
 | `reports` | Jorge Flores | ✅ Los 5 reportes, agregados en la base |
+| `platform` | Jorge Flores | ✅ PL-01: la cuenta y la sesión de plataforma, la superficie, el comando del servidor y las cuentas (4 endpoints). ⏳ PL-02 (segundo factor), PL-03 (textos legales) y PL-05 (clínicas) |
 
 **Frontend:** conectado a todos estos endpoints (planes 0 a 11 del front, 2026-11-22), con la sesión por `POST /auth/refresh` y renovación ante el `401`. Lo que falta está en [`backlog-desgloce.md` § Pendientes al cerrar los planes](../backlog-desgloce.md#pendientes-al-cerrar-los-planes-2026-11-17).

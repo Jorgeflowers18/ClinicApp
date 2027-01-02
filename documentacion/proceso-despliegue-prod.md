@@ -95,7 +95,9 @@ chmod 600 .env     # solo lo lee su dueño
 | `POSTGRES_PORT` | `5433`. Solo se usa para entrar a la base desde el propio servidor. | — |
 | `AUTH_SIGNING_KEY` | Clave aleatoria de 48 bytes o más. Si cambia, se cierran todas las sesiones. | `openssl rand -base64 48` |
 | `FRONTEND_URL` | La URL pública, sin `/` al final: `https://clinica.midominio.com`. Arma los enlaces de contraseña. | — |
-| `ALLOWED_HOSTS` | `clinica.midominio.com;localhost;127.0.0.1` | — |
+| `ALLOWED_HOSTS` | `clinica.midominio.com;plataforma.midominio.com;localhost;127.0.0.1` | — |
+| `PLATFORM_URL` | La dirección de la plataforma de VALO, sin `/` al final: `https://plataforma.midominio.com`. Hace falta para crear la primera cuenta de plataforma (§ 7.1). | — |
+| `PLATFORM_ENABLED` | `true`. Con `false` la plataforma también queda apagada en la API. | — |
 | `SEED_ADMIN_EMAIL` | El correo del primer administrador. | — |
 | `SEED_ADMIN_PASSWORD` | Su contraseña inicial, de 12 caracteres o más. **Se borra después del primer ingreso** (paso 7). | — |
 | `SEED_ADMIN_NAME` | Su nombre, por ejemplo `María Torres`. | — |
@@ -317,7 +319,7 @@ certbot agrega el bloque `listen 443 ssl` y renueva el certificado solo (`system
 
 **IP real de los usuarios:** la API confía en el `X-Forwarded-For` que llega desde la red de Docker (`DOCKER_SUBNET`). Así el límite de intentos de inicio de sesión es por persona y no de toda la clínica. Para eso nginx debe mandar los dos encabezados `X-Forwarded-*` de arriba.
 
-**La plataforma** (`plataforma.midominio.com`, donde VALO aprueba las clínicas) tiene su propio bloque de nginx, su certificado y un script para encenderla y apagarla: [`proceso-despliegue-back.md`](./proceso-despliegue-back.md) § 10. Se aplica cuando esté implementada (`back/docs/plataforma/`).
+**La plataforma** (`plataforma.midominio.com`, donde VALO crea y administra las clínicas) tiene su propio bloque de nginx, su certificado y un script para encenderla y apagarla: [`proceso-despliegue-back.md`](./proceso-despliegue-back.md) § 10. Se publica cuando estén sus pantallas (plan 16 del front).
 
 ## 7. Primer ingreso
 
@@ -327,6 +329,24 @@ certbot agrega el bloque `listen 443 ssl` y renueva el certificado solo (`system
    1. crear los **Profesionales** y **Consultorios**;
    2. crear las cuentas en **Usuarios**. Cada cuenta nueva muestra un enlace para que la persona elija su contraseña: se lo pasa el administrador o, con el correo configurado (§ 3.3), se envía marcando "Enviar también por correo".
 4. Borrar `SEED_ADMIN_EMAIL` y `SEED_ADMIN_PASSWORD` de `back/.env` y aplicar con `docker compose up -d`.
+
+### 7.1 La primera cuenta de plataforma (VALO)
+
+La cuenta con la que VALO entra a la plataforma no sale del `.env`: se crea **una sola vez** con un comando en el servidor, que muestra el enlace para elegir la contraseña. Necesita `PLATFORM_URL` en `back/.env` (§ 3.1) y la API levantada (§ 4).
+
+```bash
+cd /home/dental-test/ClinicApp/back
+docker compose exec api dotnet ClinicApp.Api.dll platform-admin create --email valo@midominio.com --name "Nombre Apellido"
+```
+
+- **Muestra** "Cuenta de plataforma lista" y, en la línea siguiente, el enlace (`https://plataforma.midominio.com/restablecer-contrasena?token=…`). Vale 72 horas y un solo uso.
+- **Abrir el enlace** con la plataforma encendida ([`proceso-despliegue-back.md`](./proceso-despliegue-back.md) § 10.2), elegir la contraseña y entrar. Las demás cuentas de VALO se invitan desde la plataforma.
+- **El correo no puede ser** el de alguien del personal de una clínica: usar uno propio de VALO.
+- **El enlace no queda en ningún log.** No pegarlo en chats ni correos.
+- **Si vence o se pierde la contraseña** y no hay otra cuenta de plataforma: `docker compose exec api dotnet ClinicApp.Api.dll platform-admin password-link --email valo@midominio.com`.
+- **Ver las cuentas:** `docker compose exec api dotnet ClinicApp.Api.dll platform-admin list`.
+
+Detalle del comando: [`proceso-despliegue-back.md`](./proceso-despliegue-back.md) § 11.
 
 ## 8. Respaldos (obligatorios: son historias clínicas)
 
@@ -407,6 +427,7 @@ ls -lh /var/backups/clinicapp | tail -4                     # respaldos de los �
 
 - [ ] `back/.env` con `chmod 600`; `POSTGRES_PASSWORD` y `AUTH_SIGNING_KEY` aleatorias y guardadas en un gestor de contraseñas.
 - [ ] `SEED_ADMIN_*` borradas después del primer ingreso.
+- [ ] La primera cuenta de plataforma creada con `platform-admin create` (§ 7.1), con un correo de VALO, y su contraseña elegida. El enlace no quedó pegado en ningún chat ni correo.
 - [ ] `ufw` activo con solo SSH, 80 y 443. `docker compose ps` muestra los puertos de db y api en `127.0.0.1`.
 - [ ] HTTPS con redirección desde http (certbot `--redirect`).
 - [ ] Respaldos diarios funcionando **y copiados fuera del Droplet**. Probar una restauración al menos una vez.

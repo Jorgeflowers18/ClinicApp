@@ -248,7 +248,7 @@ El rol base, el profesional y los roles de acceso son de cada clínica: están e
 | `token_hash` | `varchar(64)` | | SHA-256 en hexadecimal del token de la cookie. Único. |
 | `created_at`, `expires_at` | `timestamptz` | | Vida: 7 días con "Recordarme" (`Auth:RefreshTokenDays`); 12 horas sin él (`Auth:SessionRefreshHours`) |
 | `persistent` | `boolean` | | "Recordarme": cookie con fecha de vencimiento. Si es `false`, la cookie es de sesión. Se hereda al rotar. |
-| `institution_id` | `uuid` FK → `institutions` (restrict) | | La clínica de la sesión. Sin filtro: se lee por su token. |
+| `institution_id` | `uuid` FK → `institutions` (restrict) | sí | La clínica de la sesión. Sin filtro: se lee por su token. `null`: una sesión de plataforma (PL-01), que al renovarse sigue siendo de plataforma y solo se renueva por la plataforma. |
 | `revoked_at` | `timestamptz` | sí | Al cerrar sesión, al rotar o al detectar reuso |
 | `replaced_by_token_id` | `uuid` | sí | Token que lo reemplazó al rotar. Sirve para detectar el reuso de un token robado. |
 
@@ -329,9 +329,34 @@ Qué módulo pide cada endpoint: [`endpoints-api.md` § Roles y módulos](./endp
 
 **Cuentas de desarrollo** (`UserSeeder`): con la tabla `users` vacía y en `Development`:
 - en "ClinicApp Odontología" (`demo`): `admin@clinica.com` / `admin123`, `recepcion@clinica.com` / `recepcion123`, `medico@clinica.com` / `medico123` y `bodega@clinica.com` / `bodega123` (Jefe de inventario con alcance `sedes` en la sede principal), con los usuarios `admin`, `recepcion`, `medico` y `bodega`;
-- en "Clínica prueba" (`prueba`): `admin2@clinica.com` / `admin123`, y una ficha de administrador para `medico@clinica.com`, para probar la elección y el cambio de clínica.
+- en "Clínica prueba" (`prueba`): `admin2@clinica.com` / `admin123`, y una ficha de administrador para `medico@clinica.com`, para probar la elección y el cambio de clínica;
+- sin ficha en ninguna clínica, la cuenta de plataforma `plataforma@clinica.com` / `plataforma123` (usuario `plataforma`). Se crea aunque las demás ya existan.
 
-En cualquier entorno se crea un administrador inicial si existen `Seed__AdminEmail` y `Seed__AdminPassword` (mínimo 12 caracteres), con su ficha en la clínica de `Seed__InstitutionSlug` (o la primera).
+En cualquier entorno se crea un administrador inicial si existen `Seed__AdminEmail`, `Seed__AdminPassword` (mínimo 12 caracteres) y `Seed__InstitutionSlug`, con su ficha en esa clínica. Sin la clínica no se crea. Se quitan en PL-05.
+
+### `platform_admins` (cuentas de plataforma, PL-01)
+
+La cuenta de plataforma (VALO, P5) es una fila de `users`, con el mismo login y contraseña, más esta. No es de una clínica y no pasa por el filtro global.
+
+| Columna | Tipo | Nulo | Reglas |
+|---|---|---|---|
+| `user_id` | `uuid` PK, FK → `users` (cascade) | | |
+| `active` | `boolean` | | Quita el permiso sin borrar la cuenta. Siempre queda una activa. |
+| `created_at` | `timestamptz` | | |
+| `created_by_user_id` | `uuid` FK → `users` (set null) | sí | Quién la invitó. `null`: la creó el comando del servidor. |
+
+**Una cuenta de plataforma no puede ser personal de ninguna clínica, ni al revés.** La base no lo puede exigir (son dos tablas); lo controla la API (`PlatformAccounts`):
+- el admin de una clínica no puede crear ni editar una cuenta con el correo de una cuenta de plataforma: `400` "No se puede usar este correo. Usa otro.", sin decir por qué;
+- una solicitud de acceso con ese correo responde `202`, como todas, pero no se guarda;
+- no se puede invitar a la plataforma un correo que es personal de una clínica (`409`).
+
+**La superficie (`SurfaceContext`).** Cada petición es de la app de las clínicas (`clinicas`) o de la plataforma (`plataforma`). nginx pone el encabezado `X-ClinicApp-Surface` en cada bloque (con `proxy_set_header`, que reemplaza el del navegador). En producción (`Platform:DefaultSurface=clinicas`) una petición es de la plataforma solo si trae `plataforma` **y** su host es el de `Platform:BaseUrl`; en desarrollo (`auto`) vale el encabezado o el `Origin` `http://localhost:5174`. `PlatformBoundaryMiddleware` (entre la autenticación y la autorización):
+- los endpoints `[RequirePlatform]` responden `404` sin una sesión de plataforma, por otra superficie, con `Platform:Enabled=false` o si la cuenta ya no está activa en `platform_admins`;
+- una sesión de plataforma recibe `403` en cualquier otro endpoint con sesión, salvo los `[AllowPlatformSession]` (`/auth/me`, `me/profile` y `me/username`).
+
+**El token de plataforma** lleva `sub`, `email`, `name`, `platform = 1` y `modules` vacío; no lleva `institution_id`, rol, alcance ni sedes. Un token sin clínica solo vale si es de plataforma.
+
+**El comando del servidor (`PlatformCommands`).** Si el primer argumento es `platform-admin`, la API ejecuta el comando contra la base y termina, sin abrir puertos ni correr las semillas: `create --email … --name …` (crea la cuenta sin contraseña e imprime su enlace de 72 horas), `password-link --email …` (un enlace nuevo; anula los anteriores y cierra sus sesiones) y `list`. El enlace sale solo por la terminal, nunca por el log. Comandos en `documentacion/proceso-despliegue-back.md` § 11.
 
 ## 6. Módulo `treatments`
 
@@ -1009,6 +1034,7 @@ Pagos de los pacientes por sus tratamientos. Un pago no se borra: se anula, con 
 | Migración | Crea |
 |---|---|
 | `20270102140300_Inicial` | **Todo el esquema** (las 51 tablas, con sus índices, checks y llaves foráneas), la extensión `unaccent` y los tres catálogos globales: `message_channels` (3 canales), `message_variables` (15 variables) y `message_contingency_rules` (3 reglas). **No crea ninguna clínica** ni nada de una clínica. |
+| `20270102151518_CuentasDePlataforma` | PL-01: `platform_admins`; `refresh_tokens.institution_id` pasa a ser opcional (las sesiones de plataforma). Al bajarla, se borran antes las sesiones sin clínica. |
 
 **La historia empieza en `Inicial` (PL-00, 2027-01-02).** Reemplazó a las 32 migraciones de noviembre y diciembre de 2026, que contaban cómo la app pasó de una clínica a varias y dejaban en toda base nueva una clínica `demo` con id fijo. Se comprobó que el esquema es el mismo, salvo los valores por defecto que esas migraciones ponían al agregar columnas a tablas con filas, y que el modelo no declara. Las 32 quedan en el historial de git (hasta el commit `2dc2d85`). Desde aquí, cada cambio del modelo es una migración nueva encima de `Inicial`.
 
@@ -1038,9 +1064,12 @@ Para crear o actualizar la base local: `dotnet ef database update --project src/
 | `Auth:AccessTokenMinutes`, `Auth:RefreshTokenDays`, `Auth:SessionRefreshHours`, `Auth:PasswordResetMinutes`, `Auth:InvitationHours` | `appsettings.json` | 15, 7 días, 12 horas, 60, 72 |
 | `Auth:SigningKey` | Desarrollo: `appsettings.Development.json`. Producción: variable de entorno. | Al menos 32 caracteres. La API no arranca sin ella. |
 | `Auth:FrontendBaseUrl` | Igual que la anterior | URL del frontend, para armar el enlace de recuperación de contraseña |
-| `Cors:AllowedOrigins` | `appsettings*.json` | Orígenes del frontend (con cookies: `AllowCredentials`) |
+| `Cors:AllowedOrigins` | `appsettings*.json` | Orígenes del frontend (con cookies: `AllowCredentials`). El origen de `Platform:BaseUrl` se suma solo. |
+| `Platform:BaseUrl` | Desarrollo: `http://localhost:5174`. Producción: `PLATFORM_URL`. | La dirección de la plataforma (PL-01): sus enlaces, CORS y el único host por el que una petición puede ser de la plataforma. Vacía: no hay plataforma. |
+| `Platform:Enabled` | Producción: `PLATFORM_ENABLED` (`true`) | `false` apaga en la API el login, la renovación y los endpoints de la plataforma (`404`) |
+| `Platform:DefaultSurface` | `appsettings.json`: `clinicas`; desarrollo: `auto` | Cómo se decide la superficie (ver § 5, `platform_admins`) |
 | `Seed:AdminEmail`, `Seed:AdminPassword`, `Seed:AdminName` | Variable de entorno, solo la primera vez | Administrador inicial |
-| `Seed:InstitutionName`, `Seed:InstitutionSlug`, `Seed:InstitutionTimeZone` | Variable de entorno | La clínica: se crea si ese código no existe (o toma la primera si está vacía). El administrador inicial queda en ella. |
+| `Seed:InstitutionName`, `Seed:InstitutionSlug`, `Seed:InstitutionTimeZone` | Variable de entorno | La clínica: se crea si ese código no existe. El administrador inicial queda en ella. |
 | `ASPNETCORE_URLS`, `AllowedHosts` | Variable de entorno en producción | `http://127.0.0.1:5000`, el dominio |
 | `Clinic:DefaultTimeZone` | `appsettings.json` | Zona horaria IANA por defecto (`America/Guayaquil`): la de las clínicas nuevas y la que se usa sin clínica. Cada clínica tiene la suya (`institutions.time_zone`). Un nombre inválido detiene el arranque. |
 | `Attachments:RootPath` | `appsettings.json` (vacío = `App_Data/attachments`); en producción, `Attachments__RootPath=/var/lib/clinicapp/attachments` | Carpeta de los adjuntos. **Debe estar en los respaldos.** |

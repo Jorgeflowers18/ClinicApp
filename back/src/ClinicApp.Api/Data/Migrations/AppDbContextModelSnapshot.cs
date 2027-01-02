@@ -564,7 +564,7 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
-                    b.Property<Guid>("InstitutionId")
+                    b.Property<Guid?>("InstitutionId")
                         .HasColumnType("uuid")
                         .HasColumnName("institution_id");
 
@@ -3285,6 +3285,33 @@ namespace ClinicApp.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ClinicApp.Api.Modules.Platform.PlatformAdmin", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_platform_admins");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_platform_admins_created_by_user_id");
+
+                    b.ToTable("platform_admins", (string)null);
+                });
+
             modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalAbsence", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4000,7 +4027,6 @@ namespace ClinicApp.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("InstitutionId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_refresh_tokens_institutions_institution_id");
 
                     b.HasOne("ClinicApp.Api.Modules.Auth.User", "User")
@@ -4721,6 +4747,22 @@ namespace ClinicApp.Api.Data.Migrations
                         .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_patients_users_updated_by_user_id");
+                });
+
+            modelBuilder.Entity("ClinicApp.Api.Modules.Platform.PlatformAdmin", b =>
+                {
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_platform_admins_users_created_by_user_id");
+
+                    b.HasOne("ClinicApp.Api.Modules.Auth.User", null)
+                        .WithOne()
+                        .HasForeignKey("ClinicApp.Api.Modules.Platform.PlatformAdmin", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_platform_admins_users_user_id");
                 });
 
             modelBuilder.Entity("ClinicApp.Api.Modules.Staff.ProfessionalAbsence", b =>

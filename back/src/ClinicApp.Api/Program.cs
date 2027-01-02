@@ -10,6 +10,7 @@ using ClinicApp.Api.Modules.Institution;
 using ClinicApp.Api.Modules.Inventory;
 using ClinicApp.Api.Modules.Messaging;
 using ClinicApp.Api.Modules.Messaging.Channels;
+using ClinicApp.Api.Modules.Platform;
 using ClinicApp.Api.Modules.Reports;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -20,7 +21,11 @@ using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
-var builder = WebApplication.CreateBuilder(args);
+// PL-01 § 4.1: `platform-admin …` es un comando del servidor (crear la primera cuenta de plataforma y sus enlaces). Sus
+// argumentos no son configuración, y el comando no escribe en el log: el enlace sale solo por la terminal.
+var isPlatformCommand = PlatformCommands.IsCommand(args);
+var builder = WebApplication.CreateBuilder(isPlatformCommand ? [] : args);
+if (isPlatformCommand) builder.Logging.ClearProviders();
 
 // ───────────────────────── 1. SERVICIOS ─────────────────────────
 
@@ -68,7 +73,13 @@ builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = 
 // CORS: el navegador solo deja que el frontend (otro origen: localhost:5173) llame a la API
 // si la API lo autoriza explícitamente. Los orígenes permitidos se leen de la configuración.
 const string FrontendCorsPolicy = "Frontend";
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+// La plataforma (PL-01, PLATFORM_URL) es otro origen y se suma sola.
+var platformOptions = PlatformOptions.Load(builder.Configuration);
+builder.Services.AddSingleton(platformOptions);
+builder.Services.AddScoped<SurfaceContext>();
+var allowedOrigins = (builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+    .Concat(platformOptions.Origin is { } platformOrigin ? [platformOrigin] : [])
+    .Where(origin => !string.IsNullOrWhiteSpace(origin)).Distinct().ToArray();
 
 builder.Services.AddCors(options =>
     options.AddPolicy(FrontendCorsPolicy, policy =>
@@ -96,12 +107,15 @@ builder.Services
             ClockSkew = TimeSpan.FromSeconds(30),
         };
         // MC-01 D11: un token sin clínica (emitido antes de la multi-clínica) no vale: 401, y el frontend renueva la
-        // sesión, que sí sabe su clínica.
+        // sesión, que sí sabe su clínica. La excepción es la sesión de plataforma (PL-01), que no tiene clínica.
         options.Events = new JwtBearerEvents
         {
             OnTokenValidated = context =>
             {
-                if (TenantContext.FromClaims(context.Principal) is null) context.Fail("El token no trae la clínica de la sesión.");
+                if (TenantContext.FromClaims(context.Principal) is null && context.Principal?.IsPlatformSession() != true)
+                {
+                    context.Fail("El token no trae la clínica de la sesión.");
+                }
                 return Task.CompletedTask;
             },
         };
@@ -209,6 +223,12 @@ builder.Services.AddOpenApi(options =>
 
 var app = builder.Build();
 
+if (isPlatformCommand)
+{
+    Environment.ExitCode = await PlatformCommands.RunAsync(app.Services, args, Console.Out);
+    return;
+}
+
 // Una zona horaria por defecto mal escrita detiene la API de inmediato.
 ClinicClock.Find(app.Services.GetRequiredService<InstitutionTimeZones>().Default);
 
@@ -231,6 +251,7 @@ app.UseCors(FrontendCorsPolicy);
 
 app.UseRateLimiter();
 app.UseAuthentication();   // lee el JWT del encabezado Authorization y arma el usuario (User)
+app.UseMiddleware<PlatformBoundaryMiddleware>(); // PL-01: la plataforma responde 404 fuera de su superficie; su sesión, 403 en las clínicas
 app.UseAuthorization();    // decide si ese usuario puede usar el endpoint: 401 sin sesión, 403 sin el rol
 
 app.MapHealthChecks("/api/health").AllowAnonymous();

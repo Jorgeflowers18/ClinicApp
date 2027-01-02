@@ -992,6 +992,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/admins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PlatformAdminDto"][];
+                        "application/json": components["schemas"]["PlatformAdminDto"][];
+                        "text/json": components["schemas"]["PlatformAdminDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlatformAdminInviteRequest"];
+                    "text/json": components["schemas"]["PlatformAdminInviteRequest"];
+                    "application/*+json": components["schemas"]["PlatformAdminInviteRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PlatformAdminCreatedDto"];
+                        "application/json": components["schemas"]["PlatformAdminCreatedDto"];
+                        "text/json": components["schemas"]["PlatformAdminCreatedDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/admins/{userId}/password-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PasswordLinkDto"];
+                        "application/json": components["schemas"]["PasswordLinkDto"];
+                        "text/json": components["schemas"]["PasswordLinkDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platform/admins/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PlatformAdminUpdateRequest"];
+                    "text/json": components["schemas"]["PlatformAdminUpdateRequest"];
+                    "application/*+json": components["schemas"]["PlatformAdminUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PlatformAdminDto"];
+                        "application/json": components["schemas"]["PlatformAdminDto"];
+                        "text/json": components["schemas"]["PlatformAdminDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/patients": {
         parameters: {
             query?: never;
@@ -4241,6 +4389,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuthOptionsDto"];
+                        "application/json": components["schemas"]["AuthOptionsDto"];
+                        "text/json": components["schemas"]["AuthOptionsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/password-recovery": {
         parameters: {
             query?: never;
@@ -5378,6 +5563,9 @@ export interface components {
             /** Format: uuid */
             id: null | string;
         };
+        AuthOptionsDto: {
+            passwordRecovery: boolean;
+        };
         AuthUserDto: {
             /** Format: uuid */
             id: string;
@@ -5396,6 +5584,8 @@ export interface components {
             institutions: components["schemas"]["InstitutionChoiceDto"][];
             scope: string;
             branchIds: string[];
+            /** @default false */
+            platform: boolean;
         };
         BranchMinStockRequest: {
             /** Format: int32 */
@@ -6272,6 +6462,29 @@ export interface components {
             otherFactors?: string;
             /** Format: int32 */
             teethLostToPerio?: null | number;
+        };
+        PlatformAdminCreatedDto: {
+            admin: components["schemas"]["PlatformAdminDto"];
+            passwordLink: null | components["schemas"]["PasswordLinkDto"];
+        };
+        PlatformAdminDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            active: boolean;
+            passwordSet: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastLoginAt: null | string;
+        };
+        PlatformAdminInviteRequest: {
+            email: string;
+            name: string;
+        };
+        PlatformAdminUpdateRequest: {
+            active: null | boolean;
         };
         ProductivityReport: {
             byProfessional: components["schemas"]["ProfessionalProductivityRow"][];

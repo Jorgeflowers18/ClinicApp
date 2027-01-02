@@ -66,7 +66,7 @@ Cliente                         ClinicApp                              VALO (pla
 | Fase | Plan | Necesita |
 |---|---|---|
 | ✅ **PL-00** | [`PL-00-migracion-inicial.md`](./PL-00-migracion-inicial.md): una sola migración, sin `DemoId`. **Hecha el 2027-01-02.** | — |
-| **PL-01** | [`PL-01-cuenta-y-sesion.md`](./PL-01-cuenta-y-sesion.md): la cuenta y la sesión de plataforma, la separación por dirección, el comando del servidor y los enlaces para copiar | PL-00 |
+| ✅ **PL-01** | [`PL-01-cuenta-y-sesion.md`](./PL-01-cuenta-y-sesion.md): la cuenta y la sesión de plataforma, la separación por dirección, el comando del servidor y los enlaces para copiar. **Hecha el 2027-01-02.** | PL-00 |
 | **PL-02** | [`PL-02-segundo-factor.md`](./PL-02-segundo-factor.md): TOTP y códigos de respaldo | PL-01 |
 | **PL-03** | [`PL-03-textos-legales.md`](./PL-03-textos-legales.md): versiones, aceptaciones y avisos en la app ⚖️ | PL-01 |
 | **PL-05** | [`PL-05-gestion-de-clinicas.md`](./PL-05-gestion-de-clinicas.md): crear clínicas, la lista, desactivar y reactivar, el enlace del admin, el registro de acciones y quitar el seed | PL-01 |

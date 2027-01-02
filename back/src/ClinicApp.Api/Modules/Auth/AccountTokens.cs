@@ -11,10 +11,11 @@ public static class AccountTokens
 {
     /// <summary>
     /// Crea un enlace de un solo uso para elegir la contraseña. Los enlaces anteriores sin usar dejan de valer:
-    /// solo vale el último. Guarda los cambios.
+    /// solo vale el último. Guarda los cambios. Con <paramref name="baseUrl"/> (la plataforma, PL-01), el enlace apunta
+    /// ahí en vez de a la app de las clínicas.
     /// </summary>
     public static async Task<PasswordLinkDto> CreatePasswordLinkAsync(
-        this AppDbContext db, AuthOptions options, Guid userId, TimeSpan lifetime, CancellationToken cancellationToken)
+        this AppDbContext db, AuthOptions options, Guid userId, TimeSpan lifetime, CancellationToken cancellationToken, string? baseUrl = null)
     {
         var now = DateTime.UtcNow;
 
@@ -34,7 +35,8 @@ public static class AccountTokens
         db.PasswordResetTokens.Add(token);
         await db.SaveChangesAsync(cancellationToken);
 
-        return new PasswordLinkDto($"{options.FrontendBaseUrl.TrimEnd('/')}/restablecer-contrasena?token={rawToken}", token.ExpiresAt);
+        var root = string.IsNullOrEmpty(baseUrl) ? options.FrontendBaseUrl : baseUrl;
+        return new PasswordLinkDto($"{root.TrimEnd('/')}/restablecer-contrasena?token={rawToken}", token.ExpiresAt);
     }
 
     /// <summary>
